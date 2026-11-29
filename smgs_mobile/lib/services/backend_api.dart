@@ -15,6 +15,9 @@ class BackendApi {
     if (error is SocketException || error is http.ClientException) {
       return 'Không thể kết nối mạng. Vui lòng kiểm tra kết nối Internet và thử lại.';
     }
+    if (error is BackendResponseException) {
+      return error.serverMessage ?? error.message;
+    }
     if (error is FormatException) {
       return error.message.isNotEmpty
           ? error.message

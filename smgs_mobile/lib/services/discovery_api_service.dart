@@ -107,31 +107,29 @@ class DiscoveryApiService {
       /* A proxy may return HTML rather than JSON. */
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-<<<<<<< Updated upstream
       final message = body?['message'];
+      final sanitized = sanitizeServerMessage(message, response.statusCode);
       final safeMessage = switch (response.statusCode) {
         401 => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
         403 => 'Bạn không có quyền thực hiện thao tác này.',
+        404 => sanitized,
+        409 => sanitized,
         413 => 'Tệp vượt quá dung lượng cho phép. Vui lòng chọn tệp khác.',
         415 => 'Định dạng tệp không được hỗ trợ.',
         429 => 'Dịch vụ đang bận. Vui lòng thử lại sau.',
         504 => 'Yêu cầu mất quá nhiều thời gian. Vui lòng thử lại.',
         >= 500 => 'Dịch vụ đang tạm gián đoạn. Vui lòng thử lại sau.',
         _ =>
-          message is String &&
-                  message.trim().isNotEmpty &&
-                  body?['statusCode'] == response.statusCode
-              ? message
+          message is String && message.trim().isNotEmpty
+              ? sanitized
               : 'Không thể xử lý yêu cầu. Vui lòng kiểm tra dữ liệu và thử lại.',
       };
       throw BackendResponseException(
         response.statusCode,
         safeMessage,
-        response.statusCode != 401 && message is String ? message : null,
-=======
-      throw Exception(
-        sanitizeServerMessage(body?['message'], response.statusCode),
->>>>>>> Stashed changes
+        response.statusCode != 401 && message is String && message.trim().isNotEmpty
+            ? sanitized
+            : null,
       );
     }
     if (body == null || body['data'] == null) {

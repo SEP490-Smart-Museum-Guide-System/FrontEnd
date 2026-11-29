@@ -35,6 +35,45 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
   bool _savingCurated = false;
   int? _savedTourVersionId;
 
+  String _resolveArtifactImageUrl(List<dynamic>? artifactIds) {
+    if (artifactIds == null || artifactIds.isEmpty) return '';
+    for (final rawId in artifactIds) {
+      final idStr = (rawId is Map ? rawId['artifactId'] : rawId)?.toString() ?? '';
+      if (idStr.isEmpty) continue;
+      final art = AppServices.catalog.artifacts
+          .where((a) => a.id == idStr)
+          .firstOrNull;
+      if (art != null && art.imageUrl.trim().isNotEmpty) {
+        return art.imageUrl.trim();
+      }
+    }
+    final museumImg = AppServices.catalog.museums
+        .where((m) => m.id == widget.museumId.toString())
+        .firstOrNull
+        ?.imageUrl;
+    return museumImg?.trim() ?? '';
+  }
+
+  Widget _buildThumb(String imageUrl, {double size = 56, String fallbackKind = 'artifact_1'}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: size,
+        height: size,
+        color: const Color(0xFFE6D8C1),
+        child: imageUrl.isNotEmpty
+            ? Image.network(
+                imageUrl,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => HeritageArt(kind: fallbackKind, height: size),
+              )
+            : HeritageArt(kind: fallbackKind, height: size),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -664,110 +703,102 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                 if (rows.isEmpty)
                   Notice(l10n.isEn ? 'No matching curated tours found.' : 'Chưa có tuyến đã xuất bản phù hợp.')
                 else
-                  for (final tour in rows)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: InkWell(
-                        onTap: () => openPage(
-                          context,
-                          PublishedTourDetailScreen(tourId: tour['id'] as int),
-                        ),
-                        borderRadius: BorderRadius.circular(VisitorRadius.xl),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: VisitorColors.surface1,
-                            borderRadius: BorderRadius.circular(VisitorRadius.xl),
+                  for (var idx = 0; idx < rows.length; idx++)
+                    () {
+                      final tour = rows[idx];
+                      final tourItems = (tour['items'] as List?) ?? const [];
+                      final thumbUrl = _resolveArtifactImageUrl(tourItems);
+                      final artKinds = ['artifact_1', 'artifact_2', 'artifact_3', 'museum'];
+                      final fallbackKind = artKinds[idx % artKinds.length];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: InkWell(
+                          onTap: () => openPage(
+                            context,
+                            PublishedTourDetailScreen(tourId: tour['id'] as int),
                           ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: AppColors.deepBurgundy,
-                                  borderRadius: BorderRadius.circular(VisitorRadius.md),
-                                ),
-                                child: const Icon(
-                                  Icons.route_outlined,
-                                  color: AppColors.antiqueIvory,
-                                  size: 22,
-                                ),
+                          borderRadius: BorderRadius.circular(VisitorRadius.xl),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: VisitorColors.surface1,
+                              borderRadius: BorderRadius.circular(VisitorRadius.xl),
+                              border: Border.all(
+                                color: AppColors.mutedGold.withValues(alpha: 0.32),
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tour['title'] ?? '',
-                                      style: AppTextStyles.cardTitle.copyWith(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
+                            ),
+                            child: Row(
+                              children: [
+                                _buildThumb(thumbUrl, size: 60, fallbackKind: fallbackKind),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tour['title'] ?? '',
+                                        style: AppTextStyles.cardTitle.copyWith(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      children: [
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.schedule_rounded,
-                                              size: 13,
-                                              color: AppColors.darkBrown
-                                                  .withOpacity(0.6),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              l10n.isEn ? '${tour['estimatedMinutes']} mins' : '${tour['estimatedMinutes']} phút',
-                                              style:
-                                                  AppTextStyles.caption.copyWith(
-                                                color: AppColors.darkBrown
-                                                    .withOpacity(0.7),
-                                                fontWeight: FontWeight.w600,
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 10,
+                                        runSpacing: 4,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.schedule_rounded,
+                                                size: 13,
+                                                color: AppColors.deepBurgundy.withValues(alpha: 0.75),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.flag_outlined,
-                                              size: 13,
-                                              color: AppColors.darkBrown
-                                                  .withOpacity(0.6),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              l10n.isEn ? '${(tour['items'] as List).length} stops' : '${(tour['items'] as List).length} điểm dừng',
-                                              style:
-                                                  AppTextStyles.caption.copyWith(
-                                                color: AppColors.darkBrown
-                                                    .withOpacity(0.7),
-                                                fontWeight: FontWeight.w600,
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                l10n.isEn ? '${tour['estimatedMinutes']} mins' : '${tour['estimatedMinutes']} phút',
+                                                style: AppTextStyles.caption.copyWith(
+                                                  color: AppColors.darkBrown.withValues(alpha: 0.8),
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                            ],
+                                          ),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.flag_outlined,
+                                                size: 13,
+                                                color: AppColors.deepBurgundy.withValues(alpha: 0.75),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                l10n.isEn ? '${tourItems.length} stops' : '${tourItems.length} điểm dừng',
+                                                style: AppTextStyles.caption.copyWith(
+                                                  color: AppColors.darkBrown.withValues(alpha: 0.8),
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              Icon(
-                                Icons.arrow_forward_ios_rounded,
-                                size: 14,
-                                color: AppColors.darkBrown.withOpacity(0.35),
-                              ),
-                            ],
+                                Icon(
+                                  Icons.arrow_forward_ios_rounded,
+                                  size: 14,
+                                  color: AppColors.darkBrown.withValues(alpha: 0.35),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    }(),
               ],
             );
           },
@@ -1075,6 +1106,25 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         }
         final museumName =
             AppServices.catalog.museumName(tour['museumId'].toString());
+        String heroCoverUrl = '';
+        for (final it in items) {
+          final idStr = it['artifactId']?.toString() ?? '';
+          final art = AppServices.catalog.artifacts
+              .where((a) => a.id == idStr)
+              .firstOrNull;
+          if (art != null && art.imageUrl.trim().isNotEmpty) {
+            heroCoverUrl = art.imageUrl.trim();
+            break;
+          }
+        }
+        if (heroCoverUrl.isEmpty) {
+          heroCoverUrl = AppServices.catalog.museums
+                  .where((m) => m.id == tour['museumId'].toString())
+                  .firstOrNull
+                  ?.imageUrl
+                  .trim() ??
+              '';
+        }
 
         return Scaffold(
           backgroundColor: Colors.white,
@@ -1099,7 +1149,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                     Notice(_error!),
                     const SizedBox(height: 12),
                   ],
-              // Hero Itinerary Header Card
+              // Hero Itinerary Header Card with Artifact Cover Photo
               Container(
                 decoration: BoxDecoration(
                   color: AppColors.deepBurgundy,
@@ -1112,153 +1162,196 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                     ),
                   ],
                 ),
-                padding: const EdgeInsets.all(18),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.mutedGold.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(VisitorRadius.xs),
-                            border: Border.all(
-                              color: AppColors.mutedGold,
-                              width: 0.8,
+                    SizedBox(
+                      height: 152,
+                      width: double.infinity,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          heroCoverUrl.isNotEmpty
+                              ? Image.network(
+                                  heroCoverUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const HeritageArt(
+                                    kind: 'artifact_1',
+                                    height: 152,
+                                  ),
+                                )
+                              : const HeritageArt(
+                                  kind: 'artifact_1',
+                                  height: 152,
+                                ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.15),
+                                  AppColors.deepBurgundy.withValues(alpha: 0.92),
+                                ],
+                              ),
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.stars_rounded,
-                                size: 13,
-                                color: AppColors.mutedGold,
+                          Positioned(
+                            top: 12,
+                            left: 14,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
                               ),
-                              const SizedBox(width: 4),
-                              Text(
-                                l10n.isEn ? 'FEATURED TOUR' : 'TUYẾN TIÊU BIỂU',
-                                style: AppTextStyles.caption.copyWith(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.6,
-                                  color: AppColors.antiqueIvory,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(VisitorRadius.xs),
+                                border: Border.all(
+                                  color: AppColors.mutedGold,
+                                  width: 0.8,
                                 ),
                               ),
-                            ],
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.stars_rounded,
+                                    size: 13,
+                                    color: AppColors.mutedGold,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    saved != null
+                                        ? (l10n.isEn ? 'SAVED ROUTE' : 'HÀNH TRÌNH ĐÃ LƯU')
+                                        : (l10n.isEn ? 'FEATURED TOUR' : 'TUYẾN TIÊU BIỂU'),
+                                    style: AppTextStyles.caption.copyWith(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.6,
+                                      color: AppColors.antiqueIvory,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      tour['title'] ?? '',
-                      style: AppTextStyles.cardTitle.copyWith(
-                        fontSize: 20,
-                        color: AppColors.antiqueIvory,
-                        fontWeight: FontWeight.w700,
+                        ],
                       ),
                     ),
-                    if (museumName.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        museumName,
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.antiqueIvory.withOpacity(0.8),
-                        ),
-                      ),
-                    ],
-                    if (tour['description'] != null &&
-                        (tour['description'] as String).isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Column(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            tour['description'],
-                            maxLines: _isDescriptionExpanded ? null : 3,
-                            overflow: _isDescriptionExpanded
-                                ? TextOverflow.visible
-                                : TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyMedium.copyWith(
-                              color: AppColors.antiqueIvory.withOpacity(0.9),
-                              height: 1.4,
+                            tour['title'] ?? '',
+                            style: AppTextStyles.cardTitle.copyWith(
+                              fontSize: 20,
+                              color: AppColors.antiqueIvory,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if ((tour['description'] as String).length > 90) ...[
+                          if (museumName.isNotEmpty) ...[
                             const SizedBox(height: 4),
-                            GestureDetector(
-                              onTap: () => setState(() {
-                                _isDescriptionExpanded = !_isDescriptionExpanded;
-                              }),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 2),
-                                child: Text(
-                                  _isDescriptionExpanded
-                                      ? (l10n.isEn ? 'Collapse' : 'Thu gọn')
-                                      : (l10n.isEn ? '...Read more' : '...Xem thêm'),
-                                  style: const TextStyle(
-                                    color: AppColors.mutedGold,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
+                            Text(
+                              museumName,
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.antiqueIvory.withOpacity(0.8),
+                              ),
+                            ),
+                          ],
+                          if (tour['description'] != null &&
+                              (tour['description'] as String).isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tour['description'],
+                                  maxLines: _isDescriptionExpanded ? null : 3,
+                                  overflow: _isDescriptionExpanded
+                                      ? TextOverflow.visible
+                                      : TextOverflow.ellipsis,
+                                  style: AppTextStyles.bodyMedium.copyWith(
+                                    color: AppColors.antiqueIvory.withOpacity(0.9),
+                                    height: 1.4,
                                   ),
                                 ),
-                              ),
+                                if ((tour['description'] as String).length > 90) ...[
+                                  const SizedBox(height: 4),
+                                  GestureDetector(
+                                    onTap: () => setState(() {
+                                      _isDescriptionExpanded = !_isDescriptionExpanded;
+                                    }),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 2),
+                                      child: Text(
+                                        _isDescriptionExpanded
+                                            ? (l10n.isEn ? 'Collapse' : 'Thu gọn')
+                                            : (l10n.isEn ? '...Read more' : '...Xem thêm'),
+                                        style: const TextStyle(
+                                          color: AppColors.mutedGold,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ],
+                          const SizedBox(height: 14),
+                          const Divider(color: Colors.white24, height: 1),
+                          const SizedBox(height: 12),
+
+                          // Metrics row
+                          Wrap(
+                            spacing: 20,
+                            runSpacing: 8,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.schedule_rounded,
+                                    size: 16,
+                                    color: AppColors.mutedGold,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    l10n.isEn ? '${tour['estimatedMinutes']} mins' : '${tour['estimatedMinutes']} phút',
+                                    style: AppTextStyles.bodyMedium.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.antiqueIvory,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.museum_outlined,
+                                    size: 16,
+                                    color: AppColors.mutedGold,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '${items.length} điểm dừng',
+                                    style: AppTextStyles.bodyMedium.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.antiqueIvory,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
-                    const SizedBox(height: 16),
-                    const Divider(color: Colors.white24, height: 1),
-                    const SizedBox(height: 14),
-
-                    // Metrics row
-                    Wrap(
-                      spacing: 20,
-                      runSpacing: 8,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.schedule_rounded,
-                              size: 16,
-                              color: AppColors.mutedGold,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              l10n.isEn ? '${tour['estimatedMinutes']} mins' : '${tour['estimatedMinutes']} phút',
-                              style: AppTextStyles.bodyMedium.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.antiqueIvory,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.museum_outlined,
-                              size: 16,
-                              color: AppColors.mutedGold,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '${items.length} điểm dừng',
-                              style: AppTextStyles.bodyMedium.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.antiqueIvory,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                     ),
                   ],
                 ),
