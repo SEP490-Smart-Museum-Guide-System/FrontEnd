@@ -35,7 +35,7 @@ test('authenticated multipart upload reports progress, API errors and cancellati
     assert.deepEqual(await promise, { id: 1 });
     const failed = uploadMedia('museums/1/image', form);
     request.status = 503; request.responseText = '{"message":"Storage unavailable"}'; request.onload(); request.onloadend();
-    await assert.rejects(failed, /Storage unavailable/);
+    await assert.rejects(failed, /Hệ thống đang gặp sự cố/);
     const controller = new AbortController(); const canceled = uploadMedia('artifacts/1/model-3d', form, undefined, controller.signal);
     controller.abort(); await assert.rejects(canceled, { name: 'AbortError' });
     const timeout = uploadMedia('artifacts/1/model-3d', form); request.ontimeout(); await assert.rejects(timeout, /quá thời gian/);

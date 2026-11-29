@@ -1,11 +1,12 @@
 import React from 'react';
 import { backend } from '../../services/backend';
 import { Empty, LoadState, useData } from '../common/BusinessUI';
+import { validateContentHistory } from '../../services/contentHistory';
 
 export default function ArtifactContentManager({ artifactId }) {
   const resource = useData(
     `artifact-content:${artifactId}`,
-    signal => backend(`artifacts/${artifactId}/contents/versions`, { signal }),
+    async signal => validateContentHistory(await backend(`artifacts/${artifactId}/contents/versions`, { signal })),
     [],
   );
 

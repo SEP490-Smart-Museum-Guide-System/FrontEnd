@@ -20,6 +20,8 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
   const [busy, setBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
   const [selectedFiles, setSelectedFiles] = useState([]);
+  const [audio, setAudio] = useState(null);
+  const [audioLanguage, setAudioLanguage] = useState('vi');
   const [filePreviews, setFilePreviews] = useState([]);
   const fileInputRef = useRef(null);
   const saveLock = useRef(false);
@@ -125,22 +127,26 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
           body: { topicIds: form.topicIds }
         });
       }
-      const batch = await uploadBatch(selectedFiles, {
+      const files = audio ? [...selectedFiles, audio] : selectedFiles;
+      const batch = await uploadBatch(files, {
         upload: async (file, progress) => {
           const data = new FormData(); data.append('file', file);
-          data.append('mediaType', 'image'); data.append('title', file.name.replace(/\.[^/.]+$/, ''));
+          data.append('mediaType', file === audio ? 'audio' : 'image');
+          if (file === audio) data.append('languageCode', audioLanguage);
+          data.append('title', file.name.replace(/\.[^/.]+$/, ''));
           return uploadMedia(`artifacts/${targetId}/media`, data, progress);
         },
-        onProgress: ({ file, index, total, progress }) => setUploadStatus(`Ảnh ${index + 1}/${total}: ${file.name} · ${progress === 100 ? 'đang lưu…' : `${progress}%`}`),
+        onProgress: ({ file, index, total, progress }) => setUploadStatus(`Tệp ${index + 1}/${total}: ${file.name} · ${progress === 100 ? 'đang lưu…' : `${progress}%`}`),
       });
-      setSelectedFiles(batch.failed.map(item => item.file));
+      setSelectedFiles(batch.failed.map(item => item.file).filter(file => file !== audio));
+      if (audio && batch.saved.some(item => item.file === audio)) setAudio(null);
       loadArtifacts();
       if (batch.failed.length) {
-        const message = `Thông tin hiện vật đã lưu; ${batch.saved.length}/${selectedFiles.length} ảnh tải thành công. ${batch.failed.length} ảnh còn lại chưa lưu.`;
+        const message = `Đã lưu hiện vật và tải thành công ${batch.saved.length}/${files.length} tệp. Bấm Lưu hiện vật để thử lại các tệp còn thiếu.`;
         setError(message + ' ' + batch.failed.map(item => `${item.file.name}: ${item.message}`).join(' '));
         showToast(message, 'warning');
       } else {
-        showToast(`Đã lưu hiện vật${batch.saved.length ? ` và ${batch.saved.length} ảnh` : ''}.`);
+        showToast(`Đã lưu hiện vật${batch.saved.length ? ` và ${batch.saved.length} tệp đính kèm` : ''}.`);
         onClose();
       }
     } catch (err) {
@@ -326,8 +332,33 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
             )}
           </div>
 
+          {creating && <fieldset className="form-group" disabled={busy}>
+            <legend>Bản thu thuyết minh (tùy chọn)</legend>
+            <label>Chọn tệp âm thanh
+              <input type="file" className="form-input" accept=".mp3,.wav,.ogg,.m4a" onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                if (!file.size || file.size > 50 * 1024 * 1024 || !/\.(mp3|wav|ogg|m4a)$/i.test(file.name)) {
+                  setError('Chọn tệp MP3, WAV, OGG hoặc M4A có dữ liệu, tối đa 50 MB.');
+                  return;
+                }
+                setAudio(file);
+                setError('');
+              }} />
+            </label>
+            <small>MP3, WAV, OGG hoặc M4A · Tối đa 50 MB</small>
+            {audio && <>
+              <span>{audio.name} <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAudio(null)}>Gỡ tệp</button></span>
+              <label>Ngôn ngữ bản thu
+                <select className="form-select" value={audioLanguage} onChange={e => setAudioLanguage(e.target.value)}>
+                  <option value="vi">Tiếng Việt</option><option value="en">English</option>
+                </select>
+              </label>
+            </>}
+          </fieldset>}
           <p className="artifact-upload-note" style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#78716c', fontStyle: 'italic' }}>
-            {creating && <AlertCircle size={15} />} Ảnh được chọn sẽ tự động tải lên sau khi tạo hiện vật. Âm thanh thuyết minh và mô hình 3D có thể bổ sung trong chi tiết hiện vật; vị trí được gắn trên bản đồ bảo tàng.
+            {creating && <AlertCircle size={15} />} Các tệp đã chọn sẽ được tải lên khi lưu hiện vật.
           </p>
         </div>
 

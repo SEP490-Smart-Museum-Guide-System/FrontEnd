@@ -1,62 +1,34 @@
 import { getAuthToken } from './auth.js';
+import { apiErrorMessage, networkError } from './apiErrors.js';
 
 const base = (import.meta.env?.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
-
-function defaultStatusMessage(status) {
-  if (status === 400) return 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại thông tin.';
-  if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-  if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
-  if (status === 404) return 'Không tìm thấy dữ liệu yêu cầu hoặc dữ liệu đã bị xóa.';
-  if (status === 409) return 'Dữ liệu đã thay đổi hoặc đang xung đột trạng thái. Vui lòng tải lại trang.';
-  if (status === 429) return 'Hệ thống đang bận xử lý nhiều yêu cầu. Vui lòng thử lại sau ít phút.';
-  if (status >= 500) return 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.';
-  return 'Không thể tải hoặc lưu dữ liệu. Vui lòng thử lại.';
-}
-
-function sanitizeServerMessage(raw, status) {
-  if (!raw || typeof raw !== 'string') return defaultStatusMessage(status);
-  const text = raw.trim();
-  if (!text) return defaultStatusMessage(status);
-  if (/^(one or more validation errors occurred|bad request|unauthorized|forbidden|not found|conflict|internal server error)/i.test(text)) {
-    return defaultStatusMessage(status);
-  }
-  return text.replace(/\s*\(\d{3}\)\.?$/, '');
-}
 
 export async function backend(path, { method = 'GET', body, signal, timeoutMs = 15000 } = {}) {
   const token = getAuthToken();
   const lang = (localStorage.getItem('smgs.language') === 'en') ? 'en' : 'vi';
   let response;
-  try {
-    response = await fetch(`${base}/${path}`, {
-      method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
-      headers: { Accept: 'application/json', 'Accept-Language': lang, ...(body ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-  } catch (err) {
-    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
-      const timeoutError = new Error('Yêu cầu mất quá nhiều thời gian để xử lý. Vui lòng thử lại.');
-      timeoutError.isTimeout = true;
-      throw timeoutError;
-    }
-    throw new Error('Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.');
-  }
+  try { response = await fetch(`${base}/${path}`, {
+    method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
+    headers: { Accept: 'application/json', 'Accept-Language': lang, ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }); } catch (cause) { throw networkError(cause, signal); }
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.isSuccess === false) {
-    const rawMsg =
-      result?.message ||
-      (result?.errors ? Object.values(result.errors).flat().join(', ') : null) ||
-      result?.title ||
-      null;
-    const errorMsg = sanitizeServerMessage(rawMsg, response.status);
+    const errorMsg = apiErrorMessage(result, response.status);
     const error = new Error(errorMsg);
     error.status = response.status;
+    error.code = result?.code;
+    error.outcomeUnknown = method !== 'GET' && response.status >= 500;
     const retryAfter = Number(response.headers.get('Retry-After'));
     if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfterSeconds = retryAfter;
     throw error;
   }
-  if (!result || !Object.hasOwn(result, 'data')) throw new Error('Phản hồi máy chủ không hợp lệ.');
+  if (!result || !Object.hasOwn(result, 'data')) {
+    const error = new Error('Phản hồi máy chủ không hợp lệ.');
+    error.outcomeUnknown = method !== 'GET';
+    throw error;
+  }
   return result.data;
 }
 
