@@ -8,6 +8,7 @@ import 'package:smgs_mobile/services/visitor_experience_api.dart';
 import 'package:smgs_mobile/screens/museum/visit_progress_screen.dart';
 import 'package:smgs_mobile/screens/profile/order_detail_screen.dart';
 import 'package:smgs_mobile/screens/profile/profile_screen.dart';
+import 'package:smgs_mobile/screens/profile/voucher_screen.dart';
 import 'package:smgs_mobile/screens/artifact/artifact_qr_scanner.dart';
 import 'package:smgs_mobile/screens/artifact/artifact_detail_screen.dart';
 import 'package:smgs_mobile/widgets/primary_button.dart';
@@ -22,6 +23,40 @@ http.Response reply(dynamic data, {int status = 200}) => http.Response(
 );
 void main() {
   setUp(VisitorSession.clear);
+  testWidgets('Voucher redemption refreshes points and available vouchers', (tester) async {
+    var redeemed = false;
+    final offer = {
+      'id': 5, 'name': 'Giảm phí dịch vụ', 'target': 'digital',
+      'discountType': 'fixed', 'discountValue': 10000, 'pointsCost': 50,
+    };
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(host(const VoucherScreen()));
+        await tester.pumpAndSettle();
+        expect(find.text('Điểm có thể đổi: 50'), findsOneWidget);
+        await tapText(tester, 'Đổi điểm');
+        expect(find.text('Điểm có thể đổi: 0'), findsOneWidget);
+        expect(find.text('Giảm phí dịch vụ'), findsNWidgets(2));
+      },
+      () => MockClient((request) async {
+        switch (request.url.path) {
+          case '/api/gamification/me/points':
+            return reply({'points': redeemed ? 0 : 50});
+          case '/api/vouchers/me':
+            return reply(redeemed ? [{...offer, 'id': 12}] : []);
+          case '/api/vouchers':
+            return reply([offer]);
+          case '/api/vouchers/5/redeem':
+            expect(request.method, 'POST');
+            expect(jsonDecode(request.body)['requestId'], isNotEmpty);
+            redeemed = true;
+            return reply({...offer, 'id': 12});
+          default:
+            fail('Unexpected request ${request.url}');
+        }
+      }),
+    );
+  });
   test(
     'QR retries preserve a UUID and visit scope; a different scan gets a new UUID',
     () async {

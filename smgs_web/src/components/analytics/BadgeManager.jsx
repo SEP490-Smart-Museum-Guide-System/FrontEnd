@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { backend } from '../../services/backend';
 import { useApp } from '../../context/AppContext';
+import VoucherManager from './VoucherManager';
 import { Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAction } from '../common/BusinessUI';
 const metrics = { scan_artifacts: 'Số hiện vật đã quét', quiz_correct: 'Số câu trả lời đúng', tours_completed: 'Số tour khác nhau đã hoàn thành' };
 const rateLabels = { scanPoints: 'Quét hiện vật mới', correctAnswerPoints: 'Trả lời đúng câu mới', tourPoints: 'Lần đầu hoàn thành tour' };
@@ -27,7 +28,7 @@ function RewardSettings() {
 export default function BadgeManager() {
   const list = useData('badge-definitions', signal => backend('gamification/badges', { signal }), []);
   const [adding, setAdding] = useState(false);
-  return <><PageTitle description="Thiết lập mốc quét hiện vật và trả lời đúng để hệ thống tự trao huy hiệu.">Huy hiệu khám phá</PageTitle><RewardSettings /><div className="business-toolbar"><button className="btn btn-primary" onClick={() => setAdding(true)}>Tạo huy hiệu</button><button className="btn btn-secondary" onClick={list.reload}>Tải lại</button></div><LoadState resource={list}><div className="business-grid">{list.data.map(b => { let rule = {}; try { rule = JSON.parse(b.ruleJson); } catch {} return <article className="card business-card" key={b.id}><h3>{b.name}</h3><p>{b.code}</p><p>{metrics[rule.metric || rule.Metric]}: {rule.threshold ?? rule.Threshold}</p></article>; })}</div>{!list.data.length && <Empty>Chưa có huy hiệu.</Empty>}</LoadState>{adding && <BadgeForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}</>;
+  return <><PageTitle description="Thiết lập mốc quét hiện vật và trả lời đúng để hệ thống tự trao huy hiệu.">Huy hiệu khám phá</PageTitle><RewardSettings /><VoucherManager /><div className="business-toolbar"><button className="btn btn-primary" onClick={() => setAdding(true)}>Tạo huy hiệu</button><button className="btn btn-secondary" onClick={list.reload}>Tải lại</button></div><LoadState resource={list}><div className="business-grid">{list.data.map(b => { let rule = {}; try { rule = JSON.parse(b.ruleJson); } catch {} return <article className="card business-card" key={b.id}><h3>{b.name}</h3><p>{b.code}</p><p>{metrics[rule.metric || rule.Metric]}: {rule.threshold ?? rule.Threshold}</p></article>; })}</div>{!list.data.length && <Empty>Chưa có huy hiệu.</Empty>}</LoadState>{adding && <BadgeForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}</>;
 }
 function BadgeForm({ onClose, onSaved }) {
   const { museums } = useApp();

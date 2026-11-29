@@ -9,7 +9,9 @@ import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
+import '../../services/visitor_experience_api.dart';
 import 'order_detail_screen.dart';
+import 'voucher_screen.dart';
 
 // ============================================================================
 // 1. SERVICES HUB & ADAPTERS
@@ -1428,6 +1430,8 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _order, _payment;
+  Map<String, dynamic>? _voucher;
+  String? _voucherCheckoutRequestId;
 
   @override
   void initState() {
@@ -1497,6 +1501,8 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
           if (widget.digitalProductId != null) 'digitalProductId': widget.digitalProductId,
           'visitDate': dateStr,
           'quantity': widget.quantity,
+          if (_voucher != null) 'voucherId': _voucher!['id'],
+          if (_voucher != null) 'checkoutRequestId': _voucherCheckoutRequestId ??= ScanRequest.uuid(),
           'buyerName': name,
           'buyerDetails': {
             'email': email,
@@ -1520,6 +1526,8 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
             'productId': productId,
             'visitDate': dateStr,
             'buyerName': name,
+            if (_voucher != null) 'voucherId': _voucher!['id'],
+            if (_voucher != null) 'checkoutRequestId': _voucherCheckoutRequestId ??= ScanRequest.uuid(),
             'buyerDetails': {
               'email': email,
             },
@@ -1595,9 +1603,14 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
     final digitalSubtotal = (widget.isAdmissionOrder && widget.digitalProductId == null)
         ? 0.0
         : ((p['price'] as num?)?.toDouble() ?? 0.0);
-    final totalAmount = widget.isAdmissionOrder
-        ? (ticketSubtotal + digitalSubtotal)
-        : ((p['price'] as num?)?.toDouble() ?? 0.0);
+    final voucher = _voucher;
+    final eligibleSubtotal = voucher?['target'] == 'ticket' ? ticketSubtotal : digitalSubtotal;
+    final value = (voucher?['discountValue'] as num?) ?? 0;
+    final discount = (_order?['voucherDiscount'] as num?) ?? (voucher?['discountType'] == 'percent'
+        ? (eligibleSubtotal * value / 100).round()
+        : value).clamp(0, eligibleSubtotal);
+    final totalAmount = (_order?['amount'] as num?)?.toDouble() ??
+        ticketSubtotal + digitalSubtotal - discount;
 
     return MuseumPage(
       back: true,
@@ -1663,6 +1676,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
                   );
                   if (picked != null && mounted) {
                     setState(() => _visitDate = picked);
+                    _voucherCheckoutRequestId = null;
                   }
                 },
                 borderRadius: BorderRadius.circular(8),
@@ -1708,6 +1722,40 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
               ),
               const Divider(height: 24),
               const Text('CHI TIẾT THANH TOÁN', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.deepBurgundy, letterSpacing: 0.5)),
+              if (_order == null)
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(voucher?['name'] as String? ?? 'Chọn voucher'),
+                  leading: const Icon(Icons.local_offer_outlined),
+                  trailing: voucher == null ? null : IconButton(
+                    tooltip: 'Bỏ áp dụng voucher',
+                    onPressed: _busy ? null : () => setState(() {
+                      _voucher = null;
+                      _voucherCheckoutRequestId = null;
+                    }),
+                    icon: const Icon(Icons.close),
+                  ),
+                  onTap: _busy ? null : () async {
+                    final selected = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => VoucherScreen(
+                        museumId: widget.museumId,
+                        ticketEligible: ticketSubtotal > 0,
+                        digitalEligible: digitalSubtotal > 0,
+                      )),
+                    );
+                    if (mounted && selected != null && selected['id'] != _voucher?['id']) {
+                      setState(() {
+                        _voucher = selected;
+                        _voucherCheckoutRequestId = null;
+                      });
+                    }
+                  },
+                  ),
+                ),
+              if (discount > 0)
+                _buildDetailRow('Giảm từ voucher:', '- ${_formatPrice(discount)} VND'),
               const SizedBox(height: 8),
               _buildDetailRow(
                 'Tổng tiền dịch vụ:',

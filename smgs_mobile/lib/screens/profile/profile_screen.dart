@@ -4,6 +4,7 @@ import 'experience_history_screen.dart';
 import 'my_museum_screen.dart';
 import 'order_detail_screen.dart';
 import '../../services/backend_api.dart';
+import 'voucher_screen.dart';
 import '../../services/discovery_api_service.dart';
 import 'package:flutter/material.dart';
 
@@ -1315,6 +1316,14 @@ class _BadgesScreenState extends State<BadgesScreen> {
     eyebrow: 'Huy hiệu di sản',
     subtitle: 'Thành tựu và danh hiệu đạt được qua các chuyến khám phá.',
     children: [
+      TextButton.icon(
+        icon: const Icon(Icons.local_offer_outlined),
+        label: const Text('Đổi điểm lấy voucher'),
+        onPressed: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoucherScreen()));
+          if (mounted) setState(() => _data = _load());
+        },
+      ),
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
