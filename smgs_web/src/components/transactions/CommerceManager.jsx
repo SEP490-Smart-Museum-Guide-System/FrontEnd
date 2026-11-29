@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { backend, allPages } from '../../services/backend';
+import { getAuthToken } from '../../services/auth';
 import { Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAction, statusLabels } from '../common/BusinessUI';
 import { confirmAppDialog } from '../common/appDialogs';
 const money = (value, currency) => `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value)} ${currency}`;
@@ -216,29 +217,289 @@ function ManagedOrder({ id, onClose }) {
     </Modal>
   );
 }
+const exportStatusLabels = {
+  Requested: 'Đang tạo',
+  Ready: 'Sẵn sàng',
+  Failed: 'Thất bại'
+};
+
+async function downloadCsvReport(museumId, payload) {
+  const base = (import.meta.env?.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
+  const token = getAuthToken();
+  const res = await fetch(`${base}/commerce/museums/${museumId}/reports/export`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => null);
+    throw new Error(errJson?.message || 'Không thể xuất báo cáo CSV.');
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename="?([^"]+)"?/i.exec(disposition);
+  const fileName = match?.[1] || `smgs-${payload.reportType}-museum-${museumId}.csv`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  return {
+    requestId: res.headers.get('X-Report-Request-Id'),
+    status: res.headers.get('X-Report-Request-Status') || 'Ready'
+  };
+}
+
 function Revenue({ museumId }) {
+  const { showToast } = useApp();
   const now = new Date(), start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const [from, setFrom] = useState(start.toISOString().slice(0, 10)), [to, setTo] = useState(now.toISOString().slice(0, 10)), [range, setRange] = useState({ from: start.toISOString().slice(0, 10), to: now.toISOString().slice(0, 10) });
-  const report = useData(`revenue:${museumId}:${range.from}:${range.to}`, signal => { const end = new Date(`${range.to}T00:00:00Z`); end.setUTCDate(end.getUTCDate() + 1); return backend(`commerce/museums/${museumId}/revenue?from=${encodeURIComponent(range.from + 'T00:00:00Z')}&to=${encodeURIComponent(end.toISOString())}`, { signal }); }, []);
-  return <><form className="business-toolbar" onSubmit={e => { e.preventDefault(); setRange({ from, to }); }}><Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field><Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field><button className="btn btn-primary">Xem báo cáo</button></form><LoadState resource={report}><div className="business-grid">{report.data.map(r => <article className="card business-card" key={r.currency}><h3>{r.currency}</h3><p className="business-stat">{money(r.revenue, r.currency)}</p><p>{r.paidOrders} đơn đã thanh toán · {r.failedAttempts} lần thanh toán thất bại</p></article>)}</div>{!report.data.length && <Empty>Không có doanh thu trong khoảng đã chọn.</Empty>}</LoadState></>;
+  const [from, setFrom] = useState(start.toISOString().slice(0, 10));
+  const [to, setTo] = useState(now.toISOString().slice(0, 10));
+  const [range, setRange] = useState({ from: start.toISOString().slice(0, 10), to: now.toISOString().slice(0, 10) });
+  const [selectedCurrency, setSelectedCurrency] = useState(null);
+  const [exporting, setExporting] = useState(false);
+
+  const endIso = (() => {
+    const end = new Date(`${range.to}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+    return end.toISOString();
+  })();
+  const fromIso = `${range.from}T00:00:00Z`;
+
+  const report = useData(
+    `revenue:${museumId}:${range.from}:${range.to}`,
+    signal => backend(`commerce/museums/${museumId}/revenue?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(endIso)}`, { signal }),
+    []
+  );
+
+  const sourceOrders = useData(
+    `revenue-orders:${museumId}:${range.from}:${range.to}:${selectedCurrency || 'none'}`,
+    signal => selectedCurrency
+      ? backend(`commerce/museums/${museumId}/revenue/orders?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(endIso)}&currency=${encodeURIComponent(selectedCurrency)}&page=1&pageSize=50`, { signal })
+      : Promise.resolve(null),
+    null
+  );
+
+  const requestsData = useData(
+    `report-requests:${museumId}`,
+    signal => backend(`commerce/museums/${museumId}/reports/requests`, { signal }).catch(() => []),
+    []
+  );
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await downloadCsvReport(museumId, { reportType: 'revenue', format: 'csv', from: fromIso, to: endIso });
+      showToast('Đã tạo và tải xuống báo cáo doanh thu CSV.');
+      requestsData.reload();
+    } catch (err) {
+      showToast(err.message || 'Không thể xuất báo cáo.', 'warning');
+      requestsData.reload();
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <>
+      <form className="business-toolbar" onSubmit={e => { e.preventDefault(); setRange({ from, to }); setSelectedCurrency(null); }}>
+        <Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field>
+        <Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field>
+        <button className="btn btn-primary" type="submit">Xem báo cáo</button>
+        <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
+          {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
+        </button>
+      </form>
+
+      <LoadState resource={report}>
+        <div className="business-grid">
+          {report.data.map(r => {
+            const gross = r.grossRevenue ?? r.revenue ?? 0;
+            const refunded = r.refundedAmount ?? 0;
+            const net = r.netRevenue ?? r.revenue ?? 0;
+            return (
+              <article className="card business-card" key={r.currency}>
+                <h3>{r.currency}</h3>
+                <p className="business-stat">{money(net, r.currency)}</p>
+                <p style={{ margin: '4px 0', fontSize: '0.85rem' }}>
+                  Tổng thu: <strong>{money(gross, r.currency)}</strong> · Đã hoàn: <strong>{money(refunded, r.currency)}</strong>
+                </p>
+                <p style={{ margin: '4px 0 10px', fontSize: '0.85rem' }}>
+                  {r.paidOrders} đơn đã thanh toán · {r.failedAttempts} lần thanh toán thất bại
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSelectedCurrency(prev => prev === r.currency ? null : r.currency)}
+                >
+                  {selectedCurrency === r.currency ? 'Ẩn đơn nguồn' : 'Đối soát đơn nguồn'}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+        {!report.data.length && <Empty>Không có doanh thu trong khoảng đã chọn.</Empty>}
+      </LoadState>
+
+      {selectedCurrency && (
+        <div className="card" style={{ marginTop: '16px', padding: '16px' }}>
+          <h3 style={{ marginTop: 0 }}>Đơn hàng nguồn đối soát ({selectedCurrency})</h3>
+          <LoadState resource={sourceOrders}>
+            {sourceOrders.data?.items?.length ? (
+              <div className="table-container">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Mã đơn</th>
+                      <th>Người mua</th>
+                      <th>Dịch vụ</th>
+                      <th>Giá trị đơn</th>
+                      <th>Đã hoàn</th>
+                      <th>Thực thu</th>
+                      <th>Trạng thái</th>
+                      <th>Thanh toán (UTC)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sourceOrders.data.items.map(o => (
+                      <tr key={o.orderId}>
+                        <td><code title={o.orderId}>#{String(o.orderId || '').split('-')[0]}</code></td>
+                        <td>{o.buyerName}</td>
+                        <td>{o.productName}</td>
+                        <td>{money(o.amount, o.currency)}</td>
+                        <td>{money(o.refundedAmount, o.currency)}</td>
+                        <td><strong>{money(o.netAmount, o.currency)}</strong></td>
+                        <td>{statusLabels[o.status] || o.status}</td>
+                        <td>{o.paidAt ? new Date(o.paidAt).toLocaleString('vi-VN') : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <Empty>Không có đơn hàng đã thanh toán trong khoảng lọc này.</Empty>}
+          </LoadState>
+        </div>
+      )}
+
+      {requestsData.data?.length > 0 && (
+        <div className="card" style={{ marginTop: '16px', padding: '14px 16px' }}>
+          <strong style={{ fontSize: '0.88rem', display: 'block', marginBottom: '8px' }}>Lịch sử yêu cầu xuất báo cáo gần đây</strong>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem' }}>
+            {requestsData.data.slice(0, 5).map(req => (
+              <div key={req.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <span>{req.reportType === 'revenue' ? 'Doanh thu' : 'Tham quan'} ({req.format.toUpperCase()}) · {new Date(req.createdAt).toLocaleString('vi-VN')}</span>
+                <span className={`badge-status ${req.status === 'Ready' ? 'badge-approved' : req.status === 'Failed' ? 'badge-rejected' : 'badge-pending'}`}>
+                  {exportStatusLabels[req.status] || req.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 function VisitReport({ museumId }) {
+  const { tours, showToast } = useApp();
   const now = new Date(), start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const [from, setFrom] = useState(start.toISOString().slice(0, 10)), [to, setTo] = useState(now.toISOString().slice(0, 10));
-  const [range, setRange] = useState({ from: start.toISOString().slice(0, 10), to: now.toISOString().slice(0, 10) });
-  const report = useData(`visit-report:${museumId}:${range.from}:${range.to}`, signal => {
-    const end = new Date(`${range.to}T00:00:00Z`); end.setUTCDate(end.getUTCDate() + 1);
-    return backend(`commerce/museums/${museumId}/visits/report?from=${encodeURIComponent(range.from + 'T00:00:00Z')}&to=${encodeURIComponent(end.toISOString())}`, { signal });
-  });
-  return <><form className="business-toolbar" onSubmit={e => { e.preventDefault(); setRange({ from, to }); }}>
-    <Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field>
-    <Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field>
-    <button className="btn btn-primary">Xem thống kê</button>
-  </form><p className="business-muted">Các chỉ số tính trên lượt tham quan bắt đầu trong khoảng ngày đã chọn (UTC). Hiện vật được ghi nhận qua tiến độ tham quan, tối đa một lần trong mỗi lượt.</p>
-    <LoadState resource={report}>{report.data && <><div className="business-grid">
-      {[[report.data.totalVisits, 'Lượt tham quan'], [report.data.uniqueVisitors, 'Khách duy nhất'], [report.data.guidedVisits, 'Lượt theo tour'], [report.data.completedVisits, 'Lượt hoàn thành'], [report.data.artifactViews, 'Lượt ghi nhận hiện vật']].map(([value, label]) => <article className="card business-card" key={label}><p className="business-stat">{value}</p><p>{label}</p></article>)}
-    </div><p>Tỷ lệ hoàn thành: {report.data.totalVisits ? `${((report.data.completedVisits / report.data.totalVisits) * 100).toFixed(1)}%` : 'Chưa có dữ liệu'}</p>
-      <h3>Hiện vật được ghi nhận nhiều</h3>{report.data.popularArtifacts.length ? <div className="business-list">{report.data.popularArtifacts.map(a => <article className="card business-card" key={a.artifactId}><strong>{a.artifactName}</strong><p>{a.visitCount} lượt tham quan</p></article>)}</div> : <Empty>Chưa có hiện vật được ghi nhận trong khoảng đã chọn.</Empty>}
-    </>}</LoadState></>;
+  const [from, setFrom] = useState(start.toISOString().slice(0, 10));
+  const [to, setTo] = useState(now.toISOString().slice(0, 10));
+  const [tourId, setTourId] = useState('');
+  const [visitStatus, setVisitStatus] = useState('');
+  const [range, setRange] = useState({ from: start.toISOString().slice(0, 10), to: now.toISOString().slice(0, 10), tourId: '', visitStatus: '' });
+  const [exporting, setExporting] = useState(false);
+
+  const museumTours = (tours || []).filter(t => String(t.museumId) === String(museumId));
+  const fromIso = `${range.from}T00:00:00Z`;
+  const endIso = (() => {
+    const end = new Date(`${range.to}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+    return end.toISOString();
+  })();
+
+  const report = useData(
+    `visit-report:${museumId}:${range.from}:${range.to}:${range.tourId}:${range.visitStatus}`,
+    signal => {
+      const qs = new URLSearchParams({ from: fromIso, to: endIso });
+      if (range.tourId) qs.set('tourId', range.tourId);
+      if (range.visitStatus) qs.set('status', range.visitStatus);
+      return backend(`commerce/museums/${museumId}/visits/report?${qs.toString()}`, { signal });
+    }
+  );
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await downloadCsvReport(museumId, {
+        reportType: 'visits',
+        format: 'csv',
+        from: fromIso,
+        to: endIso,
+        tourId: range.tourId ? Number(range.tourId) : null,
+        visitStatus: range.visitStatus || null
+      });
+      showToast('Đã tạo và tải xuống báo cáo tham quan CSV.');
+    } catch (err) {
+      showToast(err.message || 'Không thể xuất báo cáo tham quan.', 'warning');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <>
+      <form className="business-toolbar" onSubmit={e => { e.preventDefault(); setRange({ from, to, tourId, visitStatus }); }}>
+        <Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field>
+        <Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field>
+        <Field label="Tuyến tham quan">
+          <select className="form-select" value={tourId} onChange={e => setTourId(e.target.value)}>
+            <option value="">Tất cả tuyến</option>
+            {museumTours.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+          </select>
+        </Field>
+        <Field label="Trạng thái lượt">
+          <select className="form-select" value={visitStatus} onChange={e => setVisitStatus(e.target.value)}>
+            <option value="">Tất cả trạng thái</option>
+            <option value="InProgress">Đang tham quan</option>
+            <option value="Completed">Đã hoàn thành</option>
+          </select>
+        </Field>
+        <button className="btn btn-primary" type="submit">Xem thống kê</button>
+        <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
+          {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
+        </button>
+      </form>
+      <p className="business-muted">Các chỉ số tính trên lượt tham quan bắt đầu trong khoảng ngày đã chọn (UTC). Hiện vật được ghi nhận qua tiến độ tham quan, tối đa một lần trong mỗi lượt.</p>
+      <LoadState resource={report}>
+        {report.data && (
+          <>
+            <div className="business-grid">
+              {[[report.data.totalVisits, 'Lượt tham quan'], [report.data.uniqueVisitors, 'Khách duy nhất'], [report.data.guidedVisits, 'Lượt theo tour'], [report.data.completedVisits, 'Lượt hoàn thành'], [report.data.artifactViews, 'Lượt ghi nhận hiện vật']].map(([value, label]) => (
+                <article className="card business-card" key={label}><p className="business-stat">{value}</p><p>{label}</p></article>
+              ))}
+            </div>
+            <p>Tỷ lệ hoàn thành: {report.data.totalVisits ? `${((report.data.completedVisits / report.data.totalVisits) * 100).toFixed(1)}%` : 'Chưa có dữ liệu'}</p>
+            <h3>Hiện vật được ghi nhận nhiều</h3>
+            {report.data.popularArtifacts.length ? (
+              <div className="business-list">
+                {report.data.popularArtifacts.map(a => (
+                  <article className="card business-card" key={a.artifactId}>
+                    <strong>{a.artifactName}</strong>
+                    <p>{a.visitCount} lượt tham quan</p>
+                  </article>
+                ))}
+              </div>
+            ) : <Empty>Chưa có hiện vật được ghi nhận trong khoảng đã chọn.</Empty>}
+          </>
+        )}
+      </LoadState>
+    </>
+  );
 }

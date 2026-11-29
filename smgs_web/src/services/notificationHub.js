@@ -12,6 +12,7 @@ class NotificationHubService {
     this.isStarting = false;
     this.onReceiveNotificationHandlers = new Set();
     this.onUnreadCountChangedHandlers = new Set();
+    this.onAiEventHandlers = new Set();
   }
 
   /**
@@ -65,6 +66,17 @@ class NotificationHubService {
               }
             });
           }
+        });
+
+        // 3. Nhận sự kiện hoạt động AI trực tiếp cho Live AI Console
+        this.connection.on('AiEventRecorded', (aiEvent) => {
+          this.onAiEventHandlers.forEach((handler) => {
+            try {
+              handler(aiEvent);
+            } catch (err) {
+              console.error('[SignalR] Lỗi xử lý AiEventRecorded handler:', err);
+            }
+          });
         });
 
         this.connection.onreconnected(() => {
@@ -126,6 +138,13 @@ class NotificationHubService {
     this.onUnreadCountChangedHandlers.add(handler);
     return () => {
       this.onUnreadCountChangedHandlers.delete(handler);
+    };
+  }
+
+  onAiEvent(handler) {
+    this.onAiEventHandlers.add(handler);
+    return () => {
+      this.onAiEventHandlers.delete(handler);
     };
   }
 }

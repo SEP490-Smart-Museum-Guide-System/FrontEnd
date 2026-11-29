@@ -4,8 +4,28 @@
  * Orchestrates multi-photo COLMAP reconstruction to 3D GLB models with curator approval gate.
  */
 
+import { getAuthToken } from './auth.js';
+import { backend } from './backend.js';
+
 const SCAN_BASE = (import.meta.env?.VITE_SCAN_API_URL ?? '/ai-scan').replace(/\/+$/, '');
 const DEFAULT_SERVICE_KEY = import.meta.env?.VITE_SCAN_SERVICE_API_KEY || 'dev-only-change-this-key';
+
+function reportScanEvent(artifactId, action, status, latencyMs, summary, detail = null) {
+  try {
+    if (typeof localStorage === 'undefined' || !getAuthToken() || !artifactId) return;
+    void backend('monitoring/scan-events', {
+      method: 'POST',
+      body: {
+        artifactId: Number(artifactId),
+        action,
+        status,
+        latencyMs: Math.max(0, Math.round(latencyMs || 0)),
+        summary,
+        detail
+      }
+    }).catch(() => {});
+  } catch (_) {}
+}
 
 /**
  * Check if the 3D Scan service is available
@@ -54,6 +74,7 @@ export async function submitScanJobApi({ artifactId, files, metadata = {}, servi
     formData.append('images', file);
   }
 
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const response = await fetch(`${SCAN_BASE}/api/v1/scans`, {
     method: 'POST',
     headers: {
@@ -61,6 +82,7 @@ export async function submitScanJobApi({ artifactId, files, metadata = {}, servi
     },
     body: formData
   });
+  const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
 
   if (!response.ok) {
     let detail = `Lỗi khởi tạo tác vụ quét 3D (${response.status})`;
@@ -68,10 +90,13 @@ export async function submitScanJobApi({ artifactId, files, metadata = {}, servi
       const errJson = await response.json();
       if (errJson?.detail) detail = errJson.detail;
     } catch {}
+    reportScanEvent(artifactId, 'SubmitScan3D', 'Error', elapsed, `Khởi tạo quét 3D thất bại cho hiện vật #${artifactId}`, detail);
     throw new Error(detail);
   }
 
-  return response.json();
+  const created = await response.json();
+  reportScanEvent(artifactId, 'SubmitScan3D', 'Success', elapsed, `Đã gửi ${Array.from(files).length} ảnh dựng 3D cho hiện vật #${artifactId} (job ${created?.scanJobId || ''})`);
+  return created;
 }
 
 /**
@@ -99,7 +124,20 @@ export async function getScanJobStatusApi(scanJobId, serviceKey = DEFAULT_SERVIC
   }
 
   const data = await response.json();
-  return { ...data, errorMessage: data.error ?? data.errorMessage ?? null };
+  const normalized = { ...data, errorMessage: data.error ?? data.errorMessage ?? null };
+  if (normalized.artifactId && (normalized.status === 'COMPLETED' || normalized.status === 'FAILED')) {
+    reportScanEvent(
+      normalized.artifactId,
+      'Scan3DStatus',
+      normalized.status === 'FAILED' ? 'Error' : 'Success',
+      0,
+      normalized.status === 'FAILED'
+        ? `Dựng mô hình 3D thất bại cho hiện vật #${normalized.artifactId}`
+        : `Hoàn tất dựng mô hình GLB cho hiện vật #${normalized.artifactId}`,
+      normalized.errorMessage
+    );
+  }
+  return normalized;
 }
 
 /**
@@ -125,5 +163,9 @@ export async function approveScanJobApi(scanJobId, serviceKey = DEFAULT_SERVICE_
     throw new Error(detail);
   }
 
-  return response.json();
+  const approved = await response.json();
+  if (approved?.artifactId) {
+    reportScanEvent(approved.artifactId, 'ApproveScan3D', 'Success', 0, `Đã phê duyệt mô hình 3D cho hiện vật #${approved.artifactId} (job ${scanJobId})`);
+  }
+  return approved;
 }

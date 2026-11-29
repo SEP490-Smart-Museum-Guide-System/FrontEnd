@@ -145,7 +145,7 @@ export default function ReviewManager() {
 
               {/* Artifact association tag */}
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#F8F5EE', padding: '4px 10px', borderRadius: '6px', fontSize: '0.75rem', color: 'var(--color-burgundy-900)', fontWeight: '600', marginBottom: '12px' }}>
-                <Layers size={13} /> Hiện vật: {rev.artifactName} ({rev.museumName})
+                <Layers size={13} /> {rev.targetName || `Lượt tham quan #${rev.visitId}`} · {rev.museumName}
               </div>
 
               {/* Visitor Comment */}

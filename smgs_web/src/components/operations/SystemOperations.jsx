@@ -1,8 +1,10 @@
 import { backend } from '../../services/backend';
-import { Modal, LoadState, useData } from '../common/BusinessUI';
+import { Modal, LoadState, ErrorNotice, useData } from '../common/BusinessUI';
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import AiClusterHealthPanel from './AiClusterHealthPanel';
+import AiActivityConsole from './AiActivityConsole';
+import { RefundsPanel, ReconciliationPanel } from './RefundsAndReconciliation';
 import {
   Activity,
   AlertTriangle,
@@ -11,12 +13,8 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
-  Clock,
-  Check,
-  X,
   MessageSquare,
-  Bot,
-  Percent
+  Bot
 } from 'lucide-react';
 
 const groups = {
@@ -28,7 +26,7 @@ const groups = {
   },
   refunds: {
     title: 'Xử lý Yêu cầu Hoàn tiền Vé & Dịch vụ',
-    description: 'Chức năng hoàn tiền chưa được máy chủ hỗ trợ.',
+    description: 'Tiếp nhận, đối soát và phê duyệt hoặc từ chối yêu cầu hoàn tiền vé và gói dịch vụ.',
     types: ['refund'],
     icon: RotateCcw
   },
@@ -51,13 +49,32 @@ const typeLabels = {
 const statusLabels = {
   new: 'Mới tiếp nhận',
   in_progress: 'Đang xử lý',
-  resolved: 'Đã hoàn tất'
+  resolved: 'Đã giải quyết',
+  closed: 'Đã đóng'
 };
+
+function extractOrderRef(text) {
+  if (!text) return '';
+  const tagMatch = String(text).match(/\[Mã đơn(?: hàng)?:\s*#?([0-9a-f]{8})(?:-[0-9a-f-]+)?\]/i);
+  if (tagMatch) return tagMatch[1].toLowerCase();
+  const uuidMatch = String(text).match(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i);
+  if (uuidMatch) return uuidMatch[1].toLowerCase();
+  const hashMatch = String(text).match(/#([0-9a-f]{8})\b/i);
+  return hashMatch ? hashMatch[1].toLowerCase() : '';
+}
+
+function formatComplaintBody(text) {
+  return String(text || '').replace(
+    /\[Mã đơn(?: hàng)?:\s*#?([0-9a-f]{8})(?:-[0-9a-f-]+)?\]/gi,
+    (_, shortId) => `[Mã đơn: #${shortId.toLowerCase()}]`
+  );
+}
 
 export default function SystemOperations({ mode = 'support' }) {
   const {
     systemCases,
     updateSystemCase,
+    setActiveTab,
     transactions,
     reviews,
     moderateReview,
@@ -92,10 +109,14 @@ export default function SystemOperations({ mode = 'support' }) {
       const qs = new URLSearchParams({ page: String(logPage), pageSize: '20' });
       if (logFilter === 'unsupported') qs.set('supported', 'false');
       if (logFilter === 'supported') qs.set('supported', 'true');
-      return await backend(`guide/logs?${qs.toString()}`, { signal }).catch(() => ({ items: [], totalCount: 0 }));
+      return await backend(`guide/logs?${qs.toString()}`, { signal });
     },
     { items: [], totalCount: 0 }
   );
+
+  // 0. REFUNDS & RECONCILIATION MODES [F15]
+  if (mode === 'refunds') return <RefundsPanel />;
+  if (mode === 'reconciliation') return <ReconciliationPanel />;
 
   // 1. REVIEW MODERATION MODE [WEB-O05]
   if (mode === 'review_moderation') {
@@ -184,7 +205,7 @@ export default function SystemOperations({ mode = 'support' }) {
                 </p>
                 <div className="operations-case-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '10px' }}>
                   <small style={{ color: 'var(--color-charcoal-500)' }}>
-                    Hiện vật: {item.artifactName} · Ngày gửi: {item.date}
+                    {item.targetName || `Lượt tham quan #${item.visitId}`} · Ngày gửi: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : (item.date || '—')}
                   </small>
                   <button
                     className={`btn btn-sm ${item.hidden ? 'btn-primary' : 'btn-secondary'}`}
@@ -222,6 +243,12 @@ export default function SystemOperations({ mode = 'support' }) {
           </p>
         </section>
 
+        {/* Live AI Cluster Health Monitor & Diagnostics */}
+        <AiClusterHealthPanel />
+
+        {/* Live AI Activity Console (Terminal Stream) & Operational Incidents */}
+        <AiActivityConsole />
+
         {/* AI & System Health Metrics */}
         <div className="stat-grid" style={{ marginBottom: '20px' }}>
           <div className="stat-card stat-card-burgundy">
@@ -243,12 +270,19 @@ export default function SystemOperations({ mode = 'support' }) {
           <div className="stat-card stat-card-green">
             <div className="stat-icon-wrapper"><Sparkles size={22} /></div>
             <div>
-              <div className="stat-value">{aiLogsData.busy ? 'Đang tải...' : 'Hoạt động 100%'}</div>
-              <div className="stat-label">API GET /api/guide/logs</div>
-              <small>Kết nối dữ liệu thời gian thực</small>
+              <div className="stat-value">{aiLogsData.busy ? 'Đang tải...' : aiLogsData.error ? 'Chưa kết nối' : 'Đang hoạt động'}</div>
+              <div className="stat-label">Nhật ký hỏi đáp AI</div>
+              <small>{aiLogsData.error ? 'Không tải được dữ liệu từ máy chủ' : 'Dữ liệu trực tiếp từ máy chủ'}</small>
             </div>
           </div>
         </div>
+
+        {aiLogsData.error && (
+          <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+            <ErrorNotice>{aiLogsData.error}</ErrorNotice>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={aiLogsData.reload}>Thử lại</button>
+          </div>
+        )}
 
         {/* Filter Toolbar */}
         <div className="card" style={{ padding: '14px 20px', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
@@ -321,60 +355,44 @@ export default function SystemOperations({ mode = 'support' }) {
     );
   }
 
-  // 3. REFUNDS & SUPPORT MODE [WEB-O03 & WEB-O02]
+  // 3. SUPPORT MODE [WEB-O02]
   const config = groups[mode] || groups.support;
-  const isRefundMode = mode === 'refunds';
   const cases = systemCases.filter(item => config.types.includes(item.type));
+  const isTerminal = st => st === 'resolved' || st === 'closed';
   const shown = filter === 'all'
     ? cases
-    : cases.filter(item => filter === 'open' ? item.status !== 'resolved' : item.status === filter);
+    : cases.filter(item => filter === 'open' ? !isTerminal(item.status) : item.status === filter);
 
-  const calculateRefundPolicy = () => ({ rate: 0, text: 'Chưa có dữ liệu chính sách từ máy chủ', eligible: false });
-  const handleExecuteRefund = () => showToast('Máy chủ chưa hỗ trợ hoàn tiền.', 'warning');
+  const handleOpenRefundForComplaint = (item, orderRef) => {
+    setPendingNotificationTarget({
+      type: 'COMPLAINT_REFUND_LOOKUP',
+      orderRef,
+      complaintId: item.id,
+      reason: `Đối soát hoàn tiền theo hồ sơ khiếu nại #${item.id}`
+    });
+    setActiveTab('refunds');
+  };
+
+  const handleSendProgress = (item) => {
+    const text = (notes[item.id] || '').trim();
+    if (text.length < 3) {
+      showToast('Vui lòng nhập nội dung phản hồi / cập nhật tiến độ cho khách hàng (tối thiểu 3 ký tự).', 'warning');
+      return;
+    }
+    updateSystemCase(item.id, 'in_progress', text);
+    setNotes(prev => ({ ...prev, [item.id]: '' }));
+  };
 
   return (
     <div className="operations-page">
       <section className="role-dashboard-hero" style={{ marginBottom: '24px' }}>
-        <div className="role-dashboard-eyebrow">NHÂN VIÊN HỆ THỐNG · {isRefundMode ? 'TÀI CHÍNH & HOÀN TIỀN' : 'CHĂM SÓC KHÁCH HÀNG'}</div>
+        <div className="role-dashboard-eyebrow">NHÂN VIÊN HỆ THỐNG · CHĂM SÓC KHÁCH HÀNG</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {isRefundMode ? <RotateCcw size={28} color="var(--color-burgundy-700)" /> : <Headset size={28} color="var(--color-burgundy-700)" />}
+          <Headset size={28} color="var(--color-burgundy-700)" />
           <h1 style={{ margin: 0 }}>{config.title}</h1>
         </div>
         <p>{config.description}</p>
       </section>
-
-      {/* POLICY EXPLAINER BOX FOR REFUNDS [WEB-O03] */}
-      {isRefundMode && (
-        <div style={{
-          background: '#FFFDF8',
-          border: '1.5px solid var(--color-gold-400)',
-          borderRadius: '10px',
-          padding: '16px 20px',
-          marginBottom: '20px',
-          boxShadow: 'var(--shadow-sm)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <Percent size={18} color="var(--color-burgundy-700)" />
-            <strong style={{ fontSize: '0.9rem', color: 'var(--color-burgundy-900)' }}>
-              QUY CHẾ TỰ ĐỘNG TÍNH TỶ LỆ HOÀN TIỀN (Quy định [QB]):
-            </strong>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', fontSize: '0.82rem' }}>
-            <div style={{ background: '#FFF', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--color-gold-200)' }}>
-              <span style={{ color: 'var(--color-success)', fontWeight: '700' }}>✓ HOÀN 100%:</span> Yêu cầu gửi trước giờ tham quan trên 24 tiếng.
-            </div>
-            <div style={{ background: '#FFF', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--color-gold-200)' }}>
-              <span style={{ color: 'var(--color-warning)', fontWeight: '700' }}>⚠ HOÀN 50%:</span> Yêu cầu gửi trong khoảng 12 đến 24 tiếng.
-            </div>
-            <div style={{ background: '#FFF', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--color-gold-200)' }}>
-              <span style={{ color: 'var(--color-danger)', fontWeight: '700' }}>✕ HOÀN 0%:</span> Dưới 12 tiếng hoặc khách đã kích hoạt dịch vụ tại bảo tàng.
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Live AI Cluster Health Monitor & Diagnostics */}
-      {mode === 'operations' && <AiClusterHealthPanel />}
 
       {/* Metrics */}
       <div className="operations-metrics" style={{ marginBottom: '20px' }}>
@@ -386,12 +404,12 @@ export default function SystemOperations({ mode = 'support' }) {
         <div className="card">
           <Activity size={20} color="var(--color-gold-600)" />
           <strong>{cases.filter(item => item.status === 'in_progress').length}</strong>
-          <span>Đang đối soát</span>
+          <span>Đang xử lý</span>
         </div>
         <div className="card">
           <CheckCircle2 size={20} color="var(--color-success)" />
-          <strong>{cases.filter(item => item.status === 'resolved').length}</strong>
-          <span>Đã hoàn tất</span>
+          <strong>{cases.filter(item => isTerminal(item.status)).length}</strong>
+          <span>Đã hoàn tất / Đóng</span>
         </div>
       </div>
 
@@ -413,6 +431,7 @@ export default function SystemOperations({ mode = 'support' }) {
           <option value="new">Mới tiếp nhận</option>
           <option value="in_progress">Đang xử lý</option>
           <option value="resolved">Đã giải quyết</option>
+          <option value="closed">Đã đóng</option>
           <option value="all">Tất cả</option>
         </select>
       </div>
@@ -421,17 +440,20 @@ export default function SystemOperations({ mode = 'support' }) {
       {/* Case List */}
       <div className="operations-list">
         {shown.map(item => {
-          const transaction = transactions.find(t => t.id === item.transactionId);
-          const policy = isRefundMode ? calculateRefundPolicy(item) : null;
-          const origAmount = transaction?.amount ?? null;
-          const calcAmount = policy ? Math.round((origAmount * policy.rate) / 100) : 0;
-
+          const orderRef = extractOrderRef(`${item.title} ${item.detail}`);
           return (
             <article className="card operations-case" key={item.id} style={{ marginBottom: '16px' }}>
               <div className="operations-case-top">
-                <span className="operations-tag">{typeLabels[item.type]}</span>
-                <span className={`badge-status ${item.status === 'resolved' ? 'badge-approved' : 'badge-pending'}`}>
-                  {statusLabels[item.status]}
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className="operations-tag">{typeLabels[item.type]}</span>
+                  {orderRef && (
+                    <span className="operations-tag" style={{ background: '#F4EAE4', color: '#6B2D2F' }}>
+                      Đơn #{orderRef}
+                    </span>
+                  )}
+                </div>
+                <span className={`badge-status ${item.status === 'resolved' ? 'badge-approved' : item.status === 'closed' ? 'badge-rejected' : 'badge-pending'}`}>
+                  {statusLabels[item.status] || item.status}
                 </span>
               </div>
 
@@ -439,110 +461,102 @@ export default function SystemOperations({ mode = 'support' }) {
                 {item.title}
               </h2>
               <button className="btn btn-secondary btn-sm" onClick={() => setSelectedCase(item.id)}>Xem hồ sơ chi tiết</button>
-              <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-700)', margin: '4px 0 10px', lineHeight: 1.5 }}>
-                {item.detail}
+              <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-700)', margin: '8px 0 10px', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                {formatComplaintBody(item.detail)}
               </p>
 
               <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>
-                <span>Mã hồ sơ: <strong>{item.id}</strong></span>
+                <span>Mã hồ sơ: <strong>#{item.id}</strong></span>
                 <span>Khách hàng: <strong>{item.visitor}</strong></span>
-                <span>Bảo tàng: {item.museum}</span>
-                <span>Ngày gửi: {item.createdAt}</span>
+                <span>Ngày gửi: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'}</span>
               </div>
 
-              {/* Refund Calculator Breakdown Card [WEB-O03] */}
-              {isRefundMode && (
-                <div style={{
-                  marginTop: '12px',
-                  padding: '12px 16px',
-                  background: 'var(--color-paper-card)',
-                  borderRadius: '8px',
-                  border: '1px solid var(--color-paper-border)',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                  gap: '12px'
-                }}>
-                  <div>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', textTransform: 'uppercase' }}>Giao dịch gốc</span>
-                    <div style={{ fontSize: '0.85rem', fontWeight: '600', color: 'var(--color-charcoal-900)' }}>
-                      {transaction?.id || item.transactionId || 'TXN-98421'}
-                    </div>
-                    <small style={{ color: 'var(--color-charcoal-500)' }}>Số tiền: {origAmount.toLocaleString('vi-VN')} đ</small>
-                  </div>
-
-                  <div>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', textTransform: 'uppercase' }}>Tính toán tỷ lệ hoàn</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className={`badge-status ${policy?.badgeClass}`}>
-                        Tỷ lệ: {policy?.rate}%
-                      </span>
-                    </div>
-                    <small style={{ color: 'var(--color-charcoal-600)' }}>{policy?.text}</small>
-                  </div>
-
-                  <div>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', textTransform: 'uppercase' }}>Số tiền thực hoàn</span>
-                    <div style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--color-burgundy-700)' }}>
-                      {calcAmount.toLocaleString('vi-VN')} đ
-                    </div>
-                    <small style={{ color: 'var(--color-success)' }}>Cổng thanh toán: VNPay/VietQR</small>
-                  </div>
+              {/* Actions */}
+              {!isTerminal(item.status) && (
+                <div className="operations-actions" style={{ marginTop: '14px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    className="form-input"
+                    style={{ flex: 1, minWidth: '240px', fontSize: '0.82rem' }}
+                    value={notes[item.id] || ''}
+                    onChange={(e) => setNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
+                    placeholder="Nhập phản hồi cho khách hoặc lý do đóng/xử lý..."
+                  />
+                  {item.status === 'new' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => updateSystemCase(item.id, 'in_progress', notes[item.id] || '')}
+                    >
+                      Tiếp nhận
+                    </button>
+                  )}
+                  {item.status === 'in_progress' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleSendProgress(item)}
+                    >
+                      Cập nhật tiến độ
+                    </button>
+                  )}
+                  {orderRef && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleOpenRefundForComplaint(item, orderRef)}
+                    >
+                      <RotateCcw size={13} /> Kiểm tra / Hoàn tiền #{orderRef}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setActiveTab('operations')}
+                  >
+                    <Activity size={13} /> Kiểm tra AI / Sự cố
+                  </button>
+                  {item.status === 'in_progress' && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        updateSystemCase(item.id, 'resolved', notes[item.id] || 'Đã xác minh và giải quyết cho khách hàng.');
+                        setNotes(prev => ({ ...prev, [item.id]: '' }));
+                      }}
+                    >
+                      Hoàn tất hỗ trợ
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+                    onClick={() => {
+                      updateSystemCase(item.id, 'closed', notes[item.id] || 'Đã đóng hồ sơ hỗ trợ.');
+                      setNotes(prev => ({ ...prev, [item.id]: '' }));
+                    }}
+                  >
+                    Đóng / Từ chối
+                  </button>
                 </div>
               )}
 
-              {/* Actions for active items */}
-              {item.status !== 'resolved' && (
-                <div className="operations-actions" style={{ marginTop: '14px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {isRefundMode ? (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
-                        onClick={() => handleExecuteRefund(item, false)}
-                      >
-                        <X size={14} /> Từ chối hoàn tiền
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ background: 'var(--color-success)', borderColor: 'var(--color-success)' }}
-                        onClick={() => handleExecuteRefund(item, true)}
-                      >
-                        <Check size={14} /> Phê duyệt hoàn {calcAmount.toLocaleString('vi-VN')} đ
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <input
-                        className="form-input"
-                        style={{ flex: 1, minWidth: '240px', fontSize: '0.82rem' }}
-                        value={notes[item.id] || ''}
-                        onChange={(e) => setNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
-                        placeholder="Nhập nội dung phản hồi khách hàng..."
-                      />
-                      {item.status === 'new' && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => {
-                            updateSystemCase(item.id, 'in_progress', notes[item.id] || 'Đang xác minh');
-                          }}
-                        >
-                          Tiếp nhận
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          updateSystemCase(item.id, 'resolved', notes[item.id] || 'Đã giải quyết thỏa đáng.');
-                        }}
-                      >
-                        Hoàn tất hỗ trợ
-                      </button>
-                    </>
-                  )}
+              {item.status === 'resolved' && (
+                <div style={{ marginTop: '12px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => updateSystemCase(item.id, 'in_progress', notes[item.id] || 'Mở lại hồ sơ để kiểm tra bổ sung.')}
+                  >
+                    Mở lại xử lý
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => updateSystemCase(item.id, 'closed', notes[item.id] || 'Xác nhận hoàn tất và đóng hồ sơ.')}
+                  >
+                    Đóng hồ sơ
+                  </button>
                 </div>
               )}
 
@@ -568,5 +582,62 @@ export default function SystemOperations({ mode = 'support' }) {
 
 function ComplaintDetail({ id, onClose }) {
   const data = useData(`complaint:${id}`, signal => backend(`complaints/${id}`, { signal }));
-  return <Modal title="Hồ sơ khiếu nại" onClose={onClose}><LoadState resource={data}>{data.data && <><h3>{data.data.subject}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{data.data.body}</p><p>Trạng thái: {({ Open: 'Mới tiếp nhận', InProgress: 'Đang xử lý', Resolved: 'Đã giải quyết' })[data.data.status] || data.data.status}</p><p>Ngày gửi: {new Date(data.data.createdAt).toLocaleString('vi-VN')}</p>{data.data.resolutionNote && <p>Phản hồi xử lý: {data.data.resolutionNote}</p>}</>}</LoadState></Modal>;
+  const statusMap = {
+    New: 'Mới tiếp nhận',
+    Open: 'Mới tiếp nhận',
+    InProgress: 'Đang xử lý',
+    Resolved: 'Đã giải quyết',
+    Closed: 'Đã đóng'
+  };
+  const histories = data.data?.statusHistories || [];
+  return (
+    <Modal title="Hồ sơ khiếu nại" onClose={onClose}>
+      <LoadState resource={data}>
+        {data.data && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div>
+              <h3 style={{ margin: '0 0 6px' }}>{data.data.subject}</h3>
+              <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{data.data.body}</p>
+              <div style={{ fontSize: '0.85rem', color: 'var(--color-charcoal-600)', display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+                {data.data.visitorName && <span>Khách hàng: <strong>{data.data.visitorName}</strong></span>}
+                <span>Trạng thái: <strong>{statusMap[data.data.status] || data.data.status}</strong></span>
+                <span>Ngày gửi: {new Date(data.data.createdAt).toLocaleString('vi-VN')}</span>
+              </div>
+              {data.data.resolutionNote && (
+                <p style={{ marginTop: '8px', padding: '10px 12px', background: '#F0FDF4', borderRadius: '6px', border: '1px solid #BBF7D0', fontSize: '0.85rem' }}>
+                  <strong>Phản hồi xử lý:</strong> {data.data.resolutionNote}
+                </p>
+              )}
+            </div>
+
+            <div style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '12px' }}>
+              <strong style={{ fontSize: '0.88rem', display: 'block', marginBottom: '8px' }}>
+                Lịch sử chuyển trạng thái ({histories.length})
+              </strong>
+              {histories.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {histories.map(h => (
+                    <div key={h.id} style={{ padding: '8px 12px', background: 'var(--color-paper-light)', borderRadius: '6px', borderLeft: '3px solid var(--color-burgundy-700)', fontSize: '0.82rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                        <strong>
+                          {h.fromStatus ? `${statusMap[h.fromStatus] || h.fromStatus} → ` : ''}
+                          {statusMap[h.toStatus] || h.toStatus}
+                        </strong>
+                        <span style={{ color: 'var(--color-charcoal-500)' }}>{new Date(h.changedAt).toLocaleString('vi-VN')}</span>
+                      </div>
+                      {h.note && <div style={{ marginTop: '4px', color: 'var(--color-charcoal-700)' }}>{h.note}</div>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--color-charcoal-500)' }}>
+                  Chưa có bản ghi lịch sử chi tiết cho hồ sơ này.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </LoadState>
+    </Modal>
+  );
 }

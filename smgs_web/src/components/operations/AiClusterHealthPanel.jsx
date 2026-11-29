@@ -65,7 +65,7 @@ export default function AiClusterHealthPanel() {
     } catch (_) {}
     const scanLatency = Math.round(performance.now() - scanStart);
 
-    // 4. Check Backend Core (Port 5169)
+    // 4. Check Backend Core API
     const beStart = performance.now();
     let beRes = { ok: false, status: 'offline' };
     try {
@@ -78,32 +78,38 @@ export default function AiClusterHealthPanel() {
 
     setStatuses({
       tts: {
-        name: 'TTS AI Microservice',
+        name: 'TTS AI Service',
         port: 8000,
         status: ttsRes.ok ? 'online' : 'offline',
         latency: ttsLatency,
-        details: ttsRes.ok ? `Piper voice: ${ttsRes.voice || 'vi_VN-vais1000-medium'}` : 'Chưa kết nối cổng 8000'
+        details: ttsRes.ok
+          ? `Dịch vụ: ${ttsRes.service || 'TTS'}${ttsRes.voice ? ` (${ttsRes.voice})` : ''}`
+          : `Dịch vụ giọng đọc chưa sẵn sàng (${ttsRes.status || 'offline'})`
       },
       vision: {
-        name: 'AI Vision Microservice',
+        name: 'AI Vision Service',
         port: 8001,
         status: visionRes.ok ? 'online' : 'offline',
         latency: visionLatency,
-        details: visionRes.ok ? `CLIP ONNX 512d · ${visionRes.referenceCount || 0} vectors index` : 'Chưa kết nối cổng 8001'
+        details: visionRes.ok
+          ? `Mô hình sẵn sàng · ${visionRes.referenceCount ?? 0} ảnh tham chiếu`
+          : `Dịch vụ nhận diện chưa sẵn sàng (${visionRes.status || 'offline'})`
       },
       scan: {
         name: '3D Photogrammetry Scan',
         port: 8002,
         status: scanRes.ok ? 'online' : 'offline',
         latency: scanLatency,
-        details: scanRes.ok ? `COLMAP worker · ${scanRes.colmapAvailable ? 'Sẵn sàng' : 'Chờ cấu hình'}` : 'Chưa kết nối cổng 8002'
+        details: scanRes.ok
+          ? `Worker 3D · ${scanRes.colmapAvailable ? 'COLMAP sẵn sàng' : 'Chờ cấu hình'}`
+          : `Dịch vụ quét 3D chưa sẵn sàng (${scanRes.status || 'offline'})`
       },
       backend: {
         name: 'SMGS Backend Core API',
         port: 5169,
         status: beRes.ok ? 'online' : 'offline',
         latency: beLatency,
-        details: beRes.ok ? 'ASP.NET Core 8 · PostgreSQL smgs_db' : 'Chưa kết nối cổng 5169'
+        details: beRes.ok ? 'Máy chủ API trung tâm đang phản hồi bình thường' : `Không kết nối được máy chủ API (${beRes.status})`
       }
     });
 
@@ -128,7 +134,7 @@ export default function AiClusterHealthPanel() {
         await audio.play();
       }
     } catch (err) {
-      alertAppDialog('Không thể phát thử nghiệm TTS: ' + err.message + '\n\nHãy đảm bảo service TTS :8000 đang được bật.', { title: 'Lỗi TTS' });
+      alertAppDialog('Không thể phát thử nghiệm TTS: ' + err.message + '\n\nHãy kiểm tra lại trạng thái dịch vụ TTS.', { title: 'Lỗi TTS' });
       setTtsPlaying(false);
     }
   };
@@ -168,7 +174,7 @@ export default function AiClusterHealthPanel() {
             Trung tâm Giám sát Kết nối Cụm Microservices AI & Backend
           </h2>
           <p style={{ fontSize: '0.825rem', color: 'var(--color-charcoal-600)', margin: '4px 0 0' }}>
-            Theo dõi trạng thái thời gian thực của bộ ba AI-System (TTS :8000, Vision :8001, 3D Scan :8002) và Backend ASP.NET Core 8.
+            Theo dõi trạng thái thời gian thực của các dịch vụ AI (TTS, Vision, 3D Scan) và Backend trung tâm.
           </p>
         </div>
 
@@ -246,7 +252,7 @@ export default function AiClusterHealthPanel() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Headphones size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>TTS AI (:8000)</strong>
+                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>TTS AI Service</strong>
               </div>
               <span
                 style={{
@@ -286,7 +292,7 @@ export default function AiClusterHealthPanel() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Eye size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>AI Vision (:8001)</strong>
+                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>AI Vision Service</strong>
               </div>
               <span
                 style={{
@@ -326,7 +332,7 @@ export default function AiClusterHealthPanel() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Box size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>3D Scan (:8002)</strong>
+                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>3D Scan Service</strong>
               </div>
               <span
                 style={{
@@ -366,7 +372,7 @@ export default function AiClusterHealthPanel() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Server size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>Backend API (:5169)</strong>
+                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>Backend Core API</strong>
               </div>
               <span
                 style={{
@@ -396,7 +402,7 @@ export default function AiClusterHealthPanel() {
         /* Interactive Diagnostic Test Area */
         <div style={{ background: '#FFFFFF', borderRadius: '12px', padding: '20px', border: '1px solid var(--color-paper-border)', boxShadow: 'var(--shadow-sm)' }}>
           <strong style={{ fontSize: '0.9rem', color: 'var(--color-burgundy-900)', display: 'block', marginBottom: '10px' }}>
-            Thử nghiệm Trực tiếp Giọng đọc Tiếng Việt (Piper TTS :8000)
+            Thử nghiệm Trực tiếp Giọng đọc Tiếng Việt (TTS)
           </strong>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <input
@@ -420,7 +426,7 @@ export default function AiClusterHealthPanel() {
           </div>
           {ttsAudioUrl && (
             <div style={{ marginTop: '12px', fontSize: '0.78rem', color: '#166534', background: '#F0FDF4', padding: '8px 12px', borderRadius: '6px', border: '1px solid #BBF7D0' }}>
-              ✓ Đã nhận dữ liệu âm thanh WAV từ microservice cổng 8000 thành công.
+              ✓ Đã nhận dữ liệu âm thanh WAV từ dịch vụ TTS thành công.
             </div>
           )}
         </div>

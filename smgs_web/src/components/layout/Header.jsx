@@ -47,9 +47,9 @@ const roleMeta = {
     label: 'Nhân viên Vận hành & Hỗ trợ',
     shortLabel: 'Hệ thống',
     icon: Headset,
-    color: '#0369A1',
-    badgeBg: '#F0F9FF',
-    badgeText: '#0369A1',
+    color: 'var(--color-burgundy-800)',
+    badgeBg: '#F4EAE4',
+    badgeText: '#6B2D2F',
     accountDesc: 'Hỗ trợ khách, xử lý hoàn tiền & giám sát AI'
   }
 };
@@ -141,7 +141,7 @@ export default function Header({ setSearchHost, accountHost }) {
 
   const currentRoleInfo = roleMeta[currentRole] || roleMeta.administrator;
 
-  const sidebarAccount = ['administrator', 'museumStaff', 'curator'].includes(currentRole);
+  const sidebarAccount = ['administrator', 'museumStaff', 'curator', 'systemStaff'].includes(currentRole);
   const accountMenu = (
         <div ref={switchRef} style={{ position: 'relative' }}>
           <button

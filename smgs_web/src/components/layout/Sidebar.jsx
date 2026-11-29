@@ -11,9 +11,7 @@ import {
   MessageSquare,
   Users,
   CreditCard,
-  ShieldAlert,
   Landmark,
-  FileText,
   LifeBuoy,
   Activity,
   RotateCcw,
@@ -60,12 +58,6 @@ export default function Sidebar({ searchHost, setAccountHost }) {
             { id: 'users', label: 'Người dùng & Phân quyền', icon: Users },
             { id: 'transactions', label: 'Dịch vụ số & giao dịch', icon: CreditCard },
           ]
-        },
-        {
-          title: 'Kiểm toán & Cấu hình',
-          items: [
-            { id: 'audit', label: 'Nhật ký hệ thống', icon: ShieldAlert },
-          ]
         }
       ];
   } else if (currentRole === 'systemStaff') {
@@ -80,12 +72,6 @@ export default function Sidebar({ searchHost, setAccountHost }) {
           { id: 'review_moderation', label: 'Kiểm duyệt phản hồi', icon: MessageSquare },
           { id: 'operations', label: 'Lỗi vận hành & chất lượng AI', icon: Activity },
           ]
-        },
-        {
-        title: 'Theo dõi toàn hệ thống',
-          items: [
-          { id: 'audit', label: 'Nhật ký vận hành', icon: FileText },
-          ]
         }
       ];
     } else if (currentRole === 'curator') {
@@ -97,12 +83,6 @@ export default function Sidebar({ searchHost, setAccountHost }) {
             { id: 'curation_queue', label: 'Hàng đợi phê duyệt', icon: CheckSquare, badge: pendingCuration, highlight: true },
             { id: 'artifacts', label: 'Tra cứu hiện vật', icon: Layers },
             { id: 'question_bank', label: 'Thẩm định câu hỏi & quiz', icon: CheckSquare },
-          ]
-        },
-        {
-          title: 'Theo dõi',
-          items: [
-            { id: 'audit', label: 'Nhật ký thẩm định', icon: FileText },
           ]
         }
       ];
@@ -138,21 +118,21 @@ export default function Sidebar({ searchHost, setAccountHost }) {
   const groups = currentRole === 'administrator' ? [
     ['Tổng quan & quản trị', ['overview', 'museums', 'users']],
     ['Nội dung & trải nghiệm', ['artifacts', 'indoor_maps', 'topics', 'ai_studio', 'question_bank', 'badges']],
-    ['Kinh doanh & nhật ký', ['transactions', 'audit']],
+    ['Kinh doanh & giao dịch', ['transactions']],
   ] : currentRole === 'museumStaff' ? [
     ['Công việc chính', ['overview', 'artifacts', 'ai_studio', 'submission_status']],
     ['Không gian & trải nghiệm', ['spaces', 'indoor_maps', 'topics', 'question_bank', 'tours']],
     ['Phản hồi & doanh thu', ['reviews', 'transactions']],
   ] : currentRole === 'curator' ? [
     ['Thẩm định', ['overview', 'curation_queue', 'question_bank']],
-    ['Tra cứu & nhật ký', ['artifacts', 'audit']],
+    ['Tra cứu hiện vật', ['artifacts']],
   ] : [
     ['Hỗ trợ khách', ['overview', 'support', 'refunds']],
-    ['Giám sát hệ thống', ['review_moderation', 'operations', 'transactions', 'audit']],
+    ['Giám sát hệ thống', ['review_moderation', 'operations', 'transactions']],
   ];
   const navSections = groups.map(([title, ids]) => ({ title, items: ids.map(id => original.find(item => item.id === id)).filter(Boolean) }));
   const activeSection = navSections.find(section => section.items.some(item => item.id === activeTab))?.title;
-  const staticSidebar = ['administrator', 'museumStaff', 'curator'].includes(currentRole);
+  const staticSidebar = ['administrator', 'museumStaff', 'curator', 'systemStaff'].includes(currentRole);
   const [expanded, setExpanded] = useState(() => new Set(staticSidebar ? navSections.map(section => section.title) : [navSections[0].title, activeSection]));
   useEffect(() => { setExpanded(previous => new Set([...previous, activeSection])); }, [activeSection]);
 

@@ -22,10 +22,10 @@ import {
 } from 'lucide-react';
 
 const roleMeta = {
-  Admin: { label: 'Quản trị viên', bg: '#EDE0CE', text: '#4A3B33', desc: 'Toàn quyền cấu hình bảo tàng, quản lý người dùng, phân quyền và nhật ký hệ thống.' },
+  Admin: { label: 'Quản trị viên', bg: '#EDE0CE', text: '#4A3B33', desc: 'Toàn quyền cấu hình bảo tàng, quản lý người dùng, phân quyền và giao dịch hệ thống.' },
   'Museum Staff': { label: 'Nhân viên bảo tàng', bg: '#F8EEEA', text: '#6B2E2E', desc: 'Quản lý hiện vật, mã QR, tuyến tham quan, xưởng AI Studio và cấu trúc bảo tàng phụ trách.' },
   Curator: { label: 'Giám tuyển', bg: '#F8F1E7', text: '#775936', desc: 'Thẩm định độc lập thông tin hiện vật, bản dịch, kịch bản thuyết minh và câu hỏi tương tác.' },
-  Staff: { label: 'Nhân viên hệ thống', bg: '#F0F9FF', text: '#0369A1', desc: 'Hỗ trợ khách tham quan, xử lý khiếu nại, hoàn tiền và giám sát vận hành AI.' },
+  Staff: { label: 'Nhân viên hệ thống', bg: '#F4EAE4', text: '#6B2D2F', desc: 'Hỗ trợ khách tham quan, xử lý khiếu nại, hoàn tiền và giám sát vận hành AI.' },
   Visitor: { label: 'Khách tham quan', bg: '#F1F5F9', text: '#475569', desc: 'Người dùng cuối khám phá di sản trên ứng dụng di động; không có phân công quản lý.' }
 };
 

@@ -307,12 +307,20 @@ function DataProvider({ children, session, login, endSession }) {
   const moderateReview = (id, hidden) => mutate(() => backend(`feedbacks/${id}/moderation`, { method: 'PATCH', body: { moderationStatus: hidden ? 'Hidden' : 'Visible' } }), 'Đã cập nhật kiểm duyệt phản hồi.');
   const updateSystemCase = (id, status, note = '') => mutate(async () => {
     if (currentRole !== 'systemStaff') throw new Error('Chỉ Nhân viên hệ thống được xử lý khiếu nại.');
-    if (!systemCases.find(c => c.id === id)?.assignedTo) await backend(`complaints/${id}/assign`, { method: 'POST' });
-    return backend(`complaints/${id}/status`, { method: 'PATCH', body: { status: status === 'resolved' ? 'Resolved' : 'InProgress', resolutionNote: note } });
+    const existing = systemCases.find(c => c.id === id);
+    if (!existing?.assignedTo) await backend(`complaints/${id}/assign`, { method: 'POST' });
+    const mappedStatus = ({ in_progress: 'InProgress', resolved: 'Resolved', closed: 'Closed' })[status] || 'InProgress';
+    if (!existing?.assignedTo && mappedStatus === 'InProgress' && !String(note || '').trim()) {
+      return existing;
+    }
+    return backend(`complaints/${id}/status`, { method: 'PATCH', body: { status: mappedStatus, resolutionNote: note } });
   }, 'Đã cập nhật khiếu nại.');
   const addUser = u => mutate(() => backend('admin/accounts', { method: 'POST', body: { email: u.email, fullName: u.name, phoneNumber: u.phone || null, password: u.password, roles: [apiRoles[u.role]] } }), 'Đã tạo tài khoản.');
   const toggleUserStatus = id => mutate(() => backend(`admin/accounts/${id}/status`, { method: 'PATCH', body: { isActive: users.find(u => u.id === id)?.status !== 'active' } }), 'Đã cập nhật tài khoản.');
-  const refundTransaction = () => unavailable('Máy chủ chưa cung cấp API hoàn tiền. Chưa có giao dịch nào được hoàn tiền.');
+  const refundTransaction = (orderId, payload) => mutate(
+    () => backend(`commerce/orders/${orderId}/refund`, { method: 'POST', body: payload }),
+    'Đã xử lý yêu cầu hoàn tiền.'
+  );
   const toggleMuseumGoogleMapsVisibility = () => unavailable('Máy chủ chưa có trường hiển thị bản đồ độc lập. Danh sách công khai hiện theo trạng thái hoạt động của bảo tàng.');
   const artifactReviews = latestArtifactReviews(curationQueue);
   const artifactReviewStatus = id => loading.curationQueue || dataErrors.curationQueue

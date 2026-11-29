@@ -145,7 +145,7 @@ export function complaintView(c) {
   const visitorDisplay = c.visitorName || (isGuid ? 'Khách tham quan' : c.visitorId) || 'Khách tham quan';
   return { ...c, type: 'complaint', title: c.subject, description: c.body, detail: c.body, visitor: visitorDisplay,
     visitorName: visitorDisplay, museum: '', priority: '', note: c.resolutionNote || '',
-    status: ({ Open: 'new', New: 'new', InProgress: 'in_progress', Resolved: 'resolved', Closed: 'resolved' })[c.status] || 'new' };
+    status: ({ Open: 'new', New: 'new', InProgress: 'in_progress', Resolved: 'resolved', Closed: 'closed' })[c.status] || 'new' };
 }
 
 export const artifactReviewLabels = {

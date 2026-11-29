@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { artifactReviewLabels, backend } from '../../services/backend';
-import { useData } from '../common/BusinessUI';
+import { ErrorNotice, useData } from '../common/BusinessUI';
 import { useApp, formatCurationDate } from '../../context/AppContext';
 import {
   FileText, ArrowRight, Building2, CheckSquare, ClipboardCheck, CreditCard,
@@ -42,11 +42,7 @@ export default function RoleDashboard({ onNavigate }) {
     `dashboard-v2:${currentRole}:${currentMuseum?.id || 'all'}`,
     async signal => {
       if (!dashboardEndpoint) return null;
-      try {
-        return await backend(dashboardEndpoint, { signal });
-      } catch {
-        return null;
-      }
+      return await backend(dashboardEndpoint, { signal });
     },
     null
   );
@@ -74,7 +70,7 @@ export default function RoleDashboard({ onNavigate }) {
     })),
     asideTitle: 'Việc cần theo dõi',
     asideText: d ? `Hệ thống có ${d.overview?.totalArtifacts || 0} hiện vật, ${d.engagement?.totalVisits || 0} lượt tham quan và ${d.supportAndFeedback?.totalComplaints || 0} khiếu nại đã tiếp nhận.` : `${pending.length} nội dung chờ duyệt và ${transactions.filter(item => item.status === 'pending').length} giao dịch đang xử lý.`,
-    asideAction: ['Mở nhật ký hệ thống', 'audit']
+    asideAction: ['Mở kho hiện vật', 'artifacts']
   } : currentRole === 'systemStaff' ? {
     eyebrow: 'Vận hành toàn hệ thống',
     title: 'Hỗ trợ khách, giữ hệ thống thông suốt',
@@ -89,12 +85,15 @@ export default function RoleDashboard({ onNavigate }) {
     ],
     listTitle: d?.complaints?.recentPendingComplaints?.length ? 'Khiếu nại mới cần giải quyết' : 'Việc cần xử lý',
     listAction: ['Mở trung tâm hỗ trợ', 'support'],
-    rows: d?.complaints?.recentPendingComplaints?.length ? d.complaints.recentPendingComplaints.map(item => ({
-      title: item.subject,
-      subtitle: `Khách: ${item.visitorId?.slice(0, 8)}... · ${item.createdAt?.slice(0, 10)}`,
-      badge: item.status === 'new' ? 'Mới' : 'Đang xử lý',
-      status: 'pending'
-    })) : openCases.slice(0, 5).map(item => ({
+    rows: d?.complaints?.recentPendingComplaints?.length ? d.complaints.recentPendingComplaints.map(item => {
+      const st = String(item.status || '').toLowerCase();
+      return {
+        title: item.subject,
+        subtitle: `Khách: ${item.visitorId?.slice(0, 8)}... · ${item.createdAt?.slice(0, 10)}`,
+        badge: (st === 'new' || st === 'open') ? 'Mới' : st === 'inprogress' ? 'Đang xử lý' : 'Đã xử lý',
+        status: 'pending'
+      };
+    }) : openCases.slice(0, 5).map(item => ({
       title: item.title,
       subtitle: `${item.museum} · ${item.createdAt}`,
       badge: item.status === 'new' ? 'Mới' : 'Đang xử lý', status: 'pending'
@@ -124,7 +123,7 @@ export default function RoleDashboard({ onNavigate }) {
     })),
     asideTitle: 'Nguyên tắc thẩm định',
     asideText: d?.feedback ? `Bảo tàng ghi nhận ${d.feedback.totalFeedbacks} đánh giá với điểm trung bình ${d.feedback.averageOverallRating}/5★. Chỉ phê duyệt nội dung có nguồn đáng tin cậy.` : 'Chỉ phê duyệt nội dung có nguồn đáng tin cậy, thuật ngữ đúng và phù hợp với nhóm khách tham quan.',
-    asideAction: ['Xem nhật ký thẩm định', 'audit']
+    asideAction: ['Mở hàng đợi thẩm định', 'curation_queue']
   } : {
     eyebrow: currentMuseum?.name || 'Bảo tàng',
     title: 'Bàn làm việc bảo tàng',
@@ -142,7 +141,7 @@ export default function RoleDashboard({ onNavigate }) {
     rows: d?.visitsAndEngagement?.topScannedArtifacts?.length ? d.visitsAndEngagement.topScannedArtifacts.slice(0, 5).map(item => ({
       title: item.artifactName,
       subtitle: `Mã hiện vật #${item.artifactId}`,
-      badge: `${formatNumber(item.visits)} lượt quét`,
+      badge: `${formatNumber(item.visitCount ?? item.visits)} lượt quét`,
       status: 'approved'
     })) : museumArtifacts.slice(0, 5).map(item => {
       const status = artifactReviewStatus(item.id);
@@ -160,6 +159,12 @@ export default function RoleDashboard({ onNavigate }) {
 
   return (
     <div className={`role-dashboard role-dashboard--${currentRole}`}>
+      {dashboardState.error && (
+        <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+          <ErrorNotice>{`Không tải được số liệu tổng quan từ máy chủ: ${dashboardState.error}`}</ErrorNotice>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={dashboardState.reload}>Thử lại</button>
+        </div>
+      )}
       <section className="role-dashboard-hero">
         <div className="role-dashboard-eyebrow">{config.eyebrow}</div>
         <h1>{config.title}</h1>

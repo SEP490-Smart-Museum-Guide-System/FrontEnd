@@ -1,8 +1,15 @@
-import '../../core/localization/app_localizations.dart';
-import '../../widgets/backend_panel.dart';
 import 'package:flutter/material.dart';
-import '../../widgets/museum_ui.dart';
+import '../../core/localization/app_localizations.dart';
 import '../../services/backend_api.dart';
+import '../../widgets/backend_panel.dart';
+import '../../widgets/museum_ui.dart';
+
+String _formatComplaintBody(String text) {
+  return text.replaceAllMapped(
+    RegExp(r'\[Mã đơn(?: hàng)?:\s*#?([0-9a-fA-F]{8})-[0-9a-fA-F-]+\]'),
+    (m) => '[Mã đơn: #${m[1]}]',
+  );
+}
 
 class SupportRefundScreen extends StatefulWidget {
   const SupportRefundScreen({super.key});
@@ -11,19 +18,105 @@ class SupportRefundScreen extends StatefulWidget {
 }
 
 class _SupportRefundScreenState extends State<SupportRefundScreen> {
-  final _subject = TextEditingController(), _body = TextEditingController();
+  final _subject = TextEditingController();
+  final _body = TextEditingController();
   final _form = GlobalKey<FormState>();
+
   bool _busy = false;
   String? _error;
+  String _category = 'refund';
+  String _statusFilter = 'all';
+  String? _selectedOrderId;
+
   late Future<List<Map<String, dynamic>>> _tickets = BackendApi.list(
     'complaints/me',
   );
+  late Future<List<Map<String, dynamic>>> _orders = BackendApi.list(
+    'commerce/orders/me',
+  ).catchError((_) => <Map<String, dynamic>>[]);
 
   @override
   void dispose() {
     _subject.dispose();
     _body.dispose();
     super.dispose();
+  }
+
+  void _reloadAll() {
+    setState(() {
+      _tickets = BackendApi.list('complaints/me');
+      _orders = BackendApi.list(
+        'commerce/orders/me',
+      ).catchError((_) => <Map<String, dynamic>>[]);
+    });
+  }
+
+  String _complaintStatusLabel(dynamic rawStatus, bool isEn) {
+    switch ((rawStatus?.toString() ?? '').trim().toLowerCase()) {
+      case 'new':
+      case 'open':
+        return isEn ? 'New' : 'Mới tiếp nhận';
+      case 'inprogress':
+      case 'in_progress':
+        return isEn ? 'In Progress' : 'Đang xử lý';
+      case 'resolved':
+      case 'completed':
+        return isEn ? 'Resolved' : 'Đã giải quyết';
+      case 'closed':
+        return isEn ? 'Closed' : 'Đã đóng';
+      default:
+        return backendStatus(rawStatus);
+    }
+  }
+
+  String _shortOrderId(String rawId) {
+    final clean = rawId.trim();
+    if (clean.isEmpty) return '';
+    return clean.split('-').first;
+  }
+
+  String _formatMoney(dynamic amount, dynamic currency) {
+    final numVal = amount is num
+        ? amount.toDouble()
+        : double.tryParse(amount?.toString() ?? '') ?? 0;
+    final intStr = numVal.round().toString();
+    final formatted = intStr.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]}.',
+    );
+    final curr = (currency?.toString() ?? 'VND').trim();
+    return '$formatted $curr';
+  }
+
+  void _selectCategory(String category, bool isEn) {
+    setState(() {
+      _category = category;
+      if (category != 'refund') {
+        _selectedOrderId = null;
+      }
+      if (_subject.text.trim().isEmpty ||
+          _subject.text == 'Yêu cầu kiểm tra & hoàn tiền đơn hàng' ||
+          _subject.text == 'Phản ánh chất lượng dịch vụ / thuyết minh' ||
+          _subject.text == 'Báo lỗi ứng dụng hoặc AI hướng dẫn' ||
+          _subject.text == 'Order refund request' ||
+          _subject.text == 'Service or guide feedback' ||
+          _subject.text == 'App or AI issue report') {
+        _subject.text = switch (category) {
+          'refund' =>
+            isEn
+                ? 'Order refund request'
+                : 'Yêu cầu kiểm tra & hoàn tiền đơn hàng',
+          'technical' =>
+            isEn
+                ? 'App or AI issue report'
+                : 'Báo lỗi ứng dụng hoặc AI hướng dẫn',
+          _ =>
+            isEn
+                ? 'Service or guide feedback'
+                : 'Phản ánh chất lượng dịch vụ / thuyết minh',
+        };
+      }
+    });
   }
 
   Future<void> _submit() async {
@@ -33,42 +126,66 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
       _error = null;
     });
     try {
+      final rawBody = _body.text.trim();
+      final shortOrder = _category == 'refund' && _selectedOrderId != null
+          ? _shortOrderId(_selectedOrderId!)
+          : '';
+      final payloadBody = shortOrder.isNotEmpty
+          ? '[Mã đơn: #$shortOrder]\n$rawBody'
+          : rawBody;
       await BackendApi.request(
         'complaints',
         method: 'POST',
-        body: {'subject': _subject.text.trim(), 'body': _body.text.trim()},
+        body: {'subject': _subject.text.trim(), 'body': payloadBody},
       );
       if (!mounted) return;
       _subject.clear();
       _body.clear();
-      setState(() => _tickets = BackendApi.list('complaints/me'));
+      setState(() {
+        _selectedOrderId = null;
+        _tickets = BackendApi.list('complaints/me');
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã gửi yêu cầu tới hệ thống.')),
+        SnackBar(
+          content: Text(
+            context.l10n.isEn
+                ? 'Support request submitted.'
+                : 'Đã gửi yêu cầu tới bộ phận hỗ trợ.',
+          ),
+        ),
       );
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) {
+        setState(() {
+          _error = BackendApi.formatErrorMessage(e);
+        });
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
     }
   }
 
-  Widget _buildStatusBadge(dynamic rawStatus) {
-    final status = rawStatus?.toString().toLowerCase() ?? '';
-    Color bg;
-    Color fg;
-    IconData icon;
-    if (status == 'resolved' || status == 'completed') {
+  Widget _buildStatusBadge(dynamic rawStatus, bool isEn) {
+    final status = (rawStatus?.toString() ?? '').trim().toLowerCase();
+    final Color bg;
+    final Color fg;
+    final IconData icon;
+    if (status == 'resolved' || status == 'completed' || status == 'closed') {
       bg = const Color(0xFFE8F5E9);
       fg = const Color(0xFF2E7D32);
       icon = Icons.check_circle_rounded;
-    } else if (status == 'open' || status == 'pending') {
+    } else if (status == 'inprogress' || status == 'in_progress') {
       bg = const Color(0xFFFFF8E1);
-      fg = const Color(0xFFF57F17);
-      icon = Icons.hourglass_top_rounded;
+      fg = const Color(0xFFB45309);
+      icon = Icons.sync_rounded;
     } else {
-      bg = AppColors.antiqueIvory;
-      fg = AppColors.darkBrown;
-      icon = Icons.info_outline_rounded;
+      bg = AppColors.softSand;
+      fg = AppColors.deepBurgundy;
+      icon = Icons.mark_chat_unread_outlined;
     }
 
     return Container(
@@ -76,7 +193,7 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(VisitorRadius.full),
-        border: Border.all(color: fg.withOpacity(0.3)),
+        border: Border.all(color: fg.withValues(alpha: 0.28)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -84,7 +201,7 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
           Icon(icon, size: 13, color: fg),
           const SizedBox(width: 4),
           Text(
-            backendStatus(rawStatus),
+            _complaintStatusLabel(rawStatus, isEn),
             style: AppTextStyles.caption.copyWith(
               fontWeight: FontWeight.w700,
               color: fg,
@@ -95,266 +212,514 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return MuseumPage(
-    back: true,
-    title: l10n.isEn ? 'Support & Inquiries' : 'Hỗ trợ & khiếu nại',
-    children: [
-      Eyebrow(l10n.isEn ? 'CUSTOMER CARE & SUPPORT' : 'TRUNG TÂM CSKH & HỖ TRỢ'),
-      const SizedBox(height: 6),
-      Text(l10n.isEn ? 'Submit Feedback & Inquiries' : 'Gửi phản ánh & khiếu nại', style: AppTextStyles.pageTitle),
-      const SizedBox(height: 10),
-      Notice(
-        l10n.isEn
-            ? 'You can submit issues regarding services or passes. Submissions are reviewed by staff; automated instant refunds are not supported.'
-            : 'Bạn có thể gửi vấn đề về dịch vụ hoặc đơn hàng. Việc gửi yêu cầu không tự động hoàn tiền; hệ thống chưa hỗ trợ hoàn tiền trực tiếp.',
+  Widget _buildPolicyCard(bool isEn) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.antiqueIvory,
+        borderRadius: BorderRadius.circular(VisitorRadius.lg),
+        border: Border.all(color: AppColors.border),
       ),
-      const SizedBox(height: 20),
-
-      // Creation Form Card
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text(
-                l10n.isEn ? 'Create Support Request' : 'Tạo yêu cầu hỗ trợ mới',
-                style: AppTextStyles.cardTitle.copyWith(fontSize: 16),
+              const Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 18,
+                color: AppColors.deepBurgundy,
               ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _subject,
-                maxLength: 300,
-                decoration: InputDecoration(
-                  labelText: l10n.isEn ? 'Subject' : 'Tiêu đề vấn đề',
-                  hintText: l10n.isEn ? 'Summary of issue or question...' : 'Tóm tắt sự cố hoặc thắc mắc…',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(VisitorRadius.md),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isEn
+                      ? 'Refund & Support Policy'
+                      : 'Chính sách hoàn tiền vào ví SMGS',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.deepBurgundy,
                   ),
                 ),
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? (l10n.isEn ? 'Enter subject' : 'Nhập tiêu đề') : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _body,
-                maxLength: 5000,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: l10n.isEn ? 'Details and Order ID (if any)' : 'Nội dung và mã đơn hàng (nếu có)',
-                  hintText: l10n.isEn ? 'Detailed description to assist fast review...' : 'Mô tả chi tiết để nhân viên kiểm tra nhanh nhất…',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(VisitorRadius.md),
-                  ),
-                ),
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? (l10n.isEn ? 'Enter details' : 'Nhập nội dung') : null,
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Notice(_error!),
-              ],
-              const SizedBox(height: 16),
-              PrimaryButton(
-                label: _busy
-                    ? (l10n.isEn ? 'Sending...' : 'Đang gửi…')
-                    : (l10n.isEn ? 'Submit Request' : 'Gửi yêu cầu hỗ trợ'),
-                icon: Icons.send_rounded,
-                onPressed: _busy ? null : _submit,
               ),
             ],
           ),
-        ),
-      ),
-
-      const SizedBox(height: 28),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const SectionHeading('Yêu cầu đã gửi'),
-          TextButton.icon(
-            onPressed: () =>
-                setState(() => _tickets = BackendApi.list('complaints/me')),
-            icon: const Icon(
-              Icons.sync_rounded,
-              size: 15,
-              color: AppColors.deepBurgundy,
-            ),
-            label: const Text(
-              'Tải lại',
-              style: TextStyle(
-                color: AppColors.deepBurgundy,
-                fontWeight: FontWeight.w600,
-              ),
+          const SizedBox(height: 8),
+          Text(
+            isEn
+                ? 'Select a purchased order below if requesting a refund. Staff will verify and credit your SMGS wallet (≥ 3 days before visit: 100% · 2 days: 50% · < 2 days: reviewed by staff).'
+                : 'Chọn đơn hàng đã mua bên dưới nếu cần đối soát hoàn tiền. Nhân viên hệ thống sẽ kiểm tra và hoàn vào ví SMGS (trước ≥ 3 ngày: 100% · 2 ngày: 50% · dưới 2 ngày: xét duyệt theo hồ sơ).',
+            style: AppTextStyles.caption.copyWith(
+              color: AppColors.darkBrown.withValues(alpha: 0.85),
+              height: 1.45,
             ),
           ),
         ],
       ),
-      const SizedBox(height: 8),
+    );
+  }
 
-      FutureBuilder<List<Map<String, dynamic>>>(
-        future: _tickets,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (snapshot.hasError) return Notice(snapshot.error.toString());
-          if (snapshot.data == null || snapshot.data!.isEmpty) {
-            return const Notice('Bạn chưa gửi yêu cầu hỗ trợ nào.');
-          }
-          return Column(
-            children: snapshot.data!
-                .map(
-                  (t) => Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(VisitorRadius.xl),
-                      border: Border.all(color: AppColors.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.02),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final isEn = l10n.isEn;
+
+    return MuseumPage(
+      back: true,
+      eyebrow: isEn ? 'CUSTOMER CARE & REFUNDS' : 'TRUNG TÂM CSKH & HOÀN TIỀN',
+      title: isEn ? 'Support & Refunds' : 'Hỗ trợ & khiếu nại',
+      subtitle: isEn
+          ? 'Submit order refund requests, report issues, and track staff review progress.'
+          : 'Gửi yêu cầu hoàn tiền đơn hàng, phản ánh dịch vụ và theo dõi tiến độ xử lý trực tiếp từ nhân viên.',
+      children: [
+        _buildPolicyCard(isEn),
+        const SizedBox(height: 18),
+
+        // Form tạo yêu cầu mới
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(VisitorRadius.xl),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  isEn ? 'New support ticket' : 'Tạo yêu cầu hỗ trợ mới',
+                  style: AppTextStyles.cardTitle.copyWith(fontSize: 16),
+                ),
+                const SizedBox(height: 12),
+
+                // Phân loại nhanh yêu cầu
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final entry in [
+                      ('refund', isEn ? 'Refund request' : 'Hoàn tiền đơn hàng'),
+                      ('service', isEn ? 'Service complaint' : 'Khiếu nại dịch vụ'),
+                      ('technical', isEn ? 'App / AI bug' : 'Lỗi kỹ thuật / AI'),
+                    ])
+                      ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: _category == entry.$1,
+                        onSelected: (_) => _selectCategory(entry.$1, isEn),
+                        selectedColor: AppColors.softSand,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: _category == entry.$1
+                              ? AppColors.deepBurgundy
+                              : AppColors.border,
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
+                        labelStyle: AppTextStyles.caption.copyWith(
+                          fontWeight: _category == entry.$1
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: _category == entry.$1
+                              ? AppColors.deepBurgundy
+                              : AppColors.darkBrown,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // Chọn đơn hàng thực tế từ API commerce/orders/me (chỉ hiện cho mục Hoàn tiền)
+                if (_category == 'refund')
+                  FutureBuilder<List<Map<String, dynamic>>>(
+                    future: _orders,
+                    builder: (context, snapshot) {
+                      final orders = snapshot.data ?? const [];
+                      if (orders.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: DropdownButtonFormField<String?>(
+                          key: ValueKey(_selectedOrderId),
+                          initialValue: _selectedOrderId,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: isEn
+                                ? 'Related order (optional)'
+                                : 'Đơn hàng liên quan (tùy chọn)',
+                          ),
+                          items: [
+                            DropdownMenuItem<String?>(
+                              value: null,
                               child: Text(
-                                '#REQ-${t['id']}',
-                                style: AppTextStyles.caption.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.mutedGold,
-                                  letterSpacing: 0.5,
-                                ),
+                                isEn ? 'No specific order' : 'Không gắn đơn hàng',
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            _buildStatusBadge(t['status']),
+                            ...orders.map((o) {
+                              final id = o['id']?.toString() ?? '';
+                              final shortId = _shortOrderId(id);
+                              final name =
+                                  o['productName']?.toString() ?? 'Đơn hàng';
+                              final money = _formatMoney(
+                                o['amount'],
+                                o['currency'],
+                              );
+                              final st = backendStatus(o['status']);
+                              return DropdownMenuItem<String?>(
+                                value: id,
+                                child: Text(
+                                  '#$shortId • $name • $money ($st)',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            }),
                           ],
+                          onChanged: (value) {
+                            setState(() {
+                              _selectedOrderId = value;
+                            });
+                          },
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          t['subject'] ?? '',
-                          style: AppTextStyles.cardTitle.copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          t['body'] ?? '',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            color: AppColors.darkBrown.withOpacity(0.8),
-                          ),
-                        ),
-                        if (t['resolutionNote'] != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE8F5E9),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: const Color(0xFF81C784),
-                              ),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Icon(
-                                  Icons.check_circle_outline_rounded,
-                                  size: 16,
-                                  color: Color(0xFF2E7D32),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    t['resolutionNote'],
-                                    style: AppTextStyles.caption.copyWith(
-                                      color: const Color(0xFF1B5E20),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () => openPage(
-                                context,
-                                ComplaintDetailScreen(id: t['id'] as int),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(
-                                  color: AppColors.deepBurgundy,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.visibility_outlined,
-                                size: 15,
-                                color: AppColors.deepBurgundy,
-                              ),
-                              label: const Text(
-                                'Xem quá trình xử lý',
-                                style: TextStyle(
-                                  color: AppColors.deepBurgundy,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                      );
+                    },
+                  ),
+
+                TextFormField(
+                  controller: _subject,
+                  maxLength: 300,
+                  decoration: InputDecoration(
+                    counterText: '',
+                    labelText: isEn ? 'Subject' : 'Tiêu đề vấn đề',
+                    hintText: isEn
+                        ? 'Summary of your request...'
+                        : 'Ví dụ: Yêu cầu hoàn tiền đơn vé chưa sử dụng…',
+                  ),
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? (isEn ? 'Enter subject' : 'Vui lòng nhập tiêu đề')
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _body,
+                  maxLength: 5000,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    counterText: '',
+                    alignLabelWithHint: true,
+                    labelText: isEn ? 'Details' : 'Mô tả chi tiết',
+                    hintText: isEn
+                        ? 'Describe the issue so staff can resolve it quickly...'
+                        : 'Mô tả lý do hoặc sự cố để nhân viên đối soát nhanh nhất…',
+                  ),
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? (isEn ? 'Enter details' : 'Vui lòng nhập nội dung')
+                      : null,
+                ),
+
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEBEE),
+                      borderRadius: BorderRadius.circular(VisitorRadius.md),
+                      border: Border.all(color: const Color(0xFFEF9A9A)),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: AppTextStyles.caption.copyWith(
+                        color: const Color(0xFFB71C1C),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                )
-                .toList(),
-          );
-        },
-      ),
-    ],
-  );
+                ],
+                const SizedBox(height: 16),
+                PrimaryButton(
+                  label: _busy
+                      ? (isEn ? 'Sending...' : 'Đang gửi yêu cầu…')
+                      : (isEn ? 'Submit Request' : 'Gửi yêu cầu hỗ trợ'),
+                  icon: Icons.send_rounded,
+                  onPressed: _busy ? null : _submit,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                isEn ? 'Submitted requests' : 'Yêu cầu đã gửi',
+                style: AppTextStyles.sectionTitle,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _reloadAll,
+              icon: const Icon(
+                Icons.sync_rounded,
+                size: 16,
+                color: AppColors.deepBurgundy,
+              ),
+              label: Text(
+                isEn ? 'Refresh' : 'Tải lại',
+                style: const TextStyle(
+                  color: AppColors.deepBurgundy,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+
+        // Lọc danh sách theo trạng thái
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final f in [
+                ('all', isEn ? 'All' : 'Tất cả'),
+                ('open', isEn ? 'In progress' : 'Đang xử lý'),
+                ('resolved', isEn ? 'Resolved' : 'Đã giải quyết'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(f.$2),
+                    selected: _statusFilter == f.$1,
+                    onSelected: (_) {
+                      setState(() {
+                        _statusFilter = f.$1;
+                      });
+                    },
+                    selectedColor: AppColors.deepBurgundy,
+                    backgroundColor: AppColors.card,
+                    side: BorderSide(
+                      color: _statusFilter == f.$1
+                          ? AppColors.deepBurgundy
+                          : AppColors.border,
+                    ),
+                    labelStyle: AppTextStyles.caption.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: _statusFilter == f.$1
+                          ? Colors.white
+                          : AppColors.darkBrown,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _tickets,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (snapshot.hasError) {
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Notice(BackendApi.formatErrorMessage(snapshot.error!)),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: _reloadAll,
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: Text(isEn ? 'Retry' : 'Thử lại'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            final allTickets = snapshot.data ?? const [];
+            final visibleTickets = allTickets.where((t) {
+              final st = (t['status']?.toString() ?? '').toLowerCase();
+              final done =
+                  st == 'resolved' || st == 'closed' || st == 'completed';
+              if (_statusFilter == 'open') return !done;
+              if (_statusFilter == 'resolved') return done;
+              return true;
+            }).toList();
+
+            if (visibleTickets.isEmpty) {
+              return Panel(
+                child: Notice(
+                  allTickets.isEmpty
+                      ? (isEn
+                            ? 'You have not submitted any requests yet.'
+                            : 'Bạn chưa gửi yêu cầu hỗ trợ hoặc hoàn tiền nào.')
+                      : (isEn
+                            ? 'No requests match this status filter.'
+                            : 'Không có yêu cầu nào ở trạng thái này.'),
+                ),
+              );
+            }
+
+            return Column(
+              children: visibleTickets
+                  .map(
+                    (t) => Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(VisitorRadius.xl),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '#REQ-${t['id']}',
+                                  style: AppTextStyles.caption.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.mutedGold,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              _buildStatusBadge(t['status'], isEn),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            t['subject']?.toString() ?? '',
+                            style: AppTextStyles.cardTitle.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _formatComplaintBody(t['body']?.toString() ?? ''),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.darkBrown.withValues(
+                                alpha: 0.8,
+                              ),
+                            ),
+                          ),
+                          if (t['resolutionNote'] != null &&
+                              t['resolutionNote'].toString().trim().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE8F5E9),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: const Color(0xFF81C784),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    size: 16,
+                                    color: Color(0xFF2E7D32),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      t['resolutionNote'].toString(),
+                                      style: AppTextStyles.caption.copyWith(
+                                        color: const Color(0xFF1B5E20),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => openPage(
+                                  context,
+                                  ComplaintDetailScreen(id: t['id'] as int),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    color: AppColors.deepBurgundy,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  size: 15,
+                                  color: AppColors.deepBurgundy,
+                                ),
+                                label: Text(
+                                  isEn
+                                      ? 'Track progress'
+                                      : 'Xem quá trình xử lý',
+                                  style: const TextStyle(
+                                    color: AppColors.deepBurgundy,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+            );
+          },
+        ),
+      ],
+    );
   }
 }
 
 class ComplaintDetailScreen extends StatelessWidget {
   const ComplaintDetailScreen({super.key, required this.id});
   final int id;
+
+  String _statusLabel(dynamic raw) {
+    switch ((raw?.toString() ?? '').trim().toLowerCase()) {
+      case 'new':
+      case 'open':
+        return 'Mới tiếp nhận';
+      case 'inprogress':
+      case 'in_progress':
+        return 'Đang xử lý';
+      case 'resolved':
+      case 'completed':
+        return 'Đã giải quyết';
+      case 'closed':
+        return 'Đã đóng';
+      default:
+        return backendStatus(raw);
+    }
+  }
 
   Widget _buildStepNode({
     required String title,
@@ -365,7 +730,9 @@ class ComplaintDetailScreen extends StatelessWidget {
   }) {
     final color = isDone
         ? const Color(0xFF2E7D32)
-        : (isActive ? AppColors.deepBurgundy : AppColors.darkBrown.withOpacity(0.3));
+        : (isActive
+              ? AppColors.deepBurgundy
+              : AppColors.darkBrown.withValues(alpha: 0.3));
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,24 +757,22 @@ class ComplaintDetailScreen extends StatelessWidget {
                         color: Color(0xFF2E7D32),
                       )
                     : (isActive
-                        ? Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.deepBurgundy,
-                            ),
-                          )
-                        : null),
+                          ? Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.deepBurgundy,
+                              ),
+                            )
+                          : null),
               ),
             ),
             if (!isLast)
               Container(
                 width: 2,
                 height: 36,
-                color: isDone
-                    ? const Color(0xFF81C784)
-                    : AppColors.border,
+                color: isDone ? const Color(0xFF81C784) : AppColors.border,
               ),
           ],
         ),
@@ -422,14 +787,14 @@ class ComplaintDetailScreen extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   color: isDone || isActive
                       ? AppColors.darkBrown
-                      : AppColors.darkBrown.withOpacity(0.4),
+                      : AppColors.darkBrown.withValues(alpha: 0.4),
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
                 style: AppTextStyles.caption.copyWith(
-                  color: AppColors.darkBrown.withOpacity(0.65),
+                  color: AppColors.darkBrown.withValues(alpha: 0.65),
                 ),
               ),
               if (!isLast) const SizedBox(height: 16),
@@ -443,36 +808,32 @@ class ComplaintDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MuseumPage(
     back: true,
-    title: 'Chi tiết yêu cầu',
+    eyebrow: 'TIẾN TRÌNH XỬ LÝ KHIẾU NẠI',
+    title: 'Chi tiết yêu cầu #$id',
+    subtitle: 'Theo dõi các bước đối soát và phản hồi chính thức từ bảo tàng.',
     children: [
-      const Eyebrow('TIẾN TRÌNH XỬ LÝ KHIẾU NẠI'),
-      const SizedBox(height: 6),
-      Text('Tiến độ giải quyết', style: AppTextStyles.pageTitle),
-      const SizedBox(height: 16),
       BackendPanel(
         resourceKey: 'complaint:$id',
         load: () => BackendApi.request('complaints/me/$id'),
         builder: (data, reload) {
           final isResolved =
-              data['status'] == 'Resolved' || data['status'] == 'completed';
+              data['status'] == 'Resolved' ||
+              data['status'] == 'Closed' ||
+              data['status'] == 'completed';
+          final rawHistories = data['statusHistories'];
+          final histories = rawHistories is List
+              ? rawHistories.whereType<Map>().toList()
+              : <Map>[];
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Card
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: AppColors.card,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppColors.border),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -506,7 +867,7 @@ class ComplaintDetailScreen extends StatelessWidget {
                             ),
                           ),
                           child: Text(
-                            backendStatus(data['status']),
+                            _statusLabel(data['status']),
                             style: AppTextStyles.caption.copyWith(
                               fontWeight: FontWeight.w700,
                               color: isResolved
@@ -519,7 +880,7 @@ class ComplaintDetailScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      data['subject'] ?? '',
+                      data['subject']?.toString() ?? '',
                       style: AppTextStyles.cardTitle.copyWith(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -531,13 +892,15 @@ class ComplaintDetailScreen extends StatelessWidget {
                         Icon(
                           Icons.schedule_rounded,
                           size: 14,
-                          color: AppColors.darkBrown.withOpacity(0.5),
+                          color: AppColors.darkBrown.withValues(alpha: 0.5),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          'Gửi lúc: ${data['createdAt'] ?? ''}',
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.darkBrown.withOpacity(0.7),
+                        Expanded(
+                          child: Text(
+                            'Gửi lúc: ${data['createdAt'] ?? ''}',
+                            style: AppTextStyles.caption.copyWith(
+                              color: AppColors.darkBrown.withValues(alpha: 0.7),
+                            ),
                           ),
                         ),
                       ],
@@ -550,7 +913,6 @@ class ComplaintDetailScreen extends StatelessWidget {
               const SectionHeading('Quy trình xử lý'),
               const SizedBox(height: 12),
 
-              // Stepper Card
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -559,30 +921,57 @@ class ComplaintDetailScreen extends StatelessWidget {
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Column(
-                  children: [
-                    _buildStepNode(
-                      title: '1. Đã tiếp nhận yêu cầu',
-                      subtitle: 'Hệ thống đã ghi nhận phản ánh của bạn.',
-                      isDone: true,
-                      isActive: false,
-                    ),
-                    _buildStepNode(
-                      title: '2. Nhân viên CSKH kiểm tra & xác minh',
-                      subtitle:
-                          'Đội ngũ phụ trách đang đối soát thông tin đơn hàng.',
-                      isDone: isResolved,
-                      isActive: !isResolved,
-                    ),
-                    _buildStepNode(
-                      title: '3. Phản hồi & giải quyết khiếu nại',
-                      subtitle: isResolved
-                          ? 'Đã có kết luận giải quyết từ ban quản lý.'
-                          : 'Đang chờ xử lý hoàn tất.',
-                      isDone: isResolved,
-                      isActive: false,
-                      isLast: true,
-                    ),
-                  ],
+                  children: histories.isNotEmpty
+                      ? List.generate(histories.length, (idx) {
+                          final h = histories[idx];
+                          final toStatus = h['toStatus']?.toString() ?? '';
+                          final fromStatus = h['fromStatus']?.toString();
+                          final note = h['note']?.toString() ?? '';
+                          final changedAt = h['changedAt']?.toString() ?? '';
+                          final isLast = idx == histories.length - 1;
+                          final stepDone = !isLast || isResolved;
+                          final stepTitle =
+                              fromStatus == null || fromStatus.isEmpty
+                              ? '${idx + 1}. ${_statusLabel(toStatus)}'
+                              : '${idx + 1}. ${_statusLabel(fromStatus)} → ${_statusLabel(toStatus)}';
+                          final stepSubtitle = [
+                            if (note.isNotEmpty) note,
+                            if (changedAt.isNotEmpty) changedAt,
+                          ].join(' • ');
+                          return _buildStepNode(
+                            title: stepTitle,
+                            subtitle: stepSubtitle.isEmpty
+                                ? 'Đã ghi nhận thay đổi trạng thái.'
+                                : stepSubtitle,
+                            isDone: stepDone,
+                            isActive: !stepDone,
+                            isLast: isLast,
+                          );
+                        })
+                      : [
+                          _buildStepNode(
+                            title: '1. Đã tiếp nhận yêu cầu',
+                            subtitle: 'Hệ thống đã ghi nhận phản ánh của bạn.',
+                            isDone: true,
+                            isActive: false,
+                          ),
+                          _buildStepNode(
+                            title: '2. Nhân viên CSKH kiểm tra & xác minh',
+                            subtitle:
+                                'Đội ngũ phụ trách đang đối soát thông tin đơn hàng.',
+                            isDone: isResolved,
+                            isActive: !isResolved,
+                          ),
+                          _buildStepNode(
+                            title: '3. Phản hồi & giải quyết khiếu nại',
+                            subtitle: isResolved
+                                ? 'Đã có kết luận giải quyết từ ban quản lý.'
+                                : 'Đang chờ xử lý hoàn tất.',
+                            isDone: isResolved,
+                            isActive: false,
+                            isLast: true,
+                          ),
+                        ],
                 ),
               ),
 
@@ -597,7 +986,7 @@ class ComplaintDetailScreen extends StatelessWidget {
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  data['body'] ?? '',
+                  _formatComplaintBody(data['body']?.toString() ?? ''),
                   style: AppTextStyles.bodyMedium.copyWith(
                     color: AppColors.darkBrown,
                     height: 1.5,
@@ -605,7 +994,8 @@ class ComplaintDetailScreen extends StatelessWidget {
                 ),
               ),
 
-              if (data['resolutionNote'] != null) ...[
+              if (data['resolutionNote'] != null &&
+                  data['resolutionNote'].toString().trim().isNotEmpty) ...[
                 const SizedBox(height: 24),
                 const SectionHeading('Kết luận phản hồi từ bảo tàng'),
                 const SizedBox(height: 8),
@@ -639,7 +1029,7 @@ class ComplaintDetailScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              data['resolutionNote'],
+                              data['resolutionNote'].toString(),
                               style: AppTextStyles.bodyMedium.copyWith(
                                 color: const Color(0xFF1B5E20),
                                 height: 1.45,
