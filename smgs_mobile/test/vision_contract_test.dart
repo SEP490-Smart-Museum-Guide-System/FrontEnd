@@ -42,10 +42,11 @@ void main() {
           200,
         );
       }
-      expect(
-        request.url.toString(),
-        'https://backend.example.test/api/vision/recognitions?top_k=3&museum_id=7',
-      );
+      expect(request.url.path, '/api/vision/recognitions');
+      expect(request.url.host, 'backend.example.test');
+      expect(request.url.queryParameters['top_k'], '3');
+      expect(request.url.queryParameters['museum_id'], '7');
+      expect(request.url.queryParameters['requestId'], isNotEmpty);
       expect(
         request.headers['Content-Type'],
         startsWith('multipart/form-data; boundary='),

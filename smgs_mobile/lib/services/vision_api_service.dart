@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../core/network/api_config.dart';
 import 'discovery_api_service.dart';
 import 'token_manager.dart';
+import 'visitor_experience_api.dart';
 
 class VisionCandidate {
   final int artifactId;
@@ -25,6 +26,8 @@ class VisionMatchResult {
   final bool requiresConfirmation;
   final List<VisionCandidate> topCandidates;
   final String? message;
+  final Map<String, dynamic>? recording;
+  final bool recordingFailed;
 
   const VisionMatchResult({
     required this.matched,
@@ -34,6 +37,8 @@ class VisionMatchResult {
     this.requiresConfirmation = false,
     this.topCandidates = const [],
     this.message,
+    this.recording,
+    this.recordingFailed = false,
   });
 
   factory VisionMatchResult.fromJson(Map<String, dynamic> json) {
@@ -56,6 +61,8 @@ class VisionMatchResult {
       requiresConfirmation: json['requiresConfirmation'] == true,
       topCandidates: candidates,
       message: json['message'] as String?,
+      recording: json['recording'] as Map<String, dynamic>?,
+      recordingFailed: json['recordingFailed'] == true,
     );
   }
 }
@@ -87,6 +94,7 @@ class VisionApiService {
     final uri = Uri.parse(ApiConfig.visionRecognitionsUrl).replace(
       queryParameters: {
         'top_k': '3',
+        'requestId': ScanRequest.uuid(),
         if (museumId != null) 'museum_id': '$museumId',
       },
     );

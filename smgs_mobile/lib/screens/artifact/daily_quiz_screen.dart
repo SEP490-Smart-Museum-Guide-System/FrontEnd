@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
+import '../../services/discovery_api_service.dart';
 import '../../widgets/earned_badges.dart';
 import '../../widgets/museum_ui.dart';
 
@@ -66,7 +67,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
         _reload();
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -96,7 +97,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -160,7 +161,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
             if (snapshot.hasError) {
               return Column(
                 children: [
-                  Notice(snapshot.error.toString()),
+                  Notice(apiErrorMessage(snapshot.error!, 'Không thể tải quiz. Vui lòng thử lại.')),
                   const SizedBox(height: 12),
                   PrimaryButton(
                     label: 'Thử lại',
@@ -463,7 +464,7 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
         showEarnedBadges(context, result['newBadges']);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -479,7 +480,7 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
       final data = await BackendApi.request('quiz-attempts/${_attempt['id']}');
       if (mounted) setState(() => _attempt = Map<String, dynamic>.from(data));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -518,7 +519,7 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
       );
       if (mounted) setState(() => _attempt = Map<String, dynamic>.from(data));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

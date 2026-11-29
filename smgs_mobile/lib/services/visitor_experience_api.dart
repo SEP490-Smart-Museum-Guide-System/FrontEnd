@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'artifact_scan_service.dart';
 import 'backend_api.dart';
+import 'discovery_api_service.dart';
 
 class VisitorSession {
   static Map<String, dynamic>? activeVisit;
@@ -8,12 +9,11 @@ class VisitorSession {
 }
 
 class ScanRequest {
-  ScanRequest(String input, {this.visitId, this.imageMatch = false})
+  ScanRequest(String input, {this.visitId})
     : code = ArtifactScanService.extractCode(input),
       requestId = uuid();
   final String code, requestId;
   final int? visitId;
-  final bool imageMatch;
   static String uuid() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -31,7 +31,7 @@ class ScanRequest {
         'qrCode': code,
         'visitId': visitId,
         'requestId': requestId,
-        'method': imageMatch ? 'image' : 'qr',
+        'method': 'qr',
       },
     );
     return Map<String, dynamic>.from(result);
@@ -159,26 +159,23 @@ class VisitorExperienceApi {
     int page = 1,
     int pageSize = 10,
   }) async {
-    try {
-      final result = await BackendApi.request(
-        'feedbacks/museum/$museumId?page=$page&pageSize=$pageSize',
-      );
-      if (result is List) return result.cast<Map<String, dynamic>>();
-      if (result is Map && result['items'] is List) {
-        return (result['items'] as List).cast<Map<String, dynamic>>();
-      }
-      return [];
-    } catch (_) {
-      return [];
+    final result = await BackendApi.request(
+      'feedbacks/museum/$museumId?page=$page&pageSize=$pageSize',
+    );
+    if (result is List) return result.cast<Map<String, dynamic>>();
+    if (result is Map && result['items'] is List) {
+      return (result['items'] as List).cast<Map<String, dynamic>>();
     }
+    throw const FormatException('Dữ liệu đánh giá không hợp lệ.');
   }
 
   static Future<Map<String, dynamic>?> getVisitFeedback(int visitId) async {
     try {
       final result = await BackendApi.request('feedbacks/visit/$visitId');
       return Map<String, dynamic>.from(result);
-    } catch (_) {
-      return null;
+    } on BackendResponseException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
     }
   }
 
@@ -236,18 +233,19 @@ class VisitorExperienceApi {
     final result = await BackendApi.request(
       'tours/recommendations?museumId=$museumId',
       method: 'POST',
-      body: {
-        'availableMinutes': availableMinutes,
-        'topicIds': topicIds ?? [],
-      },
+      body: {'availableMinutes': availableMinutes, 'topicIds': topicIds ?? []},
     );
     return Map<String, dynamic>.from(result);
   }
 
   /// Lấy danh sách chủ đề theo bảo tàng (GET /api/museums/{museumId}/topics)
-  static Future<List<Map<String, dynamic>>> getMuseumTopics(int museumId) async {
+  static Future<List<Map<String, dynamic>>> getMuseumTopics(
+    int museumId,
+  ) async {
     try {
-      final result = await BackendApi.request('museums/$museumId/topics?isActive=true&pageSize=50');
+      final result = await BackendApi.request(
+        'museums/$museumId/topics?isActive=true&pageSize=50',
+      );
       if (result is List) return result.cast<Map<String, dynamic>>();
       if (result is Map && result['items'] is List) {
         return (result['items'] as List).cast<Map<String, dynamic>>();
@@ -277,7 +275,9 @@ class VisitorExperienceApi {
   }
 
   /// WF-02 (F05): Lấy danh sách lộ trình đã lưu của khách (GET /api/tours/saved-routes)
-  static Future<List<Map<String, dynamic>>> getSavedRoutes({int? museumId}) async {
+  static Future<List<Map<String, dynamic>>> getSavedRoutes({
+    int? museumId,
+  }) async {
     final query = museumId != null ? '?museumId=$museumId' : '';
     final result = await BackendApi.request('tours/saved-routes$query');
     if (result is List) return result.cast<Map<String, dynamic>>();

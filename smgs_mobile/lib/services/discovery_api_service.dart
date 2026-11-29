@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../core/network/api_config.dart';
@@ -49,11 +50,30 @@ class MuseumHighlights {
   }
 }
 
+class BackendResponseException implements Exception {
+  const BackendResponseException(this.statusCode, this.message, this.serverMessage);
+
+  final int statusCode;
+  final String message;
+  final String? serverMessage;
+
+  @override
+  String toString() => serverMessage ?? message;
+}
+
+String apiErrorMessage(Object error, String fallback) {
+  if (error is TimeoutException) {
+    return 'Yêu cầu mất quá nhiều thời gian. Vui lòng thử lại.';
+  }
+  if (error is http.ClientException) {
+    return 'Không thể kết nối mạng. Vui lòng kiểm tra kết nối và thử lại.';
+  }
+  if (error is BackendResponseException) return error.message;
+  return fallback;
+}
+
 class DiscoveryApiService {
   static Map<String, dynamic> decodeResponse(http.Response response) {
-    if (response.statusCode == 401) {
-      throw Exception('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-    }
     Map<String, dynamic>? body;
     try {
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -62,11 +82,26 @@ class DiscoveryApiService {
       /* A proxy may return HTML rather than JSON. */
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(
-        body?['message'] ??
-            (response.statusCode == 429
-                ? 'Dịch vụ đang bận. Vui lòng thử lại sau.'
-                : 'Không thể tải dữ liệu (${response.statusCode}).'),
+      final message = body?['message'];
+      final safeMessage = switch (response.statusCode) {
+        401 => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+        403 => 'Bạn không có quyền thực hiện thao tác này.',
+        413 => 'Tệp vượt quá dung lượng cho phép. Vui lòng chọn tệp khác.',
+        415 => 'Định dạng tệp không được hỗ trợ.',
+        429 => 'Dịch vụ đang bận. Vui lòng thử lại sau.',
+        504 => 'Yêu cầu mất quá nhiều thời gian. Vui lòng thử lại.',
+        >= 500 => 'Dịch vụ đang tạm gián đoạn. Vui lòng thử lại sau.',
+        _ =>
+          message is String &&
+                  message.trim().isNotEmpty &&
+                  body?['statusCode'] == response.statusCode
+              ? message
+              : 'Không thể xử lý yêu cầu. Vui lòng kiểm tra dữ liệu và thử lại.',
+      };
+      throw BackendResponseException(
+        response.statusCode,
+        safeMessage,
+        response.statusCode != 401 && message is String ? message : null,
       );
     }
     if (body == null || body['data'] == null) {

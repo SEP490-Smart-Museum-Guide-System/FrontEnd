@@ -4,6 +4,7 @@ import 'experience_history_screen.dart';
 import 'my_museum_screen.dart';
 import 'order_detail_screen.dart';
 import '../../services/backend_api.dart';
+import '../../services/discovery_api_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/network/api_config.dart';
@@ -1760,7 +1761,7 @@ Future<void> openVisitFeedback(
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      ).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, 'Không thể tải đánh giá. Vui lòng thử lại.'))));
     }
   }
 }

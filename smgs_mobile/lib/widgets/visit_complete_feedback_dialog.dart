@@ -4,6 +4,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/theme/visitor_colors.dart';
 import '../services/visitor_experience_api.dart';
+import '../services/discovery_api_service.dart';
 import 'primary_button.dart';
 import 'secondary_button.dart';
 
@@ -83,7 +84,10 @@ class _VisitCompleteFeedbackDialogState
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Lỗi kết thúc chuyến đi: ${e.toString()}';
+        _error = apiErrorMessage(
+          e,
+          'Chưa xác nhận được lượt tham quan đã hoàn thành. Vui lòng thử lại.',
+        );
       });
     }
   }
@@ -114,7 +118,10 @@ class _VisitCompleteFeedbackDialogState
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Lỗi gửi đánh giá: ${e.toString()}';
+        _error = apiErrorMessage(
+          e,
+          'Không thể gửi đánh giá. Vui lòng thử lại.',
+        );
       });
     }
   }
@@ -156,7 +163,9 @@ class _VisitCompleteFeedbackDialogState
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(VisitorRadius.xl)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(VisitorRadius.xl),
+      ),
       backgroundColor: Colors.white,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
@@ -167,8 +176,8 @@ class _VisitCompleteFeedbackDialogState
             child: _step == 0
                 ? _buildConfirmStep()
                 : _step == 1
-                    ? _buildFeedbackStep()
-                    : _buildThankYouStep(),
+                ? _buildFeedbackStep()
+                : _buildThankYouStep(),
           ),
         ),
       ),
@@ -204,7 +213,9 @@ class _VisitCompleteFeedbackDialogState
         const SizedBox(height: 10),
         Text(
           'Hệ thống sẽ hoàn tất chuyến tham quan của bạn tại ${widget.museumName}, tổng kết các hiện vật đã khám phá và mở phần đánh giá trải nghiệm.',
-          style: AppTextStyles.bodyMedium.copyWith(color: AppColors.charcoalBrown),
+          style: AppTextStyles.bodyMedium.copyWith(
+            color: AppColors.charcoalBrown,
+          ),
           textAlign: TextAlign.center,
         ),
         if (widget.scannedCount != null && widget.scannedCount! > 0) ...[
@@ -218,11 +229,17 @@ class _VisitCompleteFeedbackDialogState
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.check_circle_rounded, color: Color(0xFF2E6B3E), size: 20),
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: Color(0xFF2E6B3E),
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'Đã khám phá ${widget.scannedCount} hiện vật',
-                  style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -267,7 +284,11 @@ class _VisitCompleteFeedbackDialogState
         children: [
           Row(
             children: [
-              const Icon(Icons.rate_review_rounded, color: AppColors.deepBurgundy, size: 28),
+              const Icon(
+                Icons.rate_review_rounded,
+                color: AppColors.deepBurgundy,
+                size: 28,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -283,7 +304,9 @@ class _VisitCompleteFeedbackDialogState
           const SizedBox(height: 6),
           Text(
             'Ý kiến của bạn giúp ${widget.museumName} nâng cao chất lượng phục vụ và hướng dẫn.',
-            style: AppTextStyles.caption.copyWith(color: AppColors.charcoalBrown),
+            style: AppTextStyles.caption.copyWith(
+              color: AppColors.charcoalBrown,
+            ),
           ),
           const Divider(height: 28),
           _buildStarRating(
@@ -308,7 +331,9 @@ class _VisitCompleteFeedbackDialogState
           ),
           Text(
             'Nhận xét / Góp ý (tùy chọn)',
-            style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+            style: AppTextStyles.bodyMedium.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -386,7 +411,9 @@ class _VisitCompleteFeedbackDialogState
         const SizedBox(height: 10),
         Text(
           'Đánh giá của bạn đã được gửi tới Ban quản lý ${widget.museumName}. Chúc bạn có thêm nhiều trải nghiệm văn hóa tuyệt vời!',
-          style: AppTextStyles.bodyMedium.copyWith(color: AppColors.charcoalBrown),
+          style: AppTextStyles.bodyMedium.copyWith(
+            color: AppColors.charcoalBrown,
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),

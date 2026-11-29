@@ -8,7 +8,7 @@ import '../../models/artifact.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
 import '../../services/vision_api_service.dart';
-import '../../services/visitor_experience_api.dart';
+import '../../services/discovery_api_service.dart';
 import '../../widgets/museum_ui.dart';
 import '../explore/explore_screen.dart';
 import 'artifact_detail_screen.dart';
@@ -60,7 +60,11 @@ class _QRScanScreenState extends State<QRScanScreen> {
 
     try {
       // 1. Gửi ảnh lên microservice AI Vision (Port 8001 / CLIP ViT-B/32)
-      final match = await widget.recognizeArtifact(bytes, filename: filename);
+      final match = await widget.recognizeArtifact(
+        bytes,
+        filename: filename,
+        museumId: int.tryParse(widget.museumId),
+      );
 
       _visionResult = match;
 
@@ -76,30 +80,17 @@ class _QRScanScreenState extends State<QRScanScreen> {
           Map<String, dynamic>.from(data as Map),
         );
 
-        // 3. Ghi nhận nhận diện thành công vào lịch sử để tích điểm & mở quiz
-        try {
-          final visit = VisitorSession.activeVisit;
-          final visitId = visit?['museumId']?.toString() == artifact.museumId
-              ? (visit?['id'] as int?)
-              : null;
-          final code = data['qrCode'] as String?;
-          if (code != null && code.trim().isNotEmpty) {
-            final rewards = await ScanRequest(
-              code,
-              visitId: visitId,
-              imageMatch: true,
-            ).record();
-            if (mounted) showExplorationRewards(context, rewards);
-          }
-        } catch (_) {
-          // Ghi nhận lịch sử không chặn hiển thị chi tiết hiện vật
-        }
-
         if (mounted) {
+          final recording = match.recording;
+          if (recording != null) showExplorationRewards(context, recording);
           setState(() {
             _matchedArtifact = artifact;
             _matchedMuseum = AppServices.catalog.museumName(artifact.museumId);
             _busy = false;
+            if (match.recordingFailed) {
+              _error =
+                  'Đã nhận diện hiện vật nhưng chưa lưu được tiến độ. Vui lòng thử lại.';
+            }
           });
         }
       } else {
@@ -116,7 +107,10 @@ class _QRScanScreenState extends State<QRScanScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = e.toString().replaceFirst('Exception: ', '');
+          _error = apiErrorMessage(
+            e,
+            'Không thể nhận diện hiện vật. Vui lòng thử lại.',
+          );
         });
       }
     }
@@ -131,7 +125,8 @@ class _QRScanScreenState extends State<QRScanScreen> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = 'Không thể mở thư viện/máy ảnh: ${e.toString()}',
+          () => _error =
+              'Không thể mở máy ảnh hoặc thư viện. Vui lòng kiểm tra quyền truy cập.',
         );
       }
     }
@@ -144,7 +139,9 @@ class _QRScanScreenState extends State<QRScanScreen> {
       await _processImage(bytes, 'ngoc-lu-web.jpg');
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Không thể tải ảnh mẫu: ${e.toString()}');
+        setState(
+          () => _error = 'Không thể tải ảnh mẫu. Vui lòng thử ảnh khác.',
+        );
       }
     }
   }

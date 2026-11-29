@@ -95,7 +95,8 @@ class _ScanScreenState extends State<ScanScreen>
         final result = await MuseumPresenceApi.scan(rawValue);
         if (!mounted) return;
         final activeMuseum = VisitorSession.activeVisit?['museumId'];
-        final visitId = (activeMuseum != null && activeMuseum == result['museumId'])
+        final visitId =
+            (activeMuseum != null && activeMuseum == result['museumId'])
             ? (VisitorSession.activeVisit?['id'] as int?)
             : null;
         await Navigator.of(context).push(
@@ -146,9 +147,11 @@ class _ScanScreenState extends State<ScanScreen>
       final msg = e.toString().replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(msg.contains('Không tìm thấy')
-              ? 'Không tìm thấy dữ liệu hiện vật tương ứng mã này.'
-              : 'Lỗi tra cứu: $msg'),
+          content: Text(
+            msg.contains('Không tìm thấy')
+                ? 'Không tìm thấy dữ liệu hiện vật tương ứng mã này.'
+                : 'Lỗi tra cứu: $msg',
+          ),
           backgroundColor: AppColors.deepBurgundy,
         ),
       );
@@ -173,12 +176,14 @@ class _ScanScreenState extends State<ScanScreen>
       Uint8List? imageBytes;
       // 1. Chụp tức thì khung hình camera ngay trong app (In-app snapshot)
       try {
-        final boundary = _previewKey.currentContext?.findRenderObject()
-            as RenderRepaintBoundary?;
+        final boundary =
+            _previewKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
         if (boundary != null) {
           final image = await boundary.toImage(pixelRatio: 2.0);
-          final byteData =
-              await image.toByteData(format: ui.ImageByteFormat.png);
+          final byteData = await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
           imageBytes = byteData?.buffer.asUint8List();
         }
       } catch (e) {
@@ -253,25 +258,19 @@ class _ScanScreenState extends State<ScanScreen>
         );
         final artifact = Artifact.fromBackendJson(data);
 
-        // Record history and reward
-        int? visitId;
-        try {
-          final visit = VisitorSession.activeVisit;
-          visitId = visit?['museumId']?.toString() == artifact.museumId
-              ? (visit?['id'] as int?)
-              : null;
-          final code = data['qrCode'] as String? ?? '';
-          if (code.isNotEmpty) {
-            final rewards = await ScanRequest(
-              code,
-              visitId: visitId,
-              imageMatch: true,
-            ).record();
-            if (mounted) showExplorationRewards(context, rewards);
-          }
-        } catch (_) {}
-
         if (!mounted) return;
+        final recording = match.recording;
+        final visitId = recording?['visitId'] as int?;
+        if (recording != null) showExplorationRewards(context, recording);
+        if (match.recordingFailed) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Đã nhận diện hiện vật nhưng chưa lưu được tiến độ. Vui lòng thử lại.',
+              ),
+            ),
+          );
+        }
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
             settings: const RouteSettings(name: 'ArtifactDetailScreen'),
@@ -295,12 +294,12 @@ class _ScanScreenState extends State<ScanScreen>
       }
     } catch (e) {
       if (!mounted) return;
-      final msg = e.toString().replaceFirst('Exception: ', '');
+      final msg = apiErrorMessage(
+        e,
+        'Không thể nhận diện hiện vật. Vui lòng thử lại.',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Lỗi phân tích AI: $msg'),
-          backgroundColor: AppColors.deepBurgundy,
-        ),
+        SnackBar(content: Text(msg), backgroundColor: AppColors.deepBurgundy),
       );
     } finally {
       if (mounted) {
@@ -362,8 +361,10 @@ class _ScanScreenState extends State<ScanScreen>
                           ),
                         ),
                         onPressed: _pickFromGallery,
-                        icon:
-                            const Icon(Icons.photo_library_outlined, size: 18),
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 18,
+                        ),
                         label: Text(
                           l10n.isEn
                               ? 'Pick from Gallery'
@@ -494,11 +495,11 @@ class _ScanScreenState extends State<ScanScreen>
                   child: Text(
                     _mode == 'qr'
                         ? (l10n.isEn
-                            ? 'Point camera at the exhibit QR code'
-                            : 'Hướng camera vào mã QR tại chân hiện vật')
+                              ? 'Point camera at the exhibit QR code'
+                              : 'Hướng camera vào mã QR tại chân hiện vật')
                         : (l10n.isEn
-                            ? 'Frame the artifact clearly and tap capture'
-                            : 'Căn góc chụp rõ nét hiện vật cần nhận diện'),
+                              ? 'Frame the artifact clearly and tap capture'
+                              : 'Căn góc chụp rõ nét hiện vật cần nhận diện'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AppColors.antiqueIvory,
@@ -830,10 +831,7 @@ class _ScanScreenState extends State<ScanScreen>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Colors.transparent,
-                  border: Border.all(
-                    color: AppColors.mutedGold,
-                    width: 3,
-                  ),
+                  border: Border.all(color: AppColors.mutedGold, width: 3),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.mutedGold.withValues(alpha: 0.35),
