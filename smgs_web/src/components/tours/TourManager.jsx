@@ -31,13 +31,15 @@ import {
 } from 'lucide-react';
 
 export default function TourManager() {
-  const { tours, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, submitTourVersion, createTourVersionDraft, updateTourVersionDraft, exhibitions, artifacts, currentMuseum, currentRole } = useApp();
+  const { tours, loading, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, submitTourVersion, createTourVersionDraft, updateTourVersionDraft, exhibitions, artifacts, currentMuseum, currentRole } = useApp();
   const museumTours = tours.filter(item => item.museumId === currentMuseum?.id);
   const museumExhibitions = exhibitions.filter(item => item.museumId === currentMuseum?.id);
   const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
   const [activeSection, setActiveSection] = useState('tours'); // 'tours' | 'exhibitions'
   const [isCreatingTour, setIsCreatingTour] = useState(false);
   const [editingTour, setEditingTour] = useState(null);
+  const [isSubmittingForm, setIsSubmittingForm] = useState(false);
+  const [busyTourId, setBusyTourId] = useState(null);
 
   // Topics for the current museum
   const [topicsList, setTopicsList] = useState([]);
@@ -228,41 +230,65 @@ export default function TourManager() {
 
   const handleCreateTour = async (e) => {
     e.preventDefault();
-    if (!tourForm.title) {
-      alertAppDialog('Vui lòng nhập tên hành trình tham quan', { title: 'Thiếu thông tin' });
+    if (isSubmittingForm) return;
+    const trimmedTitle = (tourForm.title || '').trim();
+    if (!trimmedTitle) {
+      alertAppDialog('Vui lòng nhập tên hành trình tham quan.', { title: 'Thiếu tên hành trình' });
+      return;
+    }
+    if (trimmedTitle.length > 200) {
+      alertAppDialog('Tên hành trình không được vượt quá 200 ký tự.', { title: 'Tên hành trình quá dài' });
+      return;
+    }
+    const parsedMinutes = parseInt(String(tourForm.duration || '').trim(), 10);
+    if (!Number.isFinite(parsedMinutes) || parsedMinutes < 1 || parsedMinutes > 1440) {
+      alertAppDialog('Vui lòng nhập thời lượng ước tính hợp lệ (từ 1 đến 1440 phút).', { title: 'Thời lượng không hợp lệ' });
+      return;
+    }
+    if (!Array.isArray(tourForm.selectedArtifacts) || tourForm.selectedArtifacts.length === 0) {
+      alertAppDialog('Vui lòng chọn ít nhất 1 hiện vật làm trạm dừng cho hành trình.', { title: 'Chưa chọn trạm dừng hiện vật' });
+      return;
+    }
+    if ((tourForm.description || '').length > 4000) {
+      alertAppDialog('Mô tả lộ trình không được vượt quá 4000 ký tự.', { title: 'Mô tả quá dài' });
       return;
     }
     const data = {
-      title: tourForm.title,
-      duration: tourForm.duration,
+      title: trimmedTitle,
+      duration: `${parsedMinutes} phút`,
       theme: (tourForm.selectedTopics || []).join(', '),
       isPaidGuide: false,
       price: 0,
       museumId: currentMuseum?.id,
       museumName: currentMuseum?.name,
-      description: tourForm.description,
+      description: (tourForm.description || '').trim(),
       stopsCount: tourForm.selectedArtifacts.length,
       artifacts: tourForm.selectedArtifacts
     };
     const draftVer = editingTour ? (editingTour.versions || []).find(v => v.status === 'draft') : null;
-    let result;
-    if (draftVer?.id) {
-      result = await updateTourVersionDraft(draftVer.id, data);
-    } else if (editingTour) {
-      result = await createTourVersionDraft(editingTour.id, null, data);
-    } else {
-      result = await addTour(data);
+    setIsSubmittingForm(true);
+    try {
+      let result;
+      if (draftVer?.id) {
+        result = await updateTourVersionDraft(draftVer.id, data);
+      } else if (editingTour) {
+        result = await createTourVersionDraft(editingTour.id, null, data);
+      } else {
+        result = await addTour(data);
+      }
+      if (!result?.success) return;
+      setIsCreatingTour(false);
+      setEditingTour(null);
+      setTourForm({
+        title: '',
+        duration: '60 phút',
+        selectedTopics: [],
+        description: '',
+        selectedArtifacts: []
+      });
+    } finally {
+      setIsSubmittingForm(false);
     }
-    if (!result?.success) return;
-    setIsCreatingTour(false);
-    setEditingTour(null);
-    setTourForm({
-      title: '',
-      duration: '60 phút',
-      selectedTopics: [],
-      description: '',
-      selectedArtifacts: []
-    });
   };
 
   const openTourEditor = (tour) => {
@@ -381,7 +407,25 @@ export default function TourManager() {
       )}
 
       {/* Tour List View */}
-      {activeSection === 'tours' && (
+      {activeSection === 'tours' && loading?.tours && museumTours.length === 0 && (
+        <div className="card" style={{ padding: '40px 24px', textAlign: 'center', color: 'var(--color-charcoal-500)' }}>
+          Đang tải danh sách hành trình tham quan…
+        </div>
+      )}
+
+      {activeSection === 'tours' && !loading?.tours && museumTours.length === 0 && (
+        <div className="card" style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--color-charcoal-600)' }}>
+          <Compass size={36} color="var(--color-burgundy-700)" style={{ marginBottom: '10px', opacity: 0.8 }} />
+          <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: 'var(--color-charcoal-900)', marginBottom: '6px' }}>
+            Bảo tàng hiện chưa có hành trình tham quan nào
+          </h3>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-charcoal-500)', margin: '0 auto 16px', maxWidth: '460px' }}>
+            Hãy bấm nút &ldquo;Tạo Hành Trình Mới&rdquo; ở góc trên để thiết kế lộ trình các điểm dừng hiện vật và gửi Giám tuyển phê duyệt công bố.
+          </p>
+        </div>
+      )}
+
+      {activeSection === 'tours' && museumTours.length > 0 && (
         <div className="business-grid">
           {museumTours.map(tour => {
             const draftVersion = (tour.versions || []).find(v => v.status === 'draft');
@@ -390,6 +434,7 @@ export default function TourManager() {
             const latestVersion = (tour.versions || [])[0] || null;
             const hasSubmittedVersion = !!submittedVersion;
             const copySourceVersion = draftVersion || approvedVersion || latestVersion || null;
+            const isTourBusy = busyTourId === tour.id;
             return (
               <div key={tour.id} className="card business-card" style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', gap: '12px' }}>
@@ -485,8 +530,20 @@ export default function TourManager() {
                         type="button"
                         className="btn btn-secondary btn-sm"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        title="Tạo bản sao phiên bản mới (Draft) để chỉnh sửa"
-                        onClick={() => createTourVersionDraft(tour.id, copySourceVersion?.id || null)}
+                        title="Tạo bản sao phiên bản mới (Bản nháp) để chỉnh sửa"
+                        disabled={isTourBusy}
+                        onClick={async () => {
+                          if (draftVersion) {
+                            openTourEditor(tour);
+                            return;
+                          }
+                          setBusyTourId(tour.id);
+                          try {
+                            await createTourVersionDraft(tour.id, copySourceVersion?.id || null);
+                          } finally {
+                            setBusyTourId(null);
+                          }
+                        }}
                       >
                         <Copy size={12} /> Tạo bản nháp mới
                       </button>
@@ -495,13 +552,33 @@ export default function TourManager() {
                           type="button"
                           className="btn btn-primary btn-sm"
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                          onClick={() => submitTourVersion(draftVersion.id)}
+                          disabled={isTourBusy}
+                          onClick={async () => {
+                            setBusyTourId(tour.id);
+                            try {
+                              await submitTourVersion(draftVersion.id);
+                            } finally {
+                              setBusyTourId(null);
+                            }
+                          }}
                         >
-                          <Send size={12} /> Gửi duyệt
+                          <Send size={12} /> {isTourBusy ? 'Đang xử lý…' : 'Gửi duyệt'}
                         </button>
                       )}
                       {tour.status !== "published" && !hasSubmittedVersion && (
-                        <button type="button" className="btn btn-gold btn-sm" onClick={() => publishTour(tour)}>
+                        <button
+                          type="button"
+                          className="btn btn-gold btn-sm"
+                          disabled={isTourBusy}
+                          onClick={async () => {
+                            setBusyTourId(tour.id);
+                            try {
+                              await publishTour(tour);
+                            } finally {
+                              setBusyTourId(null);
+                            }
+                          }}
+                        >
                           Xuất bản hành trình
                         </button>
                       )}
@@ -510,9 +587,15 @@ export default function TourManager() {
                           type="button"
                           className="btn btn-secondary btn-sm"
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--color-danger)' }}
+                          disabled={isTourBusy}
                           onClick={async () => {
                             if (await confirmAppDialog(`Bạn có chắc muốn hủy bản nháp v${draftVersion.versionNo} của hành trình "${tour.title}"?`, { title: 'Hủy bản nháp', destructive: true, confirmText: 'Xóa bản nháp' })) {
-                              deleteTourVersionDraft(draftVersion.id);
+                              setBusyTourId(tour.id);
+                              try {
+                                await deleteTourVersionDraft(draftVersion.id);
+                              } finally {
+                                setBusyTourId(null);
+                              }
                             }
                           }}
                         >
@@ -523,17 +606,23 @@ export default function TourManager() {
                         type="button"
                         className="btn btn-secondary btn-sm"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--color-danger)' }}
+                        disabled={isTourBusy}
                         onClick={async () => {
                           const isPublishedOrApproved = tour.status === 'published' || !!approvedVersion;
                           if (isPublishedOrApproved && currentRole !== 'curator') {
                             alertAppDialog(
-                              'Hành trình này đã được Giám tuyển phê duyệt công bố cho khách tham quan. Theo quy chế phân quyền, Nhân viên bảo tàng chỉ được xóa các hành trình nháp chưa công bố hoặc hủy bản nháp mới; việc gỡ bỏ hành trình đã xuất bản thuộc thẩm quyền của Giám tuyển (Curator).',
+                              'Hành trình này đã được Giám tuyển phê duyệt công bố cho khách tham quan. Theo quy chế phân quyền, Nhân viên bảo tàng chỉ được xóa các hành trình nháp chưa công bố hoặc hủy bản nháp mới; việc gỡ bỏ hành trình đã xuất bản thuộc thẩm quyền của Giám tuyển.',
                               { title: 'Cần quyền Giám tuyển để gỡ hành trình đã công bố' }
                             );
                             return;
                           }
                           if (await confirmAppDialog(`Bạn có chắc chắn muốn xóa toàn bộ hành trình "${tour.title}" không? Thao tác này không thể hoàn tác.`, { title: 'Xác nhận xóa hành trình', destructive: true, confirmText: 'Xóa hành trình' })) {
-                            deleteTour(tour.id);
+                            setBusyTourId(tour.id);
+                            try {
+                              await deleteTour(tour.id);
+                            } finally {
+                              setBusyTourId(null);
+                            }
                           }
                         }}
                       >
@@ -1061,8 +1150,10 @@ export default function TourManager() {
               </div>
 
               <div className="modal-footer" style={{ flexShrink: 0 }}>
-                <button type="button" onClick={() => setIsCreatingTour(false)} className="btn btn-secondary">Hủy</button>
-                <button type="submit" className="btn btn-primary">{editingTour ? 'Lưu thay đổi' : 'Tạo hành trình'}</button>
+                <button type="button" onClick={() => setIsCreatingTour(false)} className="btn btn-secondary" disabled={isSubmittingForm}>Hủy</button>
+                <button type="submit" className="btn btn-primary" disabled={isSubmittingForm}>
+                  {isSubmittingForm ? 'Đang lưu…' : (editingTour ? 'Lưu thay đổi' : 'Tạo hành trình')}
+                </button>
               </div>
             </form>
           </div>
@@ -1116,11 +1207,14 @@ export default function TourManager() {
                           runCompareVersions(versionModalTour.id, nextFrom, compareToId);
                         }}
                       >
-                        {(versionModalTour.versions || []).map(v => (
-                          <option key={v.id} value={String(v.id)}>
-                            Gốc: v{v.versionNo} ({v.status})
-                          </option>
-                        ))}
+                        {(versionModalTour.versions || []).map(v => {
+                          const labelMap = { draft: 'Bản nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
+                          return (
+                            <option key={v.id} value={String(v.id)}>
+                              Gốc: v{v.versionNo} ({labelMap[v.status] || 'Bản nháp'})
+                            </option>
+                          );
+                        })}
                       </select>
                       <span style={{ fontWeight: '700', color: 'var(--color-charcoal-500)' }}>→</span>
                       <select
@@ -1133,11 +1227,14 @@ export default function TourManager() {
                           runCompareVersions(versionModalTour.id, compareFromId, nextTo);
                         }}
                       >
-                        {(versionModalTour.versions || []).map(v => (
-                          <option key={v.id} value={String(v.id)}>
-                            Đích: v{v.versionNo} ({v.status})
-                          </option>
-                        ))}
+                        {(versionModalTour.versions || []).map(v => {
+                          const labelMap = { draft: 'Bản nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
+                          return (
+                            <option key={v.id} value={String(v.id)}>
+                              Đích: v{v.versionNo} ({labelMap[v.status] || 'Bản nháp'})
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                   </div>

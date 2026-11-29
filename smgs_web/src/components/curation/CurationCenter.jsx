@@ -75,6 +75,7 @@ export default function CurationCenter() {
   const [tourDiff, setTourDiff] = useState(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
   const [tourVersionDetail, setTourVersionDetail] = useState(null);
+  const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
   const [checklist, setChecklist] = useState({
     factualAccuracy: true,
     heritageTone: true,
@@ -261,7 +262,7 @@ export default function CurationCenter() {
   };
 
   const submitDecision = async () => {
-    if (!decision || !selected) return;
+    if (!decision || !selected || isSubmittingDecision) return;
     if (decision === 'approve' && selectedContentWarnings.length) {
       alertAppDialog(inappropriateContentWarning, { title: 'Cần chỉnh sửa nội dung' });
       return;
@@ -275,22 +276,31 @@ export default function CurationCenter() {
         alertAppDialog('Vui lòng chọn ngày và giờ công bố cho phiên bản hành trình này.', { title: 'Thiếu thời điểm công bố' });
         return;
       }
+      if (new Date(scheduledPublicAt).getTime() <= Date.now()) {
+        alertAppDialog('Thời điểm hẹn giờ công bố phải nằm trong tương lai. Nếu muốn công bố ngay, vui lòng chọn chế độ "Xuất bản ngay sau khi duyệt".', { title: 'Thời điểm hẹn giờ không hợp lệ' });
+        return;
+      }
     }
 
-    let result;
-    if (decision === 'approve') {
-      const targetPublicAt = (selected.type === 'new_tour' && publishMode === 'scheduled' && scheduledPublicAt)
-        ? scheduledPublicAt
-        : null;
-      result = await approveCurationItem(
-        selected.id,
-        note || 'Đã thẩm định phê duyệt theo quy chuẩn lưu trữ và truyền thông di sản bảo tàng.',
-        targetPublicAt
-      );
-    } else if (decision === 'reject') {
-      result = await rejectCurationItem(selected.id, note);
+    setIsSubmittingDecision(true);
+    try {
+      let result;
+      if (decision === 'approve') {
+        const targetPublicAt = (selected.type === 'new_tour' && publishMode === 'scheduled' && scheduledPublicAt)
+          ? scheduledPublicAt
+          : null;
+        result = await approveCurationItem(
+          selected.id,
+          note || 'Đã thẩm định phê duyệt theo quy chuẩn lưu trữ và truyền thông di sản bảo tàng.',
+          targetPublicAt
+        );
+      } else if (decision === 'reject') {
+        result = await rejectCurationItem(selected.id, note);
+      }
+      if (result?.success) closeItem();
+    } finally {
+      setIsSubmittingDecision(false);
     }
-    if (result?.success) closeItem();
   };
 
   // Helper to parse Quiz JSON safely if applicable
@@ -1291,6 +1301,7 @@ export default function CurationCenter() {
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => setDecision('')}
+                    disabled={isSubmittingDecision}
                   >
                     Hủy
                   </button>
@@ -1301,10 +1312,10 @@ export default function CurationCenter() {
                       background: decision === 'approve' ? 'var(--color-success)' : 'var(--color-danger)',
                       borderColor: 'transparent'
                     }}
-                    disabled={decision === 'approve' && selectedContentWarnings.length > 0}
+                    disabled={isSubmittingDecision || (decision === 'approve' && selectedContentWarnings.length > 0)}
                     onClick={submitDecision}
                   >
-                    <CheckSquare size={14} /> Xác nhận thi hành
+                    <CheckSquare size={14} /> {isSubmittingDecision ? 'Đang xử lý…' : 'Xác nhận thi hành'}
                   </button>
                 </div>
               </div>

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../core/network/api_config.dart';
 import 'token_manager.dart';
@@ -6,6 +8,32 @@ import 'discovery_api_service.dart';
 import 'app_preferences.dart';
 
 class BackendApi {
+  static String formatErrorMessage(Object error) {
+    if (error is TimeoutException) {
+      return 'Yêu cầu mất quá nhiều thời gian để xử lý. Vui lòng thử lại.';
+    }
+    if (error is SocketException || error is http.ClientException) {
+      return 'Không thể kết nối mạng. Vui lòng kiểm tra kết nối Internet và thử lại.';
+    }
+    if (error is FormatException) {
+      return error.message.isNotEmpty
+          ? error.message
+          : 'Dữ liệu phản hồi không hợp lệ.';
+    }
+    var msg = error.toString().trim();
+    msg = msg.replaceFirst(RegExp(r'^(Exception|FormatException|StateError|ArgumentError):\s*'), '');
+    if (msg.contains('TimeoutException')) {
+      return 'Yêu cầu mất quá nhiều thời gian để xử lý. Vui lòng thử lại.';
+    }
+    if (msg.contains('SocketException') ||
+        msg.contains('ClientException') ||
+        msg.contains('Failed host lookup') ||
+        msg.contains('Connection refused')) {
+      return 'Không thể kết nối mạng. Vui lòng kiểm tra kết nối Internet và thử lại.';
+    }
+    return msg.replaceFirst(RegExp(r'\s*\(\d{3}\)\.?$'), '');
+  }
+
   static Future<dynamic> request(
     String path, {
     String method = 'GET',
@@ -19,14 +47,23 @@ class BackendApi {
       'Content-Type': 'application/json',
       'Accept-Language': isEn ? 'en' : 'vi',
     };
-    final response = await (switch (method) {
-      'POST' => http.post(uri, headers: headers, body: jsonEncode(body)),
-      'PUT' => http.put(uri, headers: headers, body: jsonEncode(body)),
-      'PATCH' => http.patch(uri, headers: headers, body: jsonEncode(body)),
-      'DELETE' => http.delete(uri, headers: headers),
-      'GET' => http.get(uri, headers: headers),
-      _ => throw ArgumentError('Phương thức HTTP không hợp lệ.'),
-    }).timeout(timeout);
+    final http.Response response;
+    try {
+      response = await (switch (method) {
+        'POST' => http.post(uri, headers: headers, body: jsonEncode(body)),
+        'PUT' => http.put(uri, headers: headers, body: jsonEncode(body)),
+        'PATCH' => http.patch(uri, headers: headers, body: jsonEncode(body)),
+        'DELETE' => http.delete(uri, headers: headers),
+        'GET' => http.get(uri, headers: headers),
+        _ => throw ArgumentError('Phương thức HTTP không hợp lệ.'),
+      }).timeout(timeout);
+    } on TimeoutException {
+      throw Exception('Yêu cầu mất quá nhiều thời gian để xử lý. Vui lòng thử lại.');
+    } on SocketException {
+      throw Exception('Không thể kết nối mạng. Vui lòng kiểm tra kết nối Internet và thử lại.');
+    } on http.ClientException {
+      throw Exception('Không thể kết nối mạng. Vui lòng kiểm tra kết nối Internet và thử lại.');
+    }
     if (response.statusCode == 204) return null;
     return DiscoveryApiService.decodeResponse(response)['data'];
   }

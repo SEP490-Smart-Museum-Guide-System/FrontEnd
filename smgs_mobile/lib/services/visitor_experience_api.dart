@@ -101,8 +101,9 @@ class VisitorExperienceApi {
 
   static Future<Map<String, dynamic>> abandonVisit(int visitId) async {
     final result = await BackendApi.request(
-      'visit-progress/abandon?visitId=$visitId',
+      'visits/$visitId/abandon',
       method: 'POST',
+      body: {},
     );
     if (VisitorSession.activeVisit?['id'] == visitId) {
       VisitorSession.clear();

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/backend_api.dart';
 import 'museum_ui.dart';
 
 class BackendPanel extends StatefulWidget {
@@ -44,7 +45,7 @@ class _BackendPanelState extends State<BackendPanel> {
       if (snapshot.hasError) {
         return Column(
           children: [
-            Notice(snapshot.error.toString()),
+            Notice(BackendApi.formatErrorMessage(snapshot.error!)),
             TextButton(onPressed: _reload, child: const Text('Thử lại')),
           ],
         );
@@ -57,6 +58,9 @@ class _BackendPanelState extends State<BackendPanel> {
 String backendStatus(dynamic value) =>
     const {
       'draft': 'Bản nháp',
+      'submitted': 'Chờ thẩm định',
+      'approved': 'Đã phê duyệt',
+      'rejected': 'Đã từ chối',
       'pending': 'Chờ xử lý',
       'paid': 'Đã thanh toán',
       'succeeded': 'Thành công',
@@ -66,6 +70,7 @@ String backendStatus(dynamic value) =>
       'abandoned': 'Đã dừng',
       'InProgress': 'Đang thực hiện',
       'Completed': 'Đã hoàn thành',
+      'Abandoned': 'Đã dừng',
       'Open': 'Mới tiếp nhận',
       'Resolved': 'Đã giải quyết',
       'Visible': 'Hiển thị',

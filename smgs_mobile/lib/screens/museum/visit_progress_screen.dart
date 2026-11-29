@@ -721,14 +721,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                               _error = null;
                             });
                             try {
-                              await BackendApi.request(
-                                'visits/${widget.visitId}/abandon',
-                                method: 'POST',
-                                body: {},
-                              );
-                              if (VisitorSession.activeVisit?['id'] == widget.visitId) {
-                                VisitorSession.clear();
-                              }
+                              await VisitorExperienceApi.abandonVisit(widget.visitId);
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
@@ -743,7 +736,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                 Navigator.of(context).pop(true);
                               }
                             } catch (e) {
-                              if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+                              if (mounted) setState(() => _error = BackendApi.formatErrorMessage(e));
                             } finally {
                               if (mounted) setState(() => _busy = false);
                             }

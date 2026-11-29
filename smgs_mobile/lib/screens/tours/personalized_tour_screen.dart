@@ -170,7 +170,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _curatedError = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _curatedError = BackendApi.formatErrorMessage(e));
       }
     } finally {
       if (mounted) {
@@ -390,7 +390,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _error = BackendApi.formatErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -405,7 +405,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     try {
       await action();
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = BackendApi.formatErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

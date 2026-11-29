@@ -73,6 +73,31 @@ String apiErrorMessage(Object error, String fallback) {
 }
 
 class DiscoveryApiService {
+  static String defaultStatusMessage(int statusCode) {
+    return switch (statusCode) {
+      400 => 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại thông tin.',
+      401 => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      403 => 'Bạn không có quyền thực hiện thao tác này.',
+      404 => 'Không tìm thấy dữ liệu yêu cầu hoặc dữ liệu đã bị xóa.',
+      409 => 'Dữ liệu đã thay đổi hoặc đang xung đột trạng thái. Vui lòng tải lại.',
+      429 => 'Dịch vụ đang bận. Vui lòng thử lại sau.',
+      >= 500 => 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.',
+      _ => 'Không thể tải hoặc xử lý dữ liệu. Vui lòng thử lại.',
+    };
+  }
+
+  static String sanitizeServerMessage(Object? raw, int statusCode) {
+    final text = raw?.toString().trim() ?? '';
+    if (text.isEmpty) return defaultStatusMessage(statusCode);
+    if (RegExp(
+      r'^(one or more validation errors occurred|bad request|unauthorized|forbidden|not found|conflict|internal server error)',
+      caseSensitive: false,
+    ).hasMatch(text)) {
+      return defaultStatusMessage(statusCode);
+    }
+    return text.replaceFirst(RegExp(r'\s*\(\d{3}\)\.?$'), '');
+  }
+
   static Map<String, dynamic> decodeResponse(http.Response response) {
     Map<String, dynamic>? body;
     try {
@@ -82,6 +107,7 @@ class DiscoveryApiService {
       /* A proxy may return HTML rather than JSON. */
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
+<<<<<<< Updated upstream
       final message = body?['message'];
       final safeMessage = switch (response.statusCode) {
         401 => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
@@ -102,6 +128,10 @@ class DiscoveryApiService {
         response.statusCode,
         safeMessage,
         response.statusCode != 401 && message is String ? message : null,
+=======
+      throw Exception(
+        sanitizeServerMessage(body?['message'], response.statusCode),
+>>>>>>> Stashed changes
       );
     }
     if (body == null || body['data'] == null) {
