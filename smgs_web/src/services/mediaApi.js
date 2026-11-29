@@ -1,4 +1,5 @@
 import { getAuthToken } from './auth.js';
+import { apiErrorMessage, networkError } from './apiErrors.js';
 
 const base = (import.meta.env?.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 const uploadBase = (import.meta.env?.VITE_UPLOAD_API_BASE_URL || base).replace(/\/+$/, '');
@@ -22,7 +23,7 @@ export function uploadMedia(path, form, onProgress = () => {}, signal, { timeout
       let result;
       try { result = JSON.parse(xhr.responseText); } catch { /* Non-JSON gateway error. */ }
       if (xhr.status >= 200 && xhr.status < 300) resolve(result?.data);
-      else { const error = new Error(result?.message || `Không thể tải file (${xhr.status}).`); error.status = xhr.status; reject(error); }
+      else { const error = new Error(apiErrorMessage(result, xhr.status)); error.status = xhr.status; reject(error); }
     };
     xhr.onerror = () => { const error = new Error('Mất kết nối khi tải file.'); error.code = 'UPLOAD_NETWORK'; reject(error); };
     xhr.ontimeout = () => { const error = new Error('Tải file quá thời gian.'); error.code = 'UPLOAD_TIMEOUT'; reject(error); };
@@ -41,9 +42,11 @@ export async function mediaApi(path, { method = 'GET', body, blob = false, signa
     headers['Content-Type'] = 'application/json';
     payload = typeof body === 'string' ? body : JSON.stringify(body);
   }
-  const response = await fetch(`${base}/${path}`, { method, signal, headers, body: payload });
+  let response;
+  try { response = await fetch(`${base}/${path}`, { method, signal, headers, body: payload }); }
+  catch (cause) { throw networkError(cause, signal); }
   if (response.ok && blob) return response.blob();
   const result = await response.json().catch(() => null);
-  if (!response.ok) { const error = new Error(result?.message || `Không thể xử lý media (${response.status}).`); error.status = response.status; throw error; }
+  if (!response.ok) { const error = new Error(apiErrorMessage(result, response.status)); error.status = response.status; throw error; }
   return result?.data;
 }

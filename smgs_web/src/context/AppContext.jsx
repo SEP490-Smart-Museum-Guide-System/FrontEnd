@@ -246,9 +246,9 @@ function DataProvider({ children, session, login, endSession }) {
     }
     return () => controller.abort();
   }, [session, currentRole, currentMuseum, museums, artifacts, refresh]);
-  async function mutate(request, message, { notify = true } = {}) {
+  async function mutate(request, message, { notify = true, notifyError = true } = {}) {
     try { const data = await request(); reload(); if (notify) showToast(message); return { success: true, data }; }
-    catch (e) { showToast(e.message, 'warning'); return { success: false, error: e.message }; }
+    catch (e) { if (notifyError) showToast(e.message, 'warning'); return { success: false, error: e.message, status: e.status, outcomeUnknown: e.outcomeUnknown }; }
   }
   function requireId(id) {
     if (!Number.isInteger(Number(id)) || Number(id) <= 0) throw new Error('Hãy chọn bản ghi đã lưu trên máy chủ. Dữ liệu AI/3D mẫu không thể dùng cho nghiệp vụ.');
@@ -263,7 +263,7 @@ function DataProvider({ children, session, login, endSession }) {
   const deleteArtifact = id => mutate(() => deleteArtifactApi(requireId(id)), 'Đã xóa hiện vật.');
   const downloadArtifactQr = (id, name) => mutate(() => downloadArtifactQrImageApi(requireId(id), name), 'Đã tải mã QR.');
   const regenerateArtifactQr = id => mutate(() => regenerateArtifactQrApi(requireId(id)), 'Đã tạo lại mã QR.');
-  const submitToCuration = item => mutate(() => submitArtifactContentApi(requireId(item.targetArtifactId), { languageCode: item.languageCode || 'vi', title: item.title, description: item.proposedContent || item.content || '', ...(item.narrationText ? { narrationText: item.narrationText } : {}), ...(item.audioUrl ? { audioUrl: item.audioUrl } : {}), isAiGenerated: item.isAiGenerated ?? true }), 'Đã gửi bản thảo lên máy chủ.');
+  const submitToCuration = (item, options) => mutate(() => submitArtifactContentApi(requireId(item.targetArtifactId), { languageCode: item.languageCode || 'vi', title: item.title, description: item.proposedContent || item.content || '', ...(item.narrationText ? { narrationText: item.narrationText } : {}), ...(item.audioUrl ? { audioUrl: item.audioUrl } : {}), submissionId: item.submissionId, isAiGenerated: item.isAiGenerated ?? true }), 'Đã gửi bản thảo lên máy chủ.', options);
   const approveCurationItem = (id, note, publicAt = null) => {
     const item = curationQueue.find(x => x.id === id || x.backendId === id);
     if (item && item.type === 'new_tour') {

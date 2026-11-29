@@ -1,30 +1,34 @@
 import { getAuthToken } from './auth.js';
+import { apiErrorMessage, networkError } from './apiErrors.js';
 
 const base = (import.meta.env?.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 
 export async function backend(path, { method = 'GET', body, signal, timeoutMs = 15000 } = {}) {
   const token = getAuthToken();
   const lang = (localStorage.getItem('smgs.language') === 'en') ? 'en' : 'vi';
-  const response = await fetch(`${base}/${path}`, {
+  let response;
+  try { response = await fetch(`${base}/${path}`, {
     method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     headers: { Accept: 'application/json', 'Accept-Language': lang, ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+  }); } catch (cause) { throw networkError(cause, signal); }
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.isSuccess === false) {
-    const errorMsg =
-      result?.message ||
-      (result?.errors ? Object.values(result.errors).flat().join(', ') : null) ||
-      result?.title ||
-      `Không thể tải hoặc lưu dữ liệu (${response.status}).`;
+    const errorMsg = apiErrorMessage(result, response.status);
     const error = new Error(errorMsg);
     error.status = response.status;
+    error.code = result?.code;
+    error.outcomeUnknown = method !== 'GET' && response.status >= 500;
     const retryAfter = Number(response.headers.get('Retry-After'));
     if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfterSeconds = retryAfter;
     throw error;
   }
-  if (!result || !Object.hasOwn(result, 'data')) throw new Error('Phản hồi máy chủ không hợp lệ.');
+  if (!result || !Object.hasOwn(result, 'data')) {
+    const error = new Error('Phản hồi máy chủ không hợp lệ.');
+    error.outcomeUnknown = method !== 'GET';
+    throw error;
+  }
   return result.data;
 }
 

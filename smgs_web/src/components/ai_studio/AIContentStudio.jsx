@@ -29,6 +29,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [progress, setProgress] = useState('');
   const [currentStep, setCurrentStep] = useState(1);
   const activeRequest = useRef(null);
+  const submissionAttempt = useRef(null);
+  const submitLock = useRef(false);
   const contentWarnings = mode === 'quiz' ? findContentWarnings(title, output) : [];
   useEffect(() => () => activeRequest.current?.abort(), []);
   const allowed = ['administrator', 'museumStaff'].includes(currentRole);
@@ -132,7 +134,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   }
 
   async function submit() {
-    if (!output.trim() || !artifact || busy || saving || submitted) return;
+    if (!output.trim() || !artifact || busy || saving || submitted || submitLock.current) return;
     if (contentWarnings.length) {
       setError(inappropriateContentWarning);
       return;
@@ -142,10 +144,17 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       catch (e) { setError(e.message); }
       return;
     }
+    submitLock.current = true;
     setSaving(true); setError('');
+    const fingerprint = JSON.stringify([artifact.id, languageCode, title.trim(), output]);
+    if (submissionAttempt.current?.fingerprint !== fingerprint || submissionAttempt.current?.audioBlob !== narrationAudio) {
+      submissionAttempt.current = { fingerprint, audioBlob: narrationAudio, id: crypto.randomUUID(), audio: null };
+    }
+    const attempt = submissionAttempt.current;
     let uploadedAudio;
     try {
-      if (narrationAudio) {
+      uploadedAudio = attempt.audio;
+      if (narrationAudio && !uploadedAudio) {
         const form = new FormData();
         form.append('file', narrationAudio, `artifact-${artifact.id}-narration-${languageCode}.wav`);
         form.append('title', title.trim());
@@ -154,17 +163,22 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         form.append('sortOrder', '0');
         uploadedAudio = await uploadMedia(`artifacts/${artifact.id}/media`, form);
         if (!uploadedAudio?.fileUrl) throw new Error('Đã tải audio nhưng máy chủ không trả về đường dẫn tệp.');
+        attempt.audio = uploadedAudio;
       }
-      const result = await submitToCuration({ targetArtifactId: artifact.id, title: title.trim(), proposedContent: output, narrationText: output, audioUrl: uploadedAudio?.fileUrl, languageCode, isAiGenerated: true });
+      const result = await submitToCuration({ targetArtifactId: artifact.id, title: title.trim(), proposedContent: output, narrationText: output, audioUrl: uploadedAudio?.fileUrl, languageCode, submissionId: attempt.id, isAiGenerated: true }, { notifyError: false });
       if (result.success) setSubmitted(true);
       else {
-        if (uploadedAudio?.id) await mediaApi(`artifacts/${artifact.id}/media/${uploadedAudio.id}`, { method: 'DELETE' }).catch(() => {});
+        // A lost response may follow a successful commit. Never delete its audio blindly.
+        if (uploadedAudio?.id && !result.outcomeUnknown) {
+          await mediaApi(`artifacts/${artifact.id}/media/${uploadedAudio.id}`, { method: 'DELETE' }).catch(() => {});
+          submissionAttempt.current = null;
+        }
         setError(result.error);
       }
     } catch (e) {
-      if (uploadedAudio?.id) await mediaApi(`artifacts/${artifact.id}/media/${uploadedAudio.id}`, { method: 'DELETE' }).catch(() => {});
+      // Preserve uploads when the outcome is unknown; a saved version may reference them.
       setError(e.message || 'Không gửi được bản nháp.');
-    } finally { setSaving(false); }
+    } finally { submitLock.current = false; setSaving(false); }
   }
 
   if (!allowed) return <p role="alert">Chức năng tạo bản nháp dành cho Quản trị viên và Nhân viên bảo tàng.</p>;

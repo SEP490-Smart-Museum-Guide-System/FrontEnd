@@ -315,6 +315,95 @@ test('Admin creates a Vietnamese narration draft and submits both text fields fo
   expect(f.errors).toEqual([]);
 });
 
+test('content review locks repeat clicks and closing until the decision request finishes', async ({ page }) => {
+  await fixture(page, 'Curator');
+  let calls = 0, finish;
+  const version = { id: 61, artifactId: 11, museumId: 7, title: 'Bản thảo kiểm tra khóa', description: 'Nội dung hiện vật đã kiểm chứng.',
+    narrationText: 'Nội dung hiện vật đã kiểm chứng.', languageCode: 'vi', versionNo: 2, status: 'pending_review', isAiGenerated: true };
+  await page.route('**/api/artifact-contents**', async route => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      calls++;
+      await new Promise(resolve => { finish = resolve; });
+      return route.fulfill({ status: 409, json: { message: 'Nội dung vừa được thay đổi. Vui lòng tải lại.' } });
+    }
+    const url = new URL(request.url());
+    const data = url.pathname.endsWith('/61') ? version : (url.searchParams.get('status') === 'pending_review' ? [version] : []);
+    return route.fulfill({ json: { data } });
+  });
+  await page.reload();
+  await page.locator('.sidebar-item').filter({ hasText: 'Hàng đợi phê duyệt' }).click();
+  await page.getByText(version.title, { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Phê duyệt & Xuất bản ngay', exact: true }).click();
+  const confirm = page.getByRole('button', { name: 'Xác nhận thi hành', exact: true });
+  await confirm.evaluate(button => { button.click(); button.click(); });
+  await expect.poll(() => calls).toBe(1);
+  await expect(page.getByRole('button', { name: 'Đang xử lý…', exact: true })).toBeDisabled();
+  await page.locator('.dialog-icon-close').click();
+  await expect(page.locator('.dialog-icon-close')).toBeVisible();
+  finish();
+  await expect(page.getByRole('button', { name: 'Xác nhận thi hành', exact: true })).toBeEnabled();
+  await expect(page.locator('.dialog-icon-close')).toBeVisible();
+  expect(calls).toBe(1);
+});
+
+test('malformed content history renders a retry state instead of crashing', async ({ page }) => {
+  await page.goto('/');
+  let valid = false;
+  await page.route('**/api/artifacts/11/contents/versions', route => route.fulfill({ json: { data: valid
+    ? [{ id: 1, versionNo: 2, languageCode: 'vi', title: 'Nội dung khôi phục', description: 'Lịch sử hợp lệ' }] : null } }));
+  await page.evaluate(async () => {
+    const React = (await import('/node_modules/.vite/deps/react.js')).default;
+    const { createRoot } = (await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+    const { default: History } = await import('/src/components/artifacts/ArtifactContentManager.jsx');
+    document.getElementById('root').remove();
+    const host = document.createElement('div'); document.body.append(host);
+    createRoot(host).render(React.createElement(History, { artifactId: 11 }));
+  });
+  await expect(page.getByRole('alert')).toContainText('Danh sách phiên bản nội dung không hợp lệ');
+  valid = true;
+  await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
+  await expect(page.getByText('Lịch sử hợp lệ', { exact: true })).toBeVisible();
+});
+
+test('GLB load error offers retry and a subsequent load clears loading', async ({ page }) => {
+  await page.goto('/');
+  const json = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ byteLength: 36 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36, target: 34962 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }] }));
+  const jsonSize = Math.ceil(json.length / 4) * 4;
+  const glb = Buffer.alloc(12 + 8 + jsonSize + 8 + 36);
+  glb.writeUInt32LE(0x46546c67, 0); glb.writeUInt32LE(2, 4); glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(jsonSize, 12); glb.writeUInt32LE(0x4e4f534a, 16);
+  glb.fill(32, 20, 20 + jsonSize); json.copy(glb, 20);
+  glb.writeUInt32LE(36, 20 + jsonSize); glb.writeUInt32LE(0x004e4942, 24 + jsonSize);
+  [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((value, index) => glb.writeFloatLE(value, 28 + jsonSize + index * 4));
+  let modelCalls = 0, finishModel;
+  await page.route('**/wf01-model.glb', async route => {
+    if (++modelCalls === 1) return route.abort();
+    await new Promise(resolve => { finishModel = resolve; });
+    return route.fulfill({ contentType: 'model/gltf-binary', body: glb });
+  });
+  await page.evaluate(async () => {
+    const React = (await import('/node_modules/.vite/deps/react.js')).default;
+    const { createRoot } = (await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+    const { default: Viewer } = await import('/src/components/common/ArtifactModelViewer.jsx');
+    document.getElementById('root').remove();
+    const host = document.createElement('div'); document.body.append(host);
+    createRoot(host).render(React.createElement(Viewer, { url: '/wf01-model.glb', style: { height: 300 } }));
+  });
+  await expect(page.locator('model-viewer')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toContainText('Không thể tải mô hình 3D');
+  await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
+  await expect(page.locator('p[role="status"]')).toContainText('Đang tải mô hình 3D');
+  await expect.poll(() => modelCalls).toBe(2);
+  finishModel();
+  await expect(page.locator('p[role="status"]')).toHaveCount(0);
+  await expect(page.locator('model-viewer')).toBeVisible();
+  await expect(page.locator('model-viewer')).toHaveAttribute('camera-controls', '');
+});
+
 test('Question bank opens AI quiz mode and unavailable model does not fabricate output', async ({ page }) => {
   const f = await fixture(page, 'Museum Staff');
   await page.getByRole('button', { name: 'Ngân hàng câu hỏi', exact: true }).click();

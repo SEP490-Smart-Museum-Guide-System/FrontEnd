@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { alertAppDialog, confirmAppDialog } from '../common/appDialogs';
 import {
@@ -32,6 +32,7 @@ const statusLabel = {
   published: 'Đã xuất bản',
   draft: 'Yêu cầu hiệu đính',
   rejected: 'Từ chối',
+  archived: 'Đã lưu trữ',
 };
 
 const typeIcon = {
@@ -70,6 +71,8 @@ export default function CurationCenter() {
   const [reviewAudioError, setReviewAudioError] = useState('');
   const [note, setNote] = useState('');
   const [decision, setDecision] = useState(''); // 'approve' | 'reject'
+  const decisionLock = useRef(false);
+  const [submittingDecision, setSubmittingDecision] = useState(false);
   const [publishMode, setPublishMode] = useState('immediate'); // 'immediate' | 'scheduled'
   const [scheduledPublicAt, setScheduledPublicAt] = useState('');
   const [tourDiff, setTourDiff] = useState(null);
@@ -197,6 +200,7 @@ export default function CurationCenter() {
   }, [pendingNotificationTarget, queue]);
 
   const openItem = async (item) => {
+    if (decisionLock.current) return;
     setSelected(item);
     setNote(item.feedback || '');
     setDecision('');
@@ -250,7 +254,8 @@ export default function CurationCenter() {
     }
   };
 
-  const closeItem = () => {
+  const closeItem = (force = false) => {
+    if (decisionLock.current && force !== true) return;
     setSelected(null);
     setNote('');
     setDecision('');
@@ -261,7 +266,7 @@ export default function CurationCenter() {
   };
 
   const submitDecision = async () => {
-    if (!decision || !selected) return;
+    if (!decision || !selected || decisionLock.current) return;
     if (decision === 'approve' && selectedContentWarnings.length) {
       alertAppDialog(inappropriateContentWarning, { title: 'Cần chỉnh sửa nội dung' });
       return;
@@ -277,20 +282,30 @@ export default function CurationCenter() {
       }
     }
 
-    let result;
-    if (decision === 'approve') {
-      const targetPublicAt = (selected.type === 'new_tour' && publishMode === 'scheduled' && scheduledPublicAt)
-        ? scheduledPublicAt
-        : null;
-      result = await approveCurationItem(
-        selected.id,
-        note || 'Đã thẩm định phê duyệt theo quy chuẩn lưu trữ và truyền thông di sản bảo tàng.',
-        targetPublicAt
-      );
-    } else if (decision === 'reject') {
-      result = await rejectCurationItem(selected.id, note);
+    decisionLock.current = true;
+    setSubmittingDecision(true);
+    try {
+      let result;
+      if (decision === 'approve') {
+        const targetPublicAt = (selected.type === 'new_tour' && publishMode === 'scheduled' && scheduledPublicAt)
+          ? scheduledPublicAt
+          : null;
+        result = await approveCurationItem(
+          selected.id,
+          note || 'Đã thẩm định phê duyệt theo quy chuẩn lưu trữ và truyền thông di sản bảo tàng.',
+          targetPublicAt
+        );
+      } else if (decision === 'reject') {
+        result = await rejectCurationItem(selected.id, note);
+      }
+      if (result?.success) closeItem(true);
+    } catch (error) {
+      console.error('Không thể hoàn tất quyết định thẩm định', error);
+      alertAppDialog('Không thể hoàn tất thẩm định lúc này. Vui lòng thử lại.', { title: 'Chưa lưu quyết định' });
+    } finally {
+      decisionLock.current = false;
+      setSubmittingDecision(false);
     }
-    if (result?.success) closeItem();
   };
 
   // Helper to parse Quiz JSON safely if applicable
@@ -1162,6 +1177,7 @@ export default function CurationCenter() {
                     className="form-textarea"
                     rows={2}
                     value={note}
+                    disabled={submittingDecision}
                     onChange={(e) => setNote(e.target.value)}
                     style={{ minHeight: '56px', maxHeight: '90px', fontSize: '0.85rem' }}
                     placeholder="Nhập nhận xét về niên đại, tính xác thực, nguồn tài liệu hoặc văn phong cần Nhân viên bảo tàng điều chỉnh..."
@@ -1204,7 +1220,7 @@ export default function CurationCenter() {
               flexShrink: 0
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button type="button" className="btn btn-secondary" onClick={closeItem}>
+                <button type="button" className="btn btn-secondary" disabled={submittingDecision} onClick={closeItem}>
                   Đóng
                 </button>
                 {selected.type === 'new_tour' && selected.tourId && (() => {
@@ -1246,6 +1262,7 @@ export default function CurationCenter() {
                     type="button"
                     className="btn btn-secondary btn-sm"
                     style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+                    disabled={submittingDecision}
                     onClick={() => setDecision('reject')}
                   >
                     <X size={14} /> Từ chối hồ sơ
@@ -1255,7 +1272,7 @@ export default function CurationCenter() {
                     type="button"
                     className="btn btn-primary btn-sm"
                     style={{ background: 'var(--color-success)', borderColor: 'var(--color-success)' }}
-                    disabled={selectedContentWarnings.length > 0}
+                    disabled={submittingDecision || selectedContentWarnings.length > 0}
                     onClick={() => setDecision('approve')}
                   >
                     <Check size={14} /> {selected.type === 'new_tour' && publishMode === 'scheduled' ? 'Phê duyệt & Hẹn giờ công bố' : 'Phê duyệt & Xuất bản ngay'}
@@ -1290,6 +1307,7 @@ export default function CurationCenter() {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
+                    disabled={submittingDecision}
                     onClick={() => setDecision('')}
                   >
                     Hủy
@@ -1301,10 +1319,10 @@ export default function CurationCenter() {
                       background: decision === 'approve' ? 'var(--color-success)' : 'var(--color-danger)',
                       borderColor: 'transparent'
                     }}
-                    disabled={decision === 'approve' && selectedContentWarnings.length > 0}
+                    disabled={submittingDecision || (decision === 'approve' && selectedContentWarnings.length > 0)}
                     onClick={submitDecision}
                   >
-                    <CheckSquare size={14} /> Xác nhận thi hành
+                    <CheckSquare size={14} /> {submittingDecision ? 'Đang xử lý…' : 'Xác nhận thi hành'}
                   </button>
                 </div>
               </div>

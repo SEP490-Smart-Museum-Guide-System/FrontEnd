@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'api_error_message.dart';
 import 'package:http/http.dart' as http;
 import '../core/network/api_config.dart';
 import '../models/artifact.dart';
@@ -63,10 +64,7 @@ class DiscoveryApiService {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(
-        body?['message'] ??
-            (response.statusCode == 429
-                ? 'Dịch vụ đang bận. Vui lòng thử lại sau.'
-                : 'Không thể tải dữ liệu (${response.statusCode}).'),
+        apiErrorMessage(body, response.statusCode),
       );
     }
     if (body == null || body['data'] == null) {
