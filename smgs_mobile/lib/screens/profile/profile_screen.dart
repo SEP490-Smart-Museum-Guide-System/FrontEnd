@@ -2,7 +2,6 @@ import '../../core/localization/app_localizations.dart';
 import '../../widgets/visitor_handbook_sheet.dart';
 import 'experience_history_screen.dart';
 import 'my_museum_screen.dart';
-import 'order_detail_screen.dart';
 import '../../services/backend_api.dart';
 import 'voucher_screen.dart';
 import '../../services/discovery_api_service.dart';
@@ -36,7 +35,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _museumsCount = 0;
   int _deferredQuizCount = 0;
   int _walletBalance = 0;
-  Map<String, dynamic>? _activeTicketOrder;
   List<String> _thumbnailUrls = [];
 
   @override
@@ -54,7 +52,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     var museums = 1;
     var deferred = 0;
     var wallet = 0;
-    Map<String, dynamic>? activeTicket;
     var thumbs = <String>[];
 
     if (user != null) {
@@ -65,7 +62,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           BackendApi.list('visits/me').catchError((_) => <Map<String, dynamic>>[]),
           BackendApi.list('daily-quizzes/today').catchError((_) => <Map<String, dynamic>>[]),
           BackendApi.request('commerce/wallet/me').catchError((_) => <String, dynamic>{}),
-          BackendApi.list('commerce/orders/me').catchError((_) => <Map<String, dynamic>>[]),
         ]);
 
         final ptsData = results[0] as Map<String, dynamic>?;
@@ -104,46 +100,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (walletData != null && walletData['balance'] != null) {
           wallet = (walletData['balance'] as num).toInt();
         }
-
-        final orders = results[5] as List<dynamic>?;
-        if (orders != null && orders.isNotEmpty) {
-          final now = DateTime.now();
-          final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-
-          for (final ord in orders) {
-            if (ord is! Map) continue;
-            final map = Map<String, dynamic>.from(ord);
-            final status = (map['status'] ?? '').toString().toLowerCase();
-            if (status == 'paid' || status == 'completed') {
-              final vDate = map['visitDate']?.toString();
-              if (vDate != null && vDate.startsWith(todayStr)) {
-                activeTicket = map;
-                break;
-              }
-            }
-          }
-
-          if (activeTicket == null) {
-            for (final ord in orders) {
-              if (ord is! Map) continue;
-              final map = Map<String, dynamic>.from(ord);
-              final status = (map['status'] ?? '').toString().toLowerCase();
-              if (status == 'paid' || status == 'completed') {
-                final vDate = map['visitDate']?.toString();
-                if (vDate != null) {
-                  try {
-                    final dt = DateTime.parse(vDate);
-                    final diff = dt.difference(now).inDays;
-                    if (diff >= 0 && diff <= 7) {
-                      activeTicket = map;
-                      break;
-                    }
-                  } catch (_) {}
-                }
-              }
-            }
-          }
-        }
       } catch (_) {}
     }
 
@@ -162,7 +118,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _museumsCount = museums;
         _deferredQuizCount = deferred;
         _walletBalance = wallet;
-        _activeTicketOrder = activeTicket;
         _thumbnailUrls = thumbs;
       });
     }
@@ -307,20 +262,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
 
-            // 2. Active Ticket Card (if today / upcoming pass exists)
-            if (_activeTicketOrder != null) _buildActiveTicketCard(context, l10n),
-
-            // 3. Wallet Card
+            // 2. Wallet Card
             _buildWalletAndOrdersCard(context, l10n),
 
-            // 4. Section: HOẠT ĐỘNG & TIỆN ÍCH
+            // 3. Section: HOẠT ĐỘNG & TIỆN ÍCH
             const SizedBox(height: 22),
             _buildSectionLabel(l10n.isEn ? 'ACTIVITIES & UTILITIES' : 'HOẠT ĐỘNG & TIỆN ÍCH'),
             const SizedBox(height: 8),
             _buildMenuTile(
               icon: Icons.confirmation_number_outlined,
-              title: l10n.isEn ? 'Tickets & Orders' : 'Vé & Đơn hàng của tôi',
-              subtitle: l10n.isEn ? 'Purchased e-tickets & services' : 'Vé điện tử và các gói dịch vụ đã mua',
+              title: l10n.isEn ? 'My Tickets' : 'Vé của tôi',
+              subtitle: l10n.isEn ? 'QR passes & purchased services' : 'Mã QR vào cổng & các gói dịch vụ đã mua',
               onTap: () => openPage(context, const PurchasedServicesScreen()),
             ),
             const SizedBox(height: 8),
@@ -429,167 +381,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
                     color: AppColors.antiqueIvory.withValues(alpha: 0.8),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActiveTicketCard(BuildContext context, AppLocalizations l10n) {
-    if (_activeTicketOrder == null) return const SizedBox.shrink();
-
-    final museumName = _activeTicketOrder!['museumName']?.toString() ?? (l10n.isEn ? 'Museum Pass' : 'Vé Bảo tàng');
-    final visitDate = _activeTicketOrder!['visitDate']?.toString() ?? '';
-    final orderId = _activeTicketOrder!['id'].toString();
-    final quantity = _activeTicketOrder!['quantity'] ?? 1;
-
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2C1810), Color(0xFF1E100B)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(VisitorRadius.xl),
-        border: Border.all(
-          color: AppColors.mutedGold.withValues(alpha: 0.6),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(VisitorRadius.xl),
-          onTap: () => openPage(context, OrderDetailScreen(orderId: orderId)),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: AppColors.mutedGold.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Icon(
-                            Icons.confirmation_number_rounded,
-                            color: AppColors.mutedGold,
-                            size: 16,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          l10n.isEn ? 'TODAY\'S ADMISSION PASS' : 'VÉ VÀO CỔNG HÔM NAY',
-                          style: const TextStyle(
-                            fontFamily: AppTextStyles.sansFamily,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.8,
-                            color: AppColors.mutedGold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFF81C784),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF4CAF50),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            l10n.isEn ? 'Ready' : 'Sẵn sàng',
-                            style: const TextStyle(
-                              fontFamily: AppTextStyles.sansFamily,
-                              color: Color(0xFFC8E6C9),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  museumName,
-                  style: const TextStyle(
-                    fontFamily: AppTextStyles.sansFamily,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.antiqueIvory,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.isEn
-                      ? 'Visit date: $visitDate · $quantity guest(s)'
-                      : 'Ngày tham quan: $visitDate · $quantity người',
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.sansFamily,
-                    fontSize: 12.5,
-                    color: AppColors.antiqueIvory.withValues(alpha: 0.75),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.mutedGold,
-                      foregroundColor: AppColors.darkBrown,
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(VisitorRadius.md),
-                      ),
-                      elevation: 0,
-                    ),
-                    onPressed: () => openPage(context, OrderDetailScreen(orderId: orderId)),
-                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                    label: Text(
-                      l10n.isEn ? 'Show Check-in QR Code' : 'Mở mã QR soát vé',
-                      style: const TextStyle(
-                        fontFamily: AppTextStyles.sansFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13.5,
-                      ),
-                    ),
                   ),
                 ),
               ],

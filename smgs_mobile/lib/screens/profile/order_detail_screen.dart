@@ -111,6 +111,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return '$amount ${currency ?? 'VND'}';
   }
 
+  String _formatDateTime(dynamic raw) {
+    if (raw == null) return '';
+    final dt = DateTime.tryParse(raw.toString());
+    if (dt == null) return raw.toString();
+    final local = dt.toLocal();
+    final d = local.day.toString().padLeft(2, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final y = local.year;
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$d/$m/$y · $hh:$mm';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -129,9 +142,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           if (order == null) {
             throw const FormatException('Không tìm thấy đơn hàng của bạn.');
           }
-          final transactions = await BackendApi.request(
-            'commerce/orders/${widget.orderId}/transactions',
-          );
           Map<String, dynamic>? admissionTicket;
           try {
             final t = await BackendApi.request('commerce/orders/${widget.orderId}/admission-ticket');
@@ -142,13 +152,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             final it = await BackendApi.request('commerce/orders/${widget.orderId}/items');
             if (it is Map) orderItems = Map<String, dynamic>.from(it);
           } catch (_) {}
-          return [order, transactions, admissionTicket, orderItems];
+          return [order, admissionTicket, orderItems];
         },
         builder: (data, reload) {
           final order = data[0] as Map<String, dynamic>;
-          final transactions = data[1] as List;
-          final admissionTicket = data.length > 2 ? data[2] as Map<String, dynamic>? : null;
-          final orderItems = data.length > 3 ? data[3] as Map<String, dynamic>? : null;
+          final admissionTicket = data.length > 1 ? data[1] as Map<String, dynamic>? : null;
+          final orderItems = data.length > 2 ? data[2] as Map<String, dynamic>? : null;
           final isPaid = order['status'] == 'paid';
 
           return Column(
@@ -479,182 +488,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 ),
               ),
 
-              // Payment Transactions
-              const SizedBox(height: 24),
-              const SectionHeading('Các lần thanh toán'),
-              const SizedBox(height: 8),
-              if (transactions.isEmpty)
-                const Notice('Chưa có yêu cầu thanh toán.')
-              else
-                ...transactions.map(
-                  (t) => Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: VisitorColors.surface1,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                backendStatus(t['status']),
-                                style: AppTextStyles.bodyMedium.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.deepBurgundy,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            _buildStatusChip(t['status']),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.schedule_rounded,
-                              size: 14,
-                              color: AppColors.darkBrown.withOpacity(0.5),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${t['createdAt']}',
-                              style: AppTextStyles.caption.copyWith(
-                                color: AppColors.darkBrown.withOpacity(0.7),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (t['reference'] != null) ...[
-                          const SizedBox(height: 4),
-                          SelectableText(
-                            'Tham chiếu: ${t['reference']}',
-                            style: AppTextStyles.caption.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.darkBrown,
-                            ),
-                          ),
-                        ],
-                        if (t['failureReason'] != null) ...[
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFEBEE),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.error_outline_rounded,
-                                  size: 14,
-                                  color: Color(0xFFC62828),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    t['failureReason'],
-                                    style: AppTextStyles.caption.copyWith(
-                                      color: const Color(0xFFC62828),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-
-              // Invoice section
               if (isPaid) ...[
-                const SizedBox(height: 24),
-                const SectionHeading('Thông tin hóa đơn'),
-                const SizedBox(height: 8),
-                BackendPanel(
-                  resourceKey: 'invoice:${widget.orderId}',
-                  load: () => BackendApi.request(
-                    'commerce/orders/${widget.orderId}/invoice',
-                  ),
-                  builder: (invoice, retry) {
-                    if (invoice is! Map<String, dynamic> || invoice.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: VisitorColors.surface1,
-                      borderRadius: BorderRadius.circular(VisitorRadius.xl),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.receipt_long_rounded,
-                              size: 18,
-                              color: AppColors.deepBurgundy,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'HÓA ĐƠN ĐIỆN TỬ',
-                                style: AppTextStyles.caption.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.deepBurgundy,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            SelectableText(
-                              invoice['number'] ?? '',
-                              style: AppTextStyles.caption.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.mutedGold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        const Divider(height: 1),
-                        const SizedBox(height: 12),
-                        _buildKeyValueRow('Khách hàng', invoice['buyerName'] ?? ''),
-                        _buildKeyValueRow('Dịch vụ', invoice['productName'] ?? ''),
-                        _buildKeyValueRow(
-                          'Số tiền thanh toán',
-                          _formatAmount(
-                            invoice['amount'],
-                            invoice['currency'],
-                          ),
-                          bold: true,
-                          valueColor: AppColors.deepBurgundy,
-                        ),
-                        if (invoice['issuedAt'] != null)
-                          _buildKeyValueRow(
-                            'Ngày phát hành',
-                            '${invoice['issuedAt']}',
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-
                 // Group Pass Key Generation & Sharing
-                if ((order['seats'] as num) > 1) ...[
+                if (order['productKind'] != 'admission' &&
+                    order['digitalCancelledAt'] == null &&
+                    (order['seats'] as num? ?? 1) > 1) ...[
                   const SizedBox(height: 24),
                   const SectionHeading('Mã tham gia nhóm'),
                   const SizedBox(height: 6),
@@ -843,43 +681,46 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Icon(Icons.confirmation_number_rounded, color: AppColors.mutedGold, size: 20),
-                    SizedBox(width: 8),
-                    Text(
-                      'VÉ VÀO CỔNG ĐIỆN TỬ',
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.sansFamily,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.antiqueIvory,
-                        fontSize: 13.5,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: isCancelled
-                        ? const Color(0xFFFFEBEE)
-                        : (canCheckIn ? const Color(0xFFE8F5E9) : Colors.white24),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                const Icon(Icons.confirmation_number_rounded, color: AppColors.mutedGold, size: 18),
+                const SizedBox(width: 6),
+                const Expanded(
                   child: Text(
-                    isCancelled
-                        ? 'Đã hủy'
-                        : (canCheckIn ? 'Hợp lệ vào cổng' : 'Đã dùng hết'),
+                    'VÉ VÀO CỔNG ĐIỆN TỬ',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: AppTextStyles.sansFamily,
-                      fontSize: 11,
                       fontWeight: FontWeight.bold,
+                      color: AppColors.antiqueIvory,
+                      fontSize: 13,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
                       color: isCancelled
-                          ? const Color(0xFFC62828)
-                          : (canCheckIn ? const Color(0xFF2E7D32) : Colors.white),
+                          ? const Color(0xFFFFEBEE)
+                          : (canCheckIn ? const Color(0xFFE8F5E9) : Colors.white24),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      isCancelled
+                          ? 'Đã hủy'
+                          : (canCheckIn ? 'Hợp lệ vào cổng' : 'Đã dùng hết'),
+                      style: TextStyle(
+                        fontFamily: AppTextStyles.sansFamily,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: isCancelled
+                            ? const Color(0xFFC62828)
+                            : (canCheckIn ? const Color(0xFF2E7D32) : Colors.white),
+                      ),
                     ),
                   ),
                 ),
@@ -920,16 +761,45 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                   ),
                 const SizedBox(height: 12),
-                SelectableText(
-                  'Mã vé: $code',
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: AppColors.darkBrown,
-                    letterSpacing: 1.0,
+                if (code.isNotEmpty)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: code));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Đã sao chép mã vé!')),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.antiqueIvory,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              code.length > 36
+                                  ? 'Mã vé: ${code.substring(0, 6)}•••${code.substring(code.length - 6)}'
+                                  : 'Mã vé: $code',
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5,
+                                color: AppColors.darkBrown,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.copy_rounded, size: 14, color: AppColors.deepBurgundy),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 6),
                 const Text(
                   'Xuất trình mã này tại cổng để nhân viên quét xác nhận',
@@ -960,11 +830,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildPassStat('NGÀY THAM QUAN', visitDate),
-                _buildPassStat('ĐÃ VÀO', '$used / $quantity'),
-                _buildPassStat('CÒN LẠI', '$remaining lượt', isHighlight: remaining > 0),
+                Expanded(child: _buildPassStat('NGÀY THAM QUAN', visitDate)),
+                Expanded(child: _buildPassStat('ĐÃ VÀO', '$used / $quantity')),
+                Expanded(child: _buildPassStat('CÒN LẠI', '$remaining lượt', isHighlight: remaining > 0)),
               ],
             ),
           ),
@@ -976,22 +845,28 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Widget _buildPassStat(String label, String value, {bool isHighlight = false}) {
     return Column(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: AppColors.secondaryText,
-            letterSpacing: 0.5,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: AppColors.secondaryText,
+              letterSpacing: 0.5,
+            ),
           ),
         ),
         const SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.bold,
-            color: isHighlight ? AppColors.deepBurgundy : AppColors.darkBrown,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: isHighlight ? AppColors.deepBurgundy : AppColors.darkBrown,
+            ),
           ),
         ),
       ],

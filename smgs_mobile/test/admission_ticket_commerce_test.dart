@@ -243,5 +243,135 @@ void main() {
         return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
       }));
     });
+
+    testWidgets('PaymentSuccessScreen and OrderDetailScreen render UUID order and invoice without overflow at 320px', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // 1. Verify PaymentSuccessScreen does not overflow on long UUID order ID
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          host(
+            const PaymentSuccessScreen(
+              museumId: '1',
+              order: {
+                'id': '4868fd8e-b6c1-4ca9-ad47-041564c798be',
+                'productName': 'Gói test trải nghiệm dài',
+                'amount': 100000.0,
+                'currency': 'VND',
+                'productKind': 'admission_and_digital',
+                'seats': 1,
+                'validityHours': 24,
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('100.000 VND'), findsOneWidget);
+        expect(find.text('#4868FD8E'), findsOneWidget);
+      }, () => MockClient((request) async => http.Response(jsonEncode({'data': []}), 200)));
+
+      // 2. Verify OrderDetailScreen renders cleanly without Invoice/Transactions clutter or overflow
+      await http.runWithClient(() async {
+        await tester.pumpWidget(host(const OrderDetailScreen(orderId: '4868fd8e-b6c1-4ca9-ad47-041564c798be')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('VÉ VÀO CỔNG ĐIỆN TỬ'), findsOneWidget);
+        expect(find.text('HÓA ĐƠN ĐIỆN TỬ'), findsNothing);
+        expect(find.text('Các lần thanh toán'), findsNothing);
+      }, () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.contains('/commerce/orders/me')) {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': '4868fd8e-b6c1-4ca9-ad47-041564c798be',
+                  'productName': 'Gói test',
+                  'productKind': 'admission_and_digital',
+                  'amount': 100000,
+                  'currency': 'VND',
+                  'status': 'paid',
+                  'seats': 1,
+                  'visitDate': '2026-11-29',
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.contains('/admission-ticket')) {
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'code': '457DCEB02ADFB8D1D7CDA1CF01F8D22D06AF91757386E5761F87823D7EC24938',
+                'visitDate': '2026-11-29',
+                'museumId': 1,
+                'quantity': 1,
+                'used': 0,
+                'remaining': 1,
+                'canCheckIn': true,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+
+      // 3. Verify PurchasedServicesScreen ("Vé của tôi") renders QR ticket directly inside without crash/overflow at 320px
+      await http.runWithClient(() async {
+        await tester.pumpWidget(host(const PurchasedServicesScreen()));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Vé của tôi'), findsOneWidget);
+        expect(find.text('Vé vào cổng (Mã QR)'), findsOneWidget);
+        expect(find.byType(QrImageView), findsOneWidget);
+        expect(find.text('Gói thuyết minh số'), findsOneWidget);
+      }, () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.contains('/commerce/orders/me')) {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': '4868fd8e-b6c1-4ca9-ad47-041564c798be',
+                  'productName': 'Gói test',
+                  'productKind': 'admission_and_digital',
+                  'amount': 100000,
+                  'currency': 'VND',
+                  'status': 'paid',
+                  'seats': 1,
+                  'visitDate': '2026-11-29',
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.contains('/admission-ticket')) {
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'code': '457DCEB02ADFB8D1D7CDA1CF01F8D22D06AF91757386E5761F87823D7EC24938',
+                'visitDate': '2026-11-29',
+                'museumId': 1,
+                'quantity': 1,
+                'used': 0,
+                'remaining': 1,
+                'canCheckIn': true,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+    });
   });
 }

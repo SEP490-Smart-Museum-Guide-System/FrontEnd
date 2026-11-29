@@ -219,14 +219,39 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
 
   void _refreshPassesAndOrders() {
     setState(() {
-      _passesOrdersData = Future.wait([
-        BackendApi.list('commerce/orders/me'),
-        BackendApi.list('commerce/passes/me'),
-      ]);
+      _passesOrdersData = _loadPassesAndTickets();
       _walletData = BackendApi.request('commerce/wallet/me')
           .then((v) => v is Map<String, dynamic> ? v : Map<String, dynamic>.from(v as Map))
           .catchError((_) => <String, dynamic>{});
     });
+  }
+
+  Future<List<List<Map<String, dynamic>>>> _loadPassesAndTickets() async {
+    final results = await Future.wait([
+      BackendApi.list('commerce/orders/me'),
+      BackendApi.list('commerce/passes/me'),
+    ]);
+    final orders = results[0].map((e) => Map<String, dynamic>.from(e)).toList();
+    final passes = results[1].map((e) => Map<String, dynamic>.from(e)).toList();
+
+    await Future.wait(
+      orders.map((o) async {
+        final status = (o['status'] ?? '').toString().toLowerCase();
+        final kind = (o['productKind'] ?? '').toString();
+        final isAdmission = kind == 'admission' ||
+            kind == 'admission_and_digital' ||
+            o['visitDate'] != null;
+        if ((status == 'paid' || status == 'succeeded') && isAdmission) {
+          try {
+            final t = await BackendApi.request('commerce/orders/${o['id']}/admission-ticket');
+            if (t is Map) {
+              o['_admissionTicket'] = Map<String, dynamic>.from(t);
+            }
+          } catch (_) {}
+        }
+      }),
+    );
+    return [orders, passes];
   }
 
   void _onSelectProduct(Map<String, dynamic> product) {
@@ -275,7 +300,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     final isShop = widget.initialTab == 0;
     return MuseumPage(
       back: true,
-      title: isShop ? 'Vé & Gói dịch vụ' : 'Vé & Đơn của tôi',
+      title: isShop ? 'Vé & Gói dịch vụ' : 'Vé của tôi',
       eyebrow: isShop ? 'Đặt vé bảo tàng' : 'Quản lý vé & dịch vụ',
       children: [
         isShop ? _buildShopTab() : _buildMyPassesTab(),
@@ -998,7 +1023,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 16),
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppColors.card,
                     borderRadius: BorderRadius.circular(VisitorRadius.lg),
@@ -1015,44 +1040,53 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                         child: const Icon(
                           Icons.account_balance_wallet_outlined,
                           color: AppColors.deepBurgundy,
-                          size: 24,
+                          size: 22,
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
                               'Ví điện tử của tôi',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 12.5, color: AppColors.secondaryText),
                             ),
                             const SizedBox(height: 2),
-                            Text(
-                              '$amountStr VND',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.deepBurgundy,
-                              ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '$amountStr VND',
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.deepBurgundy,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE8F5E9),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: const Color(0xFFA5D6A7)),
+                                  ),
+                                  child: const Text(
+                                    'Ưu tiên trừ trước',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF2E7D32),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F5E9),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFA5D6A7)),
-                        ),
-                        child: const Text(
-                          'Ưu tiên trừ trước',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF2E7D32),
-                          ),
                         ),
                       ),
                     ],
@@ -1061,33 +1095,69 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
               },
             ),
 
-            // Header Thẻ tham quan & Nút Nhập mã nhóm tinh gọn
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const SectionHeading('Thẻ tham quan hiện tại'),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
+            // 1. Header Vé vào cổng & Nút Tải lại (safe Expanded wrapping, never unbounded Row crash)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Vé vào cổng (Mã QR)', style: AppTextStyles.sectionTitle),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 20, color: AppColors.deepBurgundy),
+                    tooltip: 'Tải lại',
+                    onPressed: _refreshPassesAndOrders,
                     visualDensity: VisualDensity.compact,
-                    foregroundColor: AppColors.deepBurgundy,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   ),
-                  icon: const Icon(Icons.key_outlined, size: 15),
-                  label: const Text(
-                    'Nhập mã nhóm',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
-                  onPressed: () async {
-                    final accepted = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute<bool>(builder: (_) => const RedeemPassScreen()),
-                    );
-                    if (accepted == true && mounted) _refreshPassesAndOrders();
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
+
+            if (orders.isEmpty)
+              const Notice('Bạn chưa có vé vào cổng nào.')
+            else ...[
+              for (final o in orders)
+                if (o['_admissionTicket'] is Map &&
+                    ((o['_admissionTicket'] as Map)['code']?.toString() ?? '').isNotEmpty)
+                  _buildInlineQrTicketCard(
+                    o,
+                    Map<String, dynamic>.from(o['_admissionTicket'] as Map),
+                  )
+                else
+                  _buildOrderCard(o),
+            ],
+
+            const SizedBox(height: 16),
+
+            // 2. Header Gói thuyết minh số & Nút Nhập mã nhóm tinh gọn
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Gói thuyết minh số', style: AppTextStyles.sectionTitle),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      foregroundColor: AppColors.deepBurgundy,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    ),
+                    icon: const Icon(Icons.key_outlined, size: 15),
+                    label: const Text(
+                      'Nhập mã nhóm',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: () async {
+                      final accepted = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute<bool>(builder: (_) => const RedeemPassScreen()),
+                      );
+                      if (accepted == true && mounted) _refreshPassesAndOrders();
+                    },
+                  ),
+                ],
+              ),
+            ),
 
             if (passes.isEmpty)
               Container(
@@ -1103,7 +1173,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        'Bạn chưa có thẻ tham quan nào đang kích hoạt.',
+                        'Bạn chưa có gói thuyết minh số nào đang kích hoạt.',
                         style: TextStyle(fontSize: 13, color: AppColors.secondaryText),
                       ),
                     ),
@@ -1113,37 +1183,234 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             else
               for (final p in passes)
                 _buildPassCard(p),
-
-            const SizedBox(height: 24),
-
-            // Header Lịch sử đơn hàng & Nút Tải lại tinh gọn
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const SectionHeading('Lịch sử đơn hàng'),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 20, color: AppColors.deepBurgundy),
-                  tooltip: 'Tải lại',
-                  onPressed: _refreshPassesAndOrders,
-                  visualDensity: VisualDensity.compact,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            if (orders.isEmpty)
-              const Notice('Bạn chưa thực hiện đơn đặt mua nào.')
-            else
-              for (final o in orders)
-                _buildOrderCard(o),
           ],
         );
       },
     );
   }
 
+  String _formatDateOnly(dynamic raw) {
+    if (raw == null) return '';
+    final dt = DateTime.tryParse(raw.toString());
+    if (dt == null) return raw.toString();
+    final local = dt.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+  }
+
+  String _formatDateTime(dynamic raw) {
+    if (raw == null) return 'Không giới hạn';
+    final dt = DateTime.tryParse(raw.toString());
+    if (dt == null) return raw.toString();
+    final local = dt.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildInlineQrTicketCard(Map<String, dynamic> o, Map<String, dynamic> ticket) {
+    final code = ticket['code']?.toString() ?? '';
+    final visitDate = _formatDateOnly(ticket['visitDate'] ?? o['visitDate']);
+    final quantity = ticket['quantity'] ?? o['seats'] ?? 1;
+    final used = ticket['used'] ?? 0;
+    final remaining = ticket['remaining'] ?? (quantity - used);
+    final canCheckIn = ticket['canCheckIn'] == true;
+    final isCancelled = o['status'] == 'cancelled' || ticket['cancelledAt'] != null;
+    final shortCode = code.length > 36
+        ? '${code.substring(0, 6)}•••${code.substring(code.length - 6)}'
+        : code;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(VisitorRadius.xl),
+        border: Border.all(
+          color: canCheckIn && !isCancelled ? AppColors.mutedGold : AppColors.border,
+          width: canCheckIn && !isCancelled ? 1.4 : 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.deepBurgundy.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          // Header
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              color: AppColors.deepBurgundy,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(VisitorRadius.xl - 1),
+                topRight: Radius.circular(VisitorRadius.xl - 1),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.qr_code_2_rounded, color: AppColors.mutedGold, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    o['productName']?.toString() ?? 'Vé vào cổng bảo tàng',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.antiqueIvory,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isCancelled
+                          ? const Color(0xFFFFEBEE)
+                          : (canCheckIn ? const Color(0xFFE8F5E9) : Colors.white24),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      isCancelled
+                          ? 'Đã hủy'
+                          : (canCheckIn ? 'Hợp lệ' : 'Đã dùng hết'),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: isCancelled
+                            ? const Color(0xFFC62828)
+                            : (canCheckIn ? const Color(0xFF2E7D32) : Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Direct QR Code
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Column(
+              children: [
+                if (code.isNotEmpty && !isCancelled)
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: QrImageView(
+                      data: code,
+                      version: QrVersions.auto,
+                      size: 155.0,
+                      backgroundColor: Colors.white,
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      isCancelled ? 'Vé vào cổng đã bị hủy' : 'Chưa có mã QR',
+                      style: const TextStyle(color: AppColors.secondaryText),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                if (code.isNotEmpty)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: code));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Đã sao chép mã vé!')),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.antiqueIvory,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Mã vé: $shortCode',
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                                color: AppColors.darkBrown,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.copy_rounded, size: 13, color: AppColors.deepBurgundy),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Ngày: $visitDate',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: AppColors.secondaryText, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(
+                      'Còn $remaining / $quantity lượt',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: remaining > 0 ? AppColors.deepBurgundy : AppColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 18, color: AppColors.border),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.deepBurgundy,
+                      side: const BorderSide(color: AppColors.border),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: const Text('Chi tiết vé & Chia sẻ nhóm', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    onPressed: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => OrderDetailScreen(orderId: o['id'].toString()),
+                        ),
+                      );
+                      if (mounted) _refreshPassesAndOrders();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPassCard(Map<String, dynamic> p) {
+    final rawId = (p['id'] ?? '').toString();
+    final shortPassId = rawId.length > 8 ? '#${rawId.split('-').first.toUpperCase()}' : '#$rawId';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -1168,45 +1435,48 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.confirmation_number_outlined,
-                      size: 18,
-                      color: p['isValid'] == true
-                          ? AppColors.deepBurgundy
-                          : AppColors.secondaryText,
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'VÉ THAM QUAN ĐIỆN TỬ',
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.sansFamily,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
-                        color: AppColors.secondaryText,
-                      ),
-                    ),
-                  ],
+                Icon(
+                  Icons.headphones_rounded,
+                  size: 18,
+                  color: p['isValid'] == true
+                      ? AppColors.deepBurgundy
+                      : AppColors.secondaryText,
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: p['isValid'] == true ? const Color(0xFFE8F5E9) : Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: p['isValid'] == true ? const Color(0xFF2E7D32).withValues(alpha: 0.3) : Colors.grey.shade300,
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'GÓI THUYẾT MINH SỐ',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.sansFamily,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.8,
+                      color: AppColors.secondaryText,
                     ),
                   ),
-                  child: Text(
-                    p['isValid'] == true ? 'Đang có hiệu lực' : 'Hết hiệu lực',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: p['isValid'] == true ? const Color(0xFF2E7D32) : Colors.grey.shade700,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: p['isValid'] == true ? const Color(0xFFE8F5E9) : Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: p['isValid'] == true ? const Color(0xFF2E7D32).withValues(alpha: 0.3) : Colors.grey.shade300,
+                      ),
+                    ),
+                    child: Text(
+                      p['isValid'] == true ? 'Đang có hiệu lực' : 'Hết hiệu lực',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: p['isValid'] == true ? const Color(0xFF2E7D32) : Colors.grey.shade700,
+                      ),
                     ),
                   ),
                 ),
@@ -1214,7 +1484,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             ),
             const Divider(height: 18, color: AppColors.border),
             Text(
-              p['productName'] ?? 'Thẻ bảo tàng',
+              p['productName'] ?? 'Gói thuyết minh AI',
               style: const TextStyle(
                 fontFamily: AppTextStyles.sansFamily,
                 fontSize: 15,
@@ -1224,7 +1494,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Hết hạn: ${p['expiresAt'] ?? 'Không giới hạn'}',
+              'Hết hạn: ${_formatDateTime(p['expiresAt'])}',
               style: const TextStyle(
                 fontFamily: AppTextStyles.sansFamily,
                 fontSize: 12,
@@ -1239,8 +1509,8 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(color: AppColors.border),
               ),
-              child: SelectableText(
-                'Mã thẻ: #${p['id']}',
+              child: Text(
+                'Mã thẻ: $shortPassId',
                 style: const TextStyle(
                   fontFamily: AppTextStyles.sansFamily,
                   fontSize: 11.5,
@@ -1256,6 +1526,11 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
   }
 
   Widget _buildOrderCard(Map<String, dynamic> o) {
+    final rawOrderId = (o['id'] ?? '').toString();
+    final shortOrderId = rawOrderId.length > 8
+        ? '#${rawOrderId.split('-').first.toUpperCase()}'
+        : '#$rawOrderId';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -1288,7 +1563,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                   ),
                   child: const Center(
                     child: Icon(
-                      Icons.receipt_long_outlined,
+                      Icons.confirmation_number_outlined,
                       size: 20,
                       color: AppColors.deepBurgundy,
                     ),
@@ -1300,7 +1575,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        o['productName'] ?? 'Đơn hàng',
+                        o['productName'] ?? 'Vé & Dịch vụ',
                         style: const TextStyle(
                           fontFamily: AppTextStyles.sansFamily,
                           fontSize: 14.5,
@@ -1310,7 +1585,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Mã đơn: #${o['id']} · ${backendStatus(o['status'])}',
+                        'Mã: $shortOrderId · ${backendStatus(o['status'])}',
                         style: const TextStyle(
                           fontFamily: AppTextStyles.sansFamily,
                           fontSize: 12,
@@ -1320,11 +1595,12 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
-                  '${o['amount']} ${o['currency']}',
+                  '${_formatPrice(o['amount'])} đ',
                   style: const TextStyle(
                     fontFamily: AppTextStyles.sansFamily,
-                    fontSize: 14.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                     color: AppColors.deepBurgundy,
                   ),
@@ -1335,30 +1611,6 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                if ((o['status'] == 'paid' || o['status'] == 'succeeded') &&
-                    (o['productKind'] == 'admission' ||
-                        o['productKind'] == 'admission_and_digital' ||
-                        o['visitDate'] != null)) ...[
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.deepBurgundy,
-                      foregroundColor: AppColors.antiqueIvory,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    ),
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 16),
-                    label: const Text('Mở vé QR', style: TextStyle(fontSize: 12)),
-                    onPressed: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => OrderDetailScreen(orderId: o['id'].toString()),
-                        ),
-                      );
-                      if (mounted) _refreshPassesAndOrders();
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 OutlinedButton.icon(
                   onPressed: () async {
                     await Navigator.of(context).push(
@@ -2442,7 +2694,10 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
   void initState() {
     super.initState();
     final seats = widget.order['seats'] ?? 1;
-    if (seats > 1) {
+    final kind = widget.order['productKind']?.toString() ?? '';
+    final hasActiveDigital =
+        kind != 'admission' && widget.order['digitalCancelledAt'] == null;
+    if (hasActiveDigital && (seats is num ? seats > 1 : false)) {
       _loadGroupKey();
     }
   }
@@ -2489,6 +2744,15 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
   Widget build(BuildContext context) {
     final o = widget.order;
     final seats = o['seats'] ?? 1;
+    final kind = o['productKind']?.toString() ?? '';
+    final hasGroupKeySection =
+        kind != 'admission' &&
+        o['digitalCancelledAt'] == null &&
+        (seats is num ? seats > 1 : false);
+    final rawOrderId = (o['id'] ?? '').toString();
+    final shortOrderId = rawOrderId.length > 8
+        ? '#${rawOrderId.split('-').first.toUpperCase()}'
+        : rawOrderId;
 
     return MuseumPage(
       back: false,
@@ -2532,17 +2796,17 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
             children: [
               const Text('Thông tin gói dịch vụ', style: AppTextStyles.cardTitle),
               const Divider(height: 20),
-              _row('Gói đã mua:', o['productName'] ?? 'Dịch vụ bảo tàng'),
-              _row('Số tiền:', '${o['amount']} ${o['currency']}'),
-              _row('Mã đơn hàng:', '${o['id']}'),
+              _row('Gói đã mua:', o['productName']?.toString() ?? 'Dịch vụ bảo tàng'),
+              _row('Số tiền:', '${_formatPrice(o['amount'])} ${o['currency'] ?? 'VND'}'),
+              _row('Mã đơn hàng:', shortOrderId),
               _row('Thời hạn:', '${o['validityHours'] ?? 24} giờ'),
             ],
           ),
         ),
         const SizedBox(height: 16),
 
-        // Nếu là gói nhóm nhiều người
-        if (seats > 1) ...[
+        // Nếu là gói số nhóm nhiều người
+        if (hasGroupKeySection) ...[
           Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2631,7 +2895,7 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
         ),
         const SizedBox(height: 10),
         SecondaryButton(
-          label: 'Danh sách Vé & Đơn của tôi',
+          label: 'Vé của tôi',
           onPressed: () => Navigator.of(context).pushReplacement(
             MaterialPageRoute<void>(builder: (_) => const PurchasedServicesScreen()),
           ),
@@ -2647,12 +2911,22 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
 
   Widget _row(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: const TextStyle(color: AppColors.secondaryText, fontSize: 13)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+          ),
         ],
       ),
     );

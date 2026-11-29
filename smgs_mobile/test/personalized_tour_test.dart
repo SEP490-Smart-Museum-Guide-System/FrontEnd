@@ -111,10 +111,57 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await tapText(tester, 'Thử lại');
-        expect(find.text('Chưa tải được hành trình đã lưu.'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+        expect(find.text('Hành trình đã lưu'), findsOneWidget);
+        expect(find.text('Chưa có lộ trình nào được lưu'), findsOneWidget);
       }, () => MockClient((request) async => response(null, status: 503)));
+    },
+  );
+
+  testWidgets(
+    'PersonalizedTourDetailScreen handles long gallery names without overflow and renders AI elements',
+    (tester) async {
+      await screenSize(tester, const Size(320, 680));
+      await tester.pumpWidget(
+        host(
+          const PersonalizedTourDetailScreen(
+            isNewlyGenerated: true,
+            plan: {
+              'id': 'ai-1',
+              'museumId': 7,
+              'museumName': 'Bảo tàng Chứng tích Chiến tranh và Di sản Lịch sử',
+              'interests': ['Gốm sứ', 'Quân sự'],
+              'availableMinutes': 60,
+              'estimatedMinutes': 14,
+              'isSaved': false,
+              'stops': [
+                {
+                  'artifactId': 1,
+                  'orderNo': 1,
+                  'name': 'Mõ tre',
+                  'galleryName': 'Đấu tranh cách mạng giai đoạn 1954 - 1975',
+                  'visitMinutes': 5,
+                  'walkMinutes': 0,
+                  'reason': 'Phù hợp sở thích: Dụng cụ thông tin liên lạc.',
+                },
+                {
+                  'artifactId': 2,
+                  'orderNo': 2,
+                  'name': 'Tượng sư tử',
+                  'galleryName': 'Kinh tế Sài Gòn – Thành phố Hồ Chí Minh (Giai đoạn Đổi mới và Hội nhập Quốc tế)',
+                  'visitMinutes': 7,
+                  'walkMinutes': 2,
+                  'reason': 'Phù hợp sở thích: Tượng và điêu khắc.',
+                },
+              ],
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('LỘ TRÌNH AI ĐỘC BẢN'), findsOneWidget);
+      expect(find.text('Sơ đồ bảo tàng số'), findsOneWidget);
+      expect(find.textContaining('AI đã thiết kế xong lộ trình 2 trạm'), findsOneWidget);
     },
   );
 
