@@ -322,7 +322,7 @@ class _MuseumExploreScreenState extends State<MuseumExploreScreen>
                           children: [
                             Expanded(
                               child: Text(
-                                _selected?.name ??
+                                _selected?.label(isEnglish: en) ??
                                     (en ? 'All museums' : 'Tất cả bảo tàng'),
                                 style: AppTextStyles.sectionTitle,
                               ),
@@ -503,7 +503,7 @@ class _CategoryCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Center(
                     child: Text(
-                      category.name,
+                      category.label(isEnglish: context.l10n.isEn),
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

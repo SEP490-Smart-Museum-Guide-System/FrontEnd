@@ -5,6 +5,12 @@ import './visitorHomeEditor.css';
 
 const API = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 const FALLBACK = '/assets/images/national-museum-web.jpg';
+const COPY_FIELDS = [
+  ['title', 'Tiêu đề ảnh', 120],
+  ['caption', 'Chú thích ảnh', 160],
+  ['titleEn', 'Tiêu đề ảnh (tiếng Anh)', 120],
+  ['captionEn', 'Chú thích ảnh (tiếng Anh)', 160],
+];
 
 async function optimizeCover(file) {
   if (file.size <= 350 * 1024) return file;
@@ -29,9 +35,11 @@ async function optimizeCover(file) {
   return file;
 }
 
-function HomePreview({ title, slides, index, onSelect, fallbackImage }) {
+function HomePreview({ title, slides, index, onSelect, fallbackImage, isEnglish }) {
   const slide = slides[index];
   const image = slide?.url || fallbackImage || FALLBACK;
+  const slideTitle = (isEnglish && slide?.titleEn?.trim()) || slide?.title?.trim();
+  const caption = (isEnglish && slide?.captionEn?.trim()) || slide?.caption;
   return (
     <div className="home-cover-phone">
       <div className="home-cover-preview">
@@ -40,9 +48,9 @@ function HomePreview({ title, slides, index, onSelect, fallbackImage }) {
         }} />
         <div className="home-cover-preview-actions" aria-hidden="true"><Bell size={16} /><BookOpen size={16} /></div>
         <div className={slides.length > 1 ? 'home-cover-copy has-dots' : 'home-cover-copy'}>
-          <strong>{slide?.title?.trim() || title}</strong>
-          {slide?.caption && <p>{slide.caption}</p>}
-          <span>Khám phá thêm <ArrowRight size={14} /></span>
+          <strong>{slideTitle || title}</strong>
+          {caption && <p>{caption}</p>}
+          <span>{isEnglish ? 'Explore more' : 'Khám phá thêm'} <ArrowRight size={14} /></span>
         </div>
         {slides.length > 1 && <div className="home-cover-dots">
           {slides.map((item, page) => (
@@ -52,11 +60,11 @@ function HomePreview({ title, slides, index, onSelect, fallbackImage }) {
         </div>}
       </div>
       <div className="home-cover-preview-nav" aria-hidden="true">
-        <span><Home size={22} />Trang chủ</span>
-        <span><Compass size={22} />Khám phá</span>
-        <span><ScanLine size={22} />Quét mã</span>
-        <span><Map size={22} />Hành trình</span>
-        <span><User size={22} />Cá nhân</span>
+        <span><Home size={22} />{isEnglish ? 'Home' : 'Trang chủ'}</span>
+        <span><Compass size={22} />{isEnglish ? 'Explore' : 'Khám phá'}</span>
+        <span><ScanLine size={22} />{isEnglish ? 'Scan' : 'Quét mã'}</span>
+        <span><Map size={22} />{isEnglish ? 'Journey' : 'Hành trình'}</span>
+        <span><User size={22} />{isEnglish ? 'Profile' : 'Cá nhân'}</span>
       </div>
     </div>
   );
@@ -68,6 +76,8 @@ export default function VisitorHomeEditor({ fallbackMuseum, onClose, showToast }
   const submitLock = useRef(false);
   const [revision, setRevision] = useState(null);
   const [title, setTitle] = useState('');
+  const [titleEn, setTitleEn] = useState('');
+  const [isEnglish, setIsEnglish] = useState(false);
   const [slides, setSlides] = useState([]);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
@@ -82,6 +92,7 @@ export default function VisitorHomeEditor({ fallbackMuseum, onClose, showToast }
       if (controller.signal.aborted) return;
       setRevision(data.revision);
       setTitle(data.title);
+      setTitleEn(data.titleEn ?? '');
       setSlides(data.slides.map(slide => ({
         ...slide,
         id: slide.name,
@@ -123,7 +134,9 @@ export default function VisitorHomeEditor({ fallbackMuseum, onClose, showToast }
         setIndex(slides.length);
       } else {
         release(slides[position]);
-        setSlides(slides.map((item, i) => i === position ? { ...additions[0], title: item.title, caption: item.caption } : item));
+        setSlides(slides.map((item, i) => i === position
+          ? { ...item, id: additions[0].id, url: additions[0].url, file: additions[0].file }
+          : item));
         setIndex(position);
       }
       setError('');
@@ -151,15 +164,16 @@ export default function VisitorHomeEditor({ fallbackMuseum, onClose, showToast }
       const rows = [];
       let fileIndex = 0;
       for (const slide of slides) {
-        const { title, caption } = slide;
+        const { title, caption, titleEn = '', captionEn = '' } = slide;
+        const copy = { title, caption, titleEn: titleEn ?? '', captionEn: captionEn ?? '' };
         if (slide.file) {
           form.append('files', await optimizeCover(slide.file));
-          rows.push({ fileIndex: fileIndex++, title, caption });
+          rows.push({ fileIndex: fileIndex++, ...copy });
         } else {
-          rows.push({ name: slide.name, title, caption });
+          rows.push({ name: slide.name, ...copy });
         }
       }
-      form.append('draft', JSON.stringify({ revision, title, slides: rows }));
+      form.append('draft', JSON.stringify({ revision, title, titleEn, slides: rows }));
       await uploadMedia('visitor-home', form);
       showToast('Đã lưu trang chủ khách.');
       onClose();
@@ -183,28 +197,28 @@ export default function VisitorHomeEditor({ fallbackMuseum, onClose, showToast }
         {loading && <p className="home-cover-error" role="status">Đang tải cấu hình…</p>}
         {revision && <div className="home-cover-editor-grid">
           <fieldset disabled={saving}>
+            <label className="home-cover-field">Tiêu đề trang chủ (tiếng Việt)
+              <input maxLength={120} value={title} onChange={event => setTitle(event.target.value)} />
+            </label>
+            <label className="home-cover-field">Tiêu đề trang chủ (tiếng Anh)
+              <input maxLength={120} value={titleEn} onChange={event => setTitleEn(event.target.value)} />
+            </label>
+            <small>Ô tiếng Anh để trống sẽ dùng nội dung tiếng Việt tương ứng.</small>
             <p>Ảnh đầu tiên sẽ xuất hiện khi khách mở trang chủ.</p>
             <ol>
               {slides.map((slide, position) => <li key={slide.id}>
                 <button type="button" className="home-cover-thumb" aria-label={`Xem trước ảnh ${position + 1}`}
                   aria-pressed={position === index} onClick={() => setIndex(position)}><img src={slide.url} alt="" /></button>
                 <div className="home-cover-controls">
-                  <label className="home-cover-field">Tiêu đề ảnh {position + 1}
-                    <input maxLength={120} value={slide.title ?? ''} placeholder={title || fallbackMuseum?.name || 'Khám phá bảo tàng'}
-                      onChange={event => {
+                  {COPY_FIELDS.map(([key, label, maxLength]) => (
+                    <label className="home-cover-field" key={key}>{label} · {position + 1}
+                      <input maxLength={maxLength} value={slide[key] ?? ''} onChange={event => {
                         const { value } = event.target;
-                        setSlides(slides.map((item, i) => position === i ? { ...item, title: value } : item));
+                        setSlides(slides.map((item, i) => position === i ? { ...item, [key]: value } : item));
                         setIndex(position);
                       }} />
-                  </label>
-
-                  <label className="home-cover-field">Chú thích ảnh {position + 1}
-                    <input maxLength={160} value={slide.caption} onChange={event => {
-                      const { value } = event.target;
-                      setSlides(slides.map((item, i) => position === i ? { ...item, caption: value } : item));
-                      setIndex(position);
-                    }} />
-                  </label>
+                    </label>
+                  ))}
                   <div>
                     <label className="home-cover-file">Thay ảnh
                       <input type="file" accept=".jpg,.jpeg,.png,.webp" aria-label={`Thay ảnh ${position + 1}`}
@@ -230,7 +244,14 @@ export default function VisitorHomeEditor({ fallbackMuseum, onClose, showToast }
           </fieldset>
           <section className="home-cover-preview-panel" aria-label="Xem trước trên điện thoại">
             <h4>Xem trước trên điện thoại</h4>
-            <HomePreview title={title.trim() || fallbackMuseum?.name || 'Khám phá bảo tàng'} slides={slides}
+            <label className="home-cover-field">Ngôn ngữ xem trước
+              <select value={isEnglish ? 'en' : 'vi'} onChange={event => setIsEnglish(event.target.value === 'en')}>
+                <option value="vi">Tiếng Việt</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <HomePreview title={(isEnglish && titleEn.trim()) || title.trim() || fallbackMuseum?.name ||
+              (isEnglish ? 'Museum Guide' : 'Khám phá bảo tàng')} slides={slides} isEnglish={isEnglish}
               index={index} onSelect={setIndex} fallbackImage={fallbackMuseum?.image} />
           </section>
         </div>}

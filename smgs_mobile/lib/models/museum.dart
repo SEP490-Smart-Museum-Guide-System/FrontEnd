@@ -1,11 +1,16 @@
 import '../core/network/api_config.dart';
 
-typedef MuseumCategory = ({int id, String code, String name});
+typedef MuseumCategory = ({int id, String code, String name, String? nameEn});
+
+extension MuseumCategoryLabels on MuseumCategory {
+  String label({required bool isEnglish}) => isEnglish ? nameEn ?? name : name;
+}
 
 MuseumCategory museumCategoryFromJson(Map<String, dynamic> json) => (
   id: json['id'] as int,
   code: json['code'] as String,
   name: json['name'] as String,
+  nameEn: json['nameEn'] as String?,
 );
 
 class Museum {

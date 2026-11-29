@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Users,
   CreditCard,
+  ShieldAlert,
   Landmark,
   LifeBuoy,
   Activity,
@@ -57,6 +58,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
           items: [
             { id: 'users', label: 'Người dùng & Phân quyền', icon: Users },
             { id: 'transactions', label: 'Dịch vụ số & giao dịch', icon: CreditCard },
+            { id: 'audit', label: 'Nhật ký hệ thống', icon: ShieldAlert },
           ]
         }
       ];

@@ -1,6 +1,7 @@
 import 'artifact_photo.dart';
 import 'package:flutter/material.dart';
 
+import '../core/localization/app_localizations.dart';
 import '../models/museum.dart';
 import '../models/artifact.dart';
 import '../services/app_services.dart';
@@ -202,7 +203,9 @@ class MuseumCard extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         for (final category in museum.categories.take(3))
-                          _CategoryTag(category.name),
+                          _CategoryTag(
+                            category.label(isEnglish: context.l10n.isEn),
+                          ),
                         if (museum.categories.length > 3)
                           _CategoryTag('+${museum.categories.length - 3}'),
                       ],

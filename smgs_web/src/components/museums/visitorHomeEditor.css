@@ -32,7 +32,7 @@
 .home-cover-editor-grid fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .home-cover-editor-grid fieldset > p { margin-top: 12px; font-size: 0.875rem; }
 .home-cover-field { display: grid; gap: 6px; font-size: 0.875rem; font-weight: 600; }
-.home-cover-field input { min-width: 0; width: 100%; padding: 8px; border: 1px solid #d7cac6; border-radius: 6px; }
+.home-cover-field :is(input, select) { min-width: 0; width: 100%; padding: 8px; border: 1px solid #d7cac6; border-radius: 6px; }
 .home-cover-editor-grid ol { display: grid; gap: 8px; padding: 0; margin: 12px 0; }
 .home-cover-editor-grid li { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 10px; padding: 8px; border: 1px solid #eadfdb; border-radius: 8px; }
 .home-cover-thumb { align-self: start; border: 2px solid transparent; border-radius: 6px; overflow: hidden; cursor: pointer; padding: 0; }

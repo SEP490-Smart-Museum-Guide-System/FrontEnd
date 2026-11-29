@@ -1,4 +1,4 @@
-﻿import './components/common/business.css';
+import './components/common/business.css';
 import './components/common/refined.css';
 import './components/layout/admin.css';
 import QuestionBank from './components/curation/QuestionBank';
@@ -20,6 +20,7 @@ import MuseumStructureTree from './components/museums/MuseumStructureTree';
 import TourManager from './components/tours/TourManager';
 import ReviewManager from './components/reviews/ReviewManager';
 import UserManager from './components/users/UserManager';
+import AuditEventTable from './components/logs/AuditEventTable';
 import SystemOperations from './components/operations/SystemOperations';
 import ToastContainer from './components/common/ToastContainer';
 import LoginScreen from './components/auth/LoginScreen';
@@ -82,6 +83,10 @@ export default function App() {
         return currentRole === 'administrator' ? <BadgeManager /> : null;
       case 'users':
         return <UserManager />;
+      case 'audit':
+        return currentRole === 'administrator'
+          ? <AuditEventTable />
+          : <p role="alert">Chỉ quản trị viên được xem nhật ký hệ thống.</p>;
       case 'transactions':
         return <CommerceManager />;
       default:

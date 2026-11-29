@@ -11,6 +11,21 @@ import '../../widgets/notification_bell_button.dart';
 import '../../widgets/visitor_handbook_sheet.dart';
 
 typedef HomeSlide = ({String imageUrl, String caption, String title});
+typedef _HomeSlideConfig = ({
+  String imageUrl,
+  String caption,
+  String captionEn,
+  String title,
+  String titleEn,
+});
+typedef _HomeConfig = ({
+  String title,
+  String titleEn,
+  List<_HomeSlideConfig> slides,
+});
+
+String _localized(String vietnamese, String english, bool isEnglish) =>
+    isEnglish && english.isNotEmpty ? english : vietnamese;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onExplore});
@@ -21,9 +36,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late final Future<({String title, List<HomeSlide> slides})?> _home = _load();
+  late final Future<_HomeConfig?> _home = _load();
 
-  Future<({String title, List<HomeSlide> slides})?> _load() async {
+  Future<_HomeConfig?> _load() async {
     try {
       final data = await BackendApi.request('visitor-home');
       if (data is! Map<String, dynamic> ||
@@ -33,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       return (
         title: data['title'] as String,
+        titleEn: (data['titleEn'] as String?) ?? '',
         slides: (data['slides'] as List)
             .cast<Map<String, dynamic>>()
             .map(
@@ -40,7 +56,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 imageUrl:
                     '${ApiConfig.baseUrl}/visitor-home/images/${Uri.encodeComponent(slide['name'] as String)}',
                 caption: slide['caption'] as String,
+                captionEn: (slide['captionEn'] as String?) ?? '',
                 title: (slide['title'] as String?) ?? '',
+                titleEn: (slide['titleEn'] as String?) ?? '',
               ),
             )
             .toList(),
@@ -69,12 +87,27 @@ class _HomeScreenState extends State<HomeScreen> {
       future: _home,
       builder: (context, snapshot) {
         final home = snapshot.data;
+        final title = home == null
+            ? ''
+            : _localized(home.title, home.titleEn, isEn);
         return VisitorHomeCarousel(
-          title: home != null && home.title.isNotEmpty
-              ? home.title
+          title: title.isNotEmpty
+              ? title
               : museum?.name ?? (isEn ? 'Museum Guide' : 'Khám phá bảo tàng'),
           slides: home != null && home.slides.isNotEmpty
               ? home.slides
+                    .map<HomeSlide>(
+                      (slide) => (
+                        imageUrl: slide.imageUrl,
+                        caption: _localized(
+                          slide.caption,
+                          slide.captionEn,
+                          isEn,
+                        ),
+                        title: _localized(slide.title, slide.titleEn, isEn),
+                      ),
+                    )
+                    .toList()
               : [
                   (
                     imageUrl: ApiConfig.mediaUrl(museum?.imageUrl),
