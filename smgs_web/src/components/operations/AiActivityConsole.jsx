@@ -4,10 +4,7 @@ import { notificationHub } from '../../services/notificationHub';
 import { ErrorNotice, LoadState, useData } from '../common/BusinessUI';
 import { useApp } from '../../context/AppContext';
 import {
-  AlertTriangle,
-  Bot,
   CheckCircle2,
-  Eye,
   Pause,
   Play,
   Plus,
@@ -58,14 +55,6 @@ export default function AiActivityConsole() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newIncident, setNewIncident] = useState({ category: 'AiChatbot', severity: 'Medium', title: '', description: '' });
   const [creatingIncident, setCreatingIncident] = useState(false);
-
-  const staffStats = useData(
-    'monitoring-staff-stats',
-    signal => (currentRole === 'systemStaff' || currentRole === 'administrator')
-      ? backend('dashboard/staff', { signal }).catch(() => null)
-      : Promise.resolve(null),
-    null
-  );
 
   const eventsData = useData(
     `monitoring-events:${serviceFilter}:${statusFilter}`,
@@ -183,42 +172,11 @@ export default function AiActivityConsole() {
     }
   };
 
-  const aiStats = staffStats.data?.aiAndRecognitionQuality;
   const incidents = incidentsData.data?.items || [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '24px' }}>
-      {/* 1. AI Quality KPIs */}
-      {aiStats && (
-        <div className="stat-grid">
-          <div className="stat-card stat-card-green">
-            <div className="stat-icon-wrapper"><Bot size={22} /></div>
-            <div>
-              <div className="stat-value">{aiStats.chatbotSupportRatePercent}%</div>
-              <div className="stat-label">Chatbot trả lời có nguồn</div>
-              <small>{aiStats.supportedChatbotAnswers}/{aiStats.totalChatbotQuestions} lượt hỏi đáp</small>
-            </div>
-          </div>
-          <div className="stat-card stat-card-blue">
-            <div className="stat-icon-wrapper"><Eye size={22} /></div>
-            <div>
-              <div className="stat-value">{aiStats.recognitionSuccessRatePercent}%</div>
-              <div className="stat-label">Nhận diện thành công</div>
-              <small>{aiStats.imageRecognitions} ảnh · {aiStats.qrRecognitions} QR</small>
-            </div>
-          </div>
-          <div className="stat-card stat-card-gold">
-            <div className="stat-icon-wrapper"><AlertTriangle size={22} /></div>
-            <div>
-              <div className="stat-value">{incidentsData.data?.totalCount ?? incidents.length}</div>
-              <div className="stat-label">Sự cố ({INCIDENT_STATUS_LABELS[incidentFilter] || 'Tất cả'})</div>
-              <small>Theo dõi & xử lý kiểm toán</small>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 2. Live AI Activity Console (Terminal Stream) */}
+      {/* Live AI Activity Console (Terminal Stream) */}
       <section style={{
         background: '#181411',
         color: '#F5EFE6',
@@ -301,7 +259,7 @@ export default function AiActivityConsole() {
           fontSize: '0.79rem',
           lineHeight: 1.6,
           padding: '12px 16px',
-          maxHeight: '340px',
+          height: '300px',
           overflowY: 'auto'
         }}>
           {eventsData.busy && !liveEvents.length ? (

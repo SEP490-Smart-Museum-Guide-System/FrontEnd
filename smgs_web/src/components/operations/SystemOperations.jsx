@@ -13,8 +13,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
-  MessageSquare,
-  Bot
+  MessageSquare
 } from 'lucide-react';
 
 const groups = {
@@ -238,9 +237,6 @@ export default function SystemOperations({ mode = 'support' }) {
             <Activity size={28} color="var(--color-burgundy-700)" />
             <h1 style={{ margin: 0 }}>Nhật ký Hỏi đáp AI & Giám sát Chất lượng Thuyết minh</h1>
           </div>
-          <p>
-            Theo dõi thời gian thực các câu hỏi của khách tham quan tại hiện vật. Đặc biệt phát hiện các câu hỏi chưa có tài liệu trả lời (supported=false) để kịp thời bổ sung nội dung thuyết minh.
-          </p>
         </section>
 
         {/* Live AI Cluster Health Monitor & Diagnostics */}
@@ -248,34 +244,6 @@ export default function SystemOperations({ mode = 'support' }) {
 
         {/* Live AI Activity Console (Terminal Stream) & Operational Incidents */}
         <AiActivityConsole />
-
-        {/* AI & System Health Metrics */}
-        <div className="stat-grid" style={{ marginBottom: '20px' }}>
-          <div className="stat-card stat-card-burgundy">
-            <div className="stat-icon-wrapper"><Bot size={22} /></div>
-            <div>
-              <div className="stat-value">{totalCount}</div>
-              <div className="stat-label">Câu hỏi ghi nhận</div>
-              <small>Lọc: {logFilter === 'unsupported' ? 'Chưa có tài liệu' : logFilter === 'supported' ? 'Đã giải đáp tốt' : 'Tất cả'}</small>
-            </div>
-          </div>
-          <div className="stat-card stat-card-gold">
-            <div className="stat-icon-wrapper"><AlertTriangle size={22} /></div>
-            <div>
-              <div className="stat-value">{logs.filter(l => !l.supported).length}</div>
-              <div className="stat-label">Cần bổ sung tài liệu</div>
-              <small>Trong trang hiển thị hiện tại</small>
-            </div>
-          </div>
-          <div className="stat-card stat-card-green">
-            <div className="stat-icon-wrapper"><Sparkles size={22} /></div>
-            <div>
-              <div className="stat-value">{aiLogsData.busy ? 'Đang tải...' : aiLogsData.error ? 'Chưa kết nối' : 'Đang hoạt động'}</div>
-              <div className="stat-label">Nhật ký hỏi đáp AI</div>
-              <small>{aiLogsData.error ? 'Không tải được dữ liệu từ máy chủ' : 'Dữ liệu trực tiếp từ máy chủ'}</small>
-            </div>
-          </div>
-        </div>
 
         {aiLogsData.error && (
           <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
@@ -293,7 +261,7 @@ export default function SystemOperations({ mode = 'support' }) {
               className={`btn btn-sm ${logFilter === 'unsupported' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => { setLogFilter('unsupported'); setLogPage(1); }}
             >
-              Chưa có tài liệu (supported=false)
+              Chưa có tài liệu
             </button>
             <button
               type="button"
