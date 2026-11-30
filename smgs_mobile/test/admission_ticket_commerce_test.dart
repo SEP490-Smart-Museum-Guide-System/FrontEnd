@@ -4,14 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smgs_mobile/screens/profile/order_detail_screen.dart';
 import 'package:smgs_mobile/screens/profile/services_screen.dart';
 import 'package:smgs_mobile/services/app_services.dart';
+import 'package:smgs_mobile/services/group_key_store.dart';
 import 'support/fake_services.dart';
 import 'widget_test.dart' show host;
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppServices.auth = MockAuthService();
     AppServices.catalog = MockCatalogService();
   });
@@ -322,15 +325,16 @@ void main() {
         return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
       }));
 
-      // 3. Verify PurchasedServicesScreen ("Vé của tôi") renders QR ticket directly inside without crash/overflow at 320px
+      // 3. Verify PurchasedServicesScreen ("Vé của tôi") renders QR ticket directly without wallet or crash at 320px
       await http.runWithClient(() async {
         await tester.pumpWidget(host(const PurchasedServicesScreen()));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('Vé của tôi'), findsOneWidget);
-        expect(find.text('Vé vào cổng (Mã QR)'), findsOneWidget);
+        expect(find.text('QR vé & Mã nhóm'), findsOneWidget);
+        expect(find.text('Ví điện tử của tôi'), findsNothing);
         expect(find.byType(QrImageView), findsOneWidget);
-        expect(find.text('Gói thuyết minh số'), findsOneWidget);
+        expect(find.text('Nhập mã nhóm'), findsOneWidget);
       }, () => MockClient((request) async {
         final path = request.url.path;
         if (path.contains('/commerce/orders/me')) {
@@ -373,5 +377,158 @@ void main() {
         return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
       }));
     });
+
+    testWidgets(
+      'PurchasedServicesScreen shows cached group key inline, hides pending test orders, and collapses expired tickets',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await GroupKeyStore.save(
+          'order-active-group',
+          key: '684B0E50F89B1BD000312BA93955A01122B474AA82AB5934261C1BF1A4464A1F',
+          remainingClaims: 3,
+        );
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(host(const PurchasedServicesScreen()));
+          await tester.pumpAndSettle();
+
+          // Active combo order shows QR + inline cached group key, no wallet.
+          expect(find.text('Ví điện tử của tôi'), findsNothing);
+          expect(find.byType(QrImageView), findsOneWidget);
+          expect(find.text('Mã vé nhóm (4 người)'), findsOneWidget);
+          expect(
+            find.text('684B0E50F89B1BD000312BA93955A01122B474AA82AB5934261C1BF1A4464A1F'),
+            findsOneWidget,
+          );
+
+          // Pending/failed test order is hidden.
+          expect(find.text('Đơn test lỗi chưa thanh toán'), findsNothing);
+
+          // Expired/used tickets are collapsed initially.
+          expect(find.text('Vé đã hết hạn / Đã sử dụng (2)'), findsOneWidget);
+          expect(find.text('Vé đã quét hết'), findsNothing);
+          expect(find.text('Vé quá hạn'), findsNothing);
+
+          // Tap collapsible header to expand expired tickets list.
+          final expiredHeader = find.text('Vé đã hết hạn / Đã sử dụng (2)');
+          await tester.ensureVisible(expiredHeader);
+          await tester.pumpAndSettle();
+          await tester.tap(expiredHeader);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Vé đã quét hết'), findsOneWidget);
+          expect(find.text('Vé quá hạn'), findsOneWidget);
+          expect(find.text('Đã dùng hết'), findsOneWidget);
+          expect(find.text('Hết hạn'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }, () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.contains('/commerce/orders/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'order-active-group',
+                    'productName': 'Combo Gia Đình',
+                    'productKind': 'admission_and_digital',
+                    'amount': 150000,
+                    'currency': 'VND',
+                    'status': 'paid',
+                    'seats': 4,
+                    'visitDate': '2099-12-31',
+                  },
+                  {
+                    'id': 'order-pending-test',
+                    'productName': 'Đơn test lỗi chưa thanh toán',
+                    'productKind': 'admission',
+                    'amount': 50000,
+                    'currency': 'VND',
+                    'status': 'pending',
+                    'seats': 1,
+                    'visitDate': '2099-12-31',
+                  },
+                  {
+                    'id': 'order-used-up',
+                    'productName': 'Vé đã quét hết',
+                    'productKind': 'admission',
+                    'amount': 50000,
+                    'currency': 'VND',
+                    'status': 'paid',
+                    'seats': 1,
+                    'visitDate': '2099-12-31',
+                  },
+                  {
+                    'id': 'order-past-date',
+                    'productName': 'Vé quá hạn',
+                    'productKind': 'admission',
+                    'amount': 50000,
+                    'currency': 'VND',
+                    'status': 'paid',
+                    'seats': 1,
+                    'visitDate': '2020-01-01',
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/order-active-group/admission-ticket')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'code': '457DCEB02ADFB8D1D7CDA1CF01F8D22D06AF91757386E5761F87823D7EC24938',
+                  'visitDate': '2099-12-31',
+                  'museumId': 1,
+                  'quantity': 4,
+                  'used': 0,
+                  'remaining': 4,
+                  'canCheckIn': true,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/order-used-up/admission-ticket')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'code': '1111111111111111111111111111111111111111111111111111111111111111',
+                  'visitDate': '2099-12-31',
+                  'museumId': 1,
+                  'quantity': 1,
+                  'used': 1,
+                  'remaining': 0,
+                  'canCheckIn': false,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/order-past-date/admission-ticket')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'code': '2222222222222222222222222222222222222222222222222222222222222222',
+                  'visitDate': '2020-01-01',
+                  'museumId': 1,
+                  'quantity': 1,
+                  'used': 0,
+                  'remaining': 1,
+                  'canCheckIn': false,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        }));
+      },
+    );
   });
 }

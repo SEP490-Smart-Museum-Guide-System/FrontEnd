@@ -9,6 +9,7 @@ import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
+import '../../services/group_key_store.dart';
 import '../../services/visitor_experience_api.dart';
 import 'order_detail_screen.dart';
 import 'voucher_screen.dart';
@@ -72,7 +73,9 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
   Future<dynamic>? _products;
   Future<dynamic>? _admissionOffers;
   Future<List<List<Map<String, dynamic>>>>? _passesOrdersData;
-  Future<Map<String, dynamic>?>? _walletData;
+  final Map<String, CachedGroupKey> _groupKeysByOrderId = {};
+  final Set<String> _issuingGroupKeyIds = {};
+  bool _showExpiredTickets = false;
 
   // State cho Phương án A (Combo Đặt vé & Gói thuyết minh)
   DateTime _selectedVisitDate = DateTime.now();
@@ -220,9 +223,6 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
   void _refreshPassesAndOrders() {
     setState(() {
       _passesOrdersData = _loadPassesAndTickets();
-      _walletData = BackendApi.request('commerce/wallet/me')
-          .then((v) => v is Map<String, dynamic> ? v : Map<String, dynamic>.from(v as Map))
-          .catchError((_) => <String, dynamic>{});
     });
   }
 
@@ -236,6 +236,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
 
     await Future.wait(
       orders.map((o) async {
+        final orderId = (o['id'] ?? '').toString();
         final status = (o['status'] ?? '').toString().toLowerCase();
         final kind = (o['productKind'] ?? '').toString();
         final isAdmission = kind == 'admission' ||
@@ -243,11 +244,15 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             o['visitDate'] != null;
         if ((status == 'paid' || status == 'succeeded') && isAdmission) {
           try {
-            final t = await BackendApi.request('commerce/orders/${o['id']}/admission-ticket');
+            final t = await BackendApi.request('commerce/orders/$orderId/admission-ticket');
             if (t is Map) {
               o['_admissionTicket'] = Map<String, dynamic>.from(t);
             }
           } catch (_) {}
+        }
+        final cached = await GroupKeyStore.load(orderId);
+        if (cached != null) {
+          _groupKeysByOrderId[orderId] = cached;
         }
       }),
     );
@@ -992,6 +997,173 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     );
   }
 
+  String _todayLocalYmd() {
+    final now = DateTime.now();
+    return '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+  }
+
+  int _asInt(dynamic value, {int fallback = 0}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse('$value') ?? fallback;
+  }
+
+  bool _isOrderGroupCapable(Map<String, dynamic> o) {
+    final kind = (o['productKind'] ?? '').toString();
+    final seats = _asInt(o['seats'], fallback: 1);
+    return kind != 'admission' && o['digitalCancelledAt'] == null && seats > 1;
+  }
+
+  bool _isAdmissionTicketActive(
+    Map<String, dynamic> o,
+    Map<String, dynamic> ticket,
+  ) {
+    final isCancelled =
+        o['status'] == 'cancelled' || ticket['cancelledAt'] != null;
+    if (isCancelled) return false;
+    final quantity = _asInt(ticket['quantity'] ?? o['seats'], fallback: 1);
+    final used = _asInt(ticket['used']);
+    final remaining = ticket['remaining'] != null
+        ? _asInt(ticket['remaining'])
+        : (quantity - used);
+    if (remaining <= 0) return false;
+    if (ticket['canCheckIn'] == true) return true;
+    final rawDate = (ticket['visitDate'] ?? o['visitDate'] ?? '').toString().trim();
+    if (rawDate.length >= 10) {
+      return rawDate.substring(0, 10).compareTo(_todayLocalYmd()) >= 0;
+    }
+    return true;
+  }
+
+  bool _isDigitalGroupOrderActive(
+    Map<String, dynamic> o,
+    List<Map<String, dynamic>> passes,
+  ) {
+    final status = (o['status'] ?? '').toString().toLowerCase();
+    if (status == 'cancelled' || o['digitalCancelledAt'] != null) return false;
+    final orderId = (o['id'] ?? '').toString();
+    final matchingPasses =
+        passes.where((p) => (p['orderId'] ?? '').toString() == orderId).toList();
+    if (matchingPasses.isNotEmpty) {
+      return matchingPasses.any((p) => p['isValid'] == true);
+    }
+    final rawDate = (o['visitDate'] ?? '').toString().trim();
+    if (rawDate.length >= 10) {
+      return rawDate.substring(0, 10).compareTo(_todayLocalYmd()) >= 0;
+    }
+    final createdAt = DateTime.tryParse((o['createdAt'] ?? '').toString());
+    if (createdAt != null) {
+      final hours = _asInt(o['validityHours'], fallback: 24);
+      return createdAt.toUtc().add(Duration(hours: hours)).isAfter(DateTime.now().toUtc());
+    }
+    return true;
+  }
+
+  Future<void> _issueOrRefreshGroupKey(String orderId, {bool confirmRotate = false}) async {
+    if (_issuingGroupKeyIds.contains(orderId)) return;
+    if (confirmRotate) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Tạo mã nhóm mới?'),
+          content: const Text(
+            'Mã nhóm cũ đã chia sẻ trước đó sẽ không còn dùng được nữa.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Giữ mã cũ'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Tạo mã mới'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+
+    setState(() => _issuingGroupKeyIds.add(orderId));
+    try {
+      final res = await BackendApi.request(
+        'commerce/orders/$orderId/group-key',
+        method: 'POST',
+        body: {},
+      );
+      if (!mounted) return;
+      final map = Map<String, dynamic>.from(res as Map);
+      final key = (map['key'] ?? '').toString();
+      final remaining = map['remainingClaims'] ?? map['remaining'];
+      final parsedRemaining =
+          remaining is int ? remaining : int.tryParse('$remaining');
+      if (key.isNotEmpty) {
+        await GroupKeyStore.save(
+          orderId,
+          key: key,
+          remainingClaims: parsedRemaining,
+        );
+        if (!mounted) return;
+        setState(() {
+          _groupKeysByOrderId[orderId] = CachedGroupKey(
+            key: key,
+            remainingClaims: parsedRemaining,
+          );
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(BackendApi.formatErrorMessage(e))),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _issuingGroupKeyIds.remove(orderId));
+      }
+    }
+  }
+
+  Future<void> _redeemGroupKeyInline(String orderId, String key) async {
+    try {
+      await BackendApi.request(
+        'commerce/passes/redeem',
+        method: 'POST',
+        body: {'key': key},
+      );
+      if (!mounted) return;
+      final existing = _groupKeysByOrderId[orderId];
+      if (existing != null &&
+          existing.remainingClaims != null &&
+          existing.remainingClaims! > 0) {
+        final nextClaims = existing.remainingClaims! - 1;
+        await GroupKeyStore.save(
+          orderId,
+          key: existing.key,
+          remainingClaims: nextClaims,
+        );
+        if (mounted) {
+          _groupKeysByOrderId[orderId] = CachedGroupKey(
+            key: existing.key,
+            remainingClaims: nextClaims,
+          );
+        }
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã kích hoạt vé cho tài khoản này!')),
+      );
+      _refreshPassesAndOrders();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(BackendApi.formatErrorMessage(e))),
+      );
+    }
+  }
+
   Widget _buildMyPassesTab() {
     return FutureBuilder<List<List<Map<String, dynamic>>>>(
       future: _passesOrdersData,
@@ -999,143 +1171,132 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 40),
-            child: Center(child: CircularProgressIndicator(color: AppColors.deepBurgundy)),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.deepBurgundy),
+            ),
           );
         }
         if (snapshot.hasError) return Notice(snapshot.error.toString());
         final orders = snapshot.data![0], passes = snapshot.data![1];
 
+        // Chỉ giữ các đơn đã thanh toán hoặc đơn có vé tham quan (bỏ hết đơn test/nháp/lỗi chưa thanh toán).
+        final meaningfulOrders = orders.where((o) {
+          final status = (o['status'] ?? '').toString().toLowerCase();
+          final isPaid = status == 'paid' || status == 'succeeded';
+          final hasTicket = o['_admissionTicket'] is Map &&
+              ((o['_admissionTicket'] as Map)['code']?.toString() ?? '')
+                  .isNotEmpty;
+          final isCancelledPaid = status == 'cancelled' &&
+              (o['paidAt'] != null || hasTicket);
+          return isPaid || isCancelledPaid;
+        }).toList();
+
+        final activeQrOrders = <({Map<String, dynamic> order, Map<String, dynamic> ticket})>[];
+        final activeDigitalGroupOrders = <Map<String, dynamic>>[];
+        final expiredEntries = <({
+          String title,
+          String subtitle,
+          String badgeLabel,
+          Color badgeBg,
+          Color badgeFg,
+          String? orderId,
+        })>[];
+        final representedOrderIds = <String>{};
+
+        for (final o in meaningfulOrders) {
+          final orderId = (o['id'] ?? '').toString();
+          final ticket = o['_admissionTicket'] is Map
+              ? Map<String, dynamic>.from(o['_admissionTicket'] as Map)
+              : null;
+
+          if (ticket != null && (ticket['code']?.toString() ?? '').isNotEmpty) {
+            representedOrderIds.add(orderId);
+            if (_isAdmissionTicketActive(o, ticket)) {
+              activeQrOrders.add((order: o, ticket: ticket));
+            } else {
+              final isCancelled =
+                  o['status'] == 'cancelled' || ticket['cancelledAt'] != null;
+              final quantity = _asInt(ticket['quantity'] ?? o['seats'], fallback: 1);
+              final used = _asInt(ticket['used']);
+              final remaining = ticket['remaining'] != null
+                  ? _asInt(ticket['remaining'])
+                  : (quantity - used);
+              final visitDate = _formatDateOnly(ticket['visitDate'] ?? o['visitDate']);
+              expiredEntries.add((
+                title: o['productName']?.toString() ?? 'Vé vào cổng',
+                subtitle: 'Ngày: $visitDate · Đã dùng $used/$quantity lượt',
+                badgeLabel: isCancelled
+                    ? 'Đã hủy'
+                    : (remaining <= 0 ? 'Đã dùng hết' : 'Hết hạn'),
+                badgeBg: isCancelled
+                    ? const Color(0xFFFFEBEE)
+                    : Colors.grey.shade200,
+                badgeFg: isCancelled
+                    ? const Color(0xFFC62828)
+                    : Colors.grey.shade800,
+                orderId: orderId,
+              ));
+            }
+          } else if (_isOrderGroupCapable(o)) {
+            representedOrderIds.add(orderId);
+            if (_isDigitalGroupOrderActive(o, passes)) {
+              activeDigitalGroupOrders.add(o);
+            } else {
+              final seats = _asInt(o['seats'], fallback: 1);
+              final isCancelled =
+                  o['status'] == 'cancelled' || o['digitalCancelledAt'] != null;
+              expiredEntries.add((
+                title: o['productName']?.toString() ?? 'Gói nhóm',
+                subtitle: 'Gói nhóm $seats người · ${_formatDateOnly(o['visitDate'] ?? o['createdAt'])}',
+                badgeLabel: isCancelled ? 'Đã hủy' : 'Hết hạn',
+                badgeBg: isCancelled
+                    ? const Color(0xFFFFEBEE)
+                    : Colors.grey.shade200,
+                badgeFg: isCancelled
+                    ? const Color(0xFFC62828)
+                    : Colors.grey.shade800,
+                orderId: orderId,
+              ));
+            }
+          }
+        }
+
+        final activeExtraPasses = passes.where((p) {
+          final orderId = (p['orderId'] ?? '').toString();
+          return p['isValid'] == true && !representedOrderIds.contains(orderId);
+        }).toList();
+
+        for (final p in passes) {
+          final orderId = (p['orderId'] ?? '').toString();
+          if (p['isValid'] != true && !representedOrderIds.contains(orderId)) {
+            expiredEntries.add((
+              title: (p['productName'] ?? 'Gói thuyết minh số').toString(),
+              subtitle: 'Hết hạn: ${_formatDateTime(p['expiresAt'])}',
+              badgeLabel: 'Hết hạn',
+              badgeBg: Colors.grey.shade200,
+              badgeFg: Colors.grey.shade800,
+              orderId: orderId.isNotEmpty ? orderId : null,
+            ));
+          }
+        }
+
+        final hasActiveContent = activeQrOrders.isNotEmpty ||
+            activeDigitalGroupOrders.isNotEmpty ||
+            activeExtraPasses.isNotEmpty;
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Thẻ hiển thị số dư Ví điện tử SMGS
-            FutureBuilder<Map<String, dynamic>?>(
-              future: _walletData,
-              builder: (ctx, snap) {
-                final wallet = snap.data;
-                final balances = wallet?['balances'] as List?;
-                final vnd = balances?.firstWhere((b) => b['currency'] == 'VND', orElse: () => null);
-                final amount = (vnd?['amount'] as num?)?.toDouble() ?? 0.0;
-                final amountStr = amount.toStringAsFixed(0).replaceAllMapped(
-                      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-                      (m) => '${m[1]}.',
-                    );
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(VisitorRadius.lg),
-                    border: Border.all(color: AppColors.mutedGold.withValues(alpha: 0.6)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppColors.mutedGold.withValues(alpha: 0.2),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.account_balance_wallet_outlined,
-                          color: AppColors.deepBurgundy,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Ví điện tử của tôi',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12.5, color: AppColors.secondaryText),
-                            ),
-                            const SizedBox(height: 2),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  '$amountStr VND',
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.deepBurgundy,
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE8F5E9),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: const Color(0xFFA5D6A7)),
-                                  ),
-                                  child: const Text(
-                                    'Ưu tiên trừ trước',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF2E7D32),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-
-            // 1. Header Vé vào cổng & Nút Tải lại (safe Expanded wrapping, never unbounded Row crash)
+            // Toolbar tinh gọn: Tiêu đề + Nhập mã nhóm + Tải lại
             Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 10),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text('Vé vào cổng (Mã QR)', style: AppTextStyles.sectionTitle),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh, size: 20, color: AppColors.deepBurgundy),
-                    tooltip: 'Tải lại',
-                    onPressed: _refreshPassesAndOrders,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ],
-              ),
-            ),
-
-            if (orders.isEmpty)
-              const Notice('Bạn chưa có vé vào cổng nào.')
-            else ...[
-              for (final o in orders)
-                if (o['_admissionTicket'] is Map &&
-                    ((o['_admissionTicket'] as Map)['code']?.toString() ?? '').isNotEmpty)
-                  _buildInlineQrTicketCard(
-                    o,
-                    Map<String, dynamic>.from(o['_admissionTicket'] as Map),
-                  )
-                else
-                  _buildOrderCard(o),
-            ],
-
-            const SizedBox(height: 16),
-
-            // 2. Header Gói thuyết minh số & Nút Nhập mã nhóm tinh gọn
-            Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text('Gói thuyết minh số', style: AppTextStyles.sectionTitle),
+                    child: Text(
+                      'QR vé & Mã nhóm',
+                      style: AppTextStyles.sectionTitle,
+                    ),
                   ),
                   TextButton.icon(
                     style: TextButton.styleFrom(
@@ -1155,37 +1316,162 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                       if (accepted == true && mounted) _refreshPassesAndOrders();
                     },
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 20, color: AppColors.deepBurgundy),
+                    tooltip: 'Tải lại',
+                    onPressed: _refreshPassesAndOrders,
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ],
               ),
             ),
 
-            if (passes.isEmpty)
+            if (!hasActiveContent)
+              const Notice('Hiện chưa có vé QR hoặc mã nhóm nào đang còn hiệu lực.')
+            else ...[
+              for (final item in activeQrOrders)
+                _buildInlineQrTicketCard(item.order, item.ticket),
+              for (final groupOrder in activeDigitalGroupOrders)
+                _buildDigitalGroupOrderCard(groupOrder),
+              for (final p in activeExtraPasses)
+                _buildPassCard(p),
+            ],
+
+            if (expiredEntries.isNotEmpty) ...[
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: AppColors.antiqueIvory,
                   borderRadius: BorderRadius.circular(VisitorRadius.lg),
                   border: Border.all(color: AppColors.border),
                 ),
-                child: const Row(
+                child: Column(
                   children: [
-                    Icon(Icons.confirmation_number_outlined, size: 28, color: AppColors.mutedGold),
-                    SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        'Bạn chưa có gói thuyết minh số nào đang kích hoạt.',
-                        style: TextStyle(fontSize: 13, color: AppColors.secondaryText),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                      onTap: () => setState(
+                        () => _showExpiredTickets = !_showExpiredTickets,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.history_toggle_off_rounded,
+                              size: 18,
+                              color: AppColors.secondaryText,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Vé đã hết hạn / Đã sử dụng (${expiredEntries.length})',
+                                style: AppTextStyles.bodyMedium.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.secondaryText,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              _showExpiredTickets
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              color: AppColors.secondaryText,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                    if (_showExpiredTickets) ...[
+                      const Divider(height: 1, color: AppColors.border),
+                      for (var i = 0; i < expiredEntries.length; i++) ...[
+                        _buildExpiredRow(expiredEntries[i]),
+                        if (i < expiredEntries.length - 1)
+                          const Divider(height: 1, color: AppColors.border),
+                      ],
+                    ],
                   ],
                 ),
-              )
-            else
-              for (final p in passes)
-                _buildPassCard(p),
+              ),
+            ],
           ],
         );
       },
+    );
+  }
+
+  Widget _buildExpiredRow(
+    ({
+      String title,
+      String subtitle,
+      String badgeLabel,
+      Color badgeBg,
+      Color badgeFg,
+      String? orderId,
+    }) entry,
+  ) {
+    return InkWell(
+      onTap: entry.orderId == null
+          ? null
+          : () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OrderDetailScreen(orderId: entry.orderId!),
+                ),
+              );
+              if (mounted) _refreshPassesAndOrders();
+            },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    entry.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.darkBrown,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    entry.subtitle,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: entry.badgeBg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                entry.badgeLabel,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: entry.badgeFg,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1205,14 +1491,244 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
+  Widget _buildGroupKeyInlineBox(Map<String, dynamic> o) {
+    final orderId = (o['id'] ?? '').toString();
+    final seats = _asInt(o['seats'], fallback: 1);
+    final cached = _groupKeysByOrderId[orderId];
+    final isIssuing = _issuingGroupKeyIds.contains(orderId);
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.antiqueIvory,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.mutedGold.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.group_outlined, size: 16, color: AppColors.deepBurgundy),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Mã vé nhóm ($seats người)',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: AppColors.darkBrown,
+                  ),
+                ),
+              ),
+              if (cached != null)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  onPressed: isIssuing
+                      ? null
+                      : () => _issueOrRefreshGroupKey(orderId, confirmRotate: true),
+                  child: const Text('Đổi mã', style: TextStyle(fontSize: 11.5)),
+                ),
+            ],
+          ),
+          if (cached != null) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      cached.key,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        color: AppColors.deepBurgundy,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Sao chép mã nhóm',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.copy_rounded, size: 17, color: AppColors.deepBurgundy),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: cached.key));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Đã sao chép mã nhóm!')),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (cached.remainingClaims != null)
+                  Text(
+                    'Còn ${cached.remainingClaims} lượt kích hoạt',
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+                  ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  ),
+                  icon: const Icon(Icons.how_to_reg_outlined, size: 15),
+                  label: const Text('Kích hoạt cho tôi', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _redeemGroupKeyInline(orderId, cached.key),
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.deepBurgundy,
+                  side: const BorderSide(color: AppColors.mutedGold),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+                icon: isIssuing
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.key_rounded, size: 16),
+                label: Text(
+                  isIssuing ? 'Đang lấy mã nhóm…' : 'Lấy mã vé nhóm ($seats người)',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+                onPressed: isIssuing ? null : () => _issueOrRefreshGroupKey(orderId),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDigitalGroupOrderCard(Map<String, dynamic> o) {
+    final visitDate = _formatDateOnly(o['visitDate'] ?? o['createdAt']);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(VisitorRadius.xl),
+        border: Border.all(color: AppColors.mutedGold, width: 1.2),
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              color: AppColors.deepBurgundy,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(VisitorRadius.xl - 1),
+                topRight: Radius.circular(VisitorRadius.xl - 1),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.groups_rounded, color: AppColors.mutedGold, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    o['productName']?.toString() ?? 'Gói nhóm thuyết minh số',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.antiqueIvory,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5E9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'Đang hiệu lực',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2E7D32),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (visitDate.isNotEmpty)
+                  Text(
+                    'Ngày sử dụng: $visitDate',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.secondaryText,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                _buildGroupKeyInlineBox(o),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      foregroundColor: AppColors.deepBurgundy,
+                    ),
+                    onPressed: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => OrderDetailScreen(orderId: o['id'].toString()),
+                        ),
+                      );
+                      if (mounted) _refreshPassesAndOrders();
+                    },
+                    child: const Text('Chi tiết đơn'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildInlineQrTicketCard(Map<String, dynamic> o, Map<String, dynamic> ticket) {
     final code = ticket['code']?.toString() ?? '';
     final visitDate = _formatDateOnly(ticket['visitDate'] ?? o['visitDate']);
     final quantity = ticket['quantity'] ?? o['seats'] ?? 1;
     final used = ticket['used'] ?? 0;
-    final remaining = ticket['remaining'] ?? (quantity - used);
+    final remaining = ticket['remaining'] ?? (_asInt(quantity) - _asInt(used));
     final canCheckIn = ticket['canCheckIn'] == true;
-    final isCancelled = o['status'] == 'cancelled' || ticket['cancelledAt'] != null;
+    final hasGroupKey = _isOrderGroupCapable(o);
     final shortCode = code.length > 36
         ? '${code.substring(0, 6)}•••${code.substring(code.length - 6)}'
         : code;
@@ -1223,8 +1739,8 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(VisitorRadius.xl),
         border: Border.all(
-          color: canCheckIn && !isCancelled ? AppColors.mutedGold : AppColors.border,
-          width: canCheckIn && !isCancelled ? 1.4 : 1.0,
+          color: AppColors.mutedGold,
+          width: 1.4,
         ),
         boxShadow: [
           BoxShadow(
@@ -1268,21 +1784,15 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: isCancelled
-                          ? const Color(0xFFFFEBEE)
-                          : (canCheckIn ? const Color(0xFFE8F5E9) : Colors.white24),
+                      color: const Color(0xFFE8F5E9),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      isCancelled
-                          ? 'Đã hủy'
-                          : (canCheckIn ? 'Hợp lệ' : 'Đã dùng hết'),
-                      style: TextStyle(
+                      canCheckIn ? 'Hợp lệ' : 'Sắp tới',
+                      style: const TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.bold,
-                        color: isCancelled
-                            ? const Color(0xFFC62828)
-                            : (canCheckIn ? const Color(0xFF2E7D32) : Colors.white),
+                        color: Color(0xFF2E7D32),
                       ),
                     ),
                   ),
@@ -1291,12 +1801,12 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             ),
           ),
 
-          // Direct QR Code
+          // Direct QR Code (+ inline Group Key if combo/group order)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: Column(
               children: [
-                if (code.isNotEmpty && !isCancelled)
+                if (code.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
@@ -1312,11 +1822,11 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     ),
                   )
                 else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
                     child: Text(
-                      isCancelled ? 'Vé vào cổng đã bị hủy' : 'Chưa có mã QR',
-                      style: const TextStyle(color: AppColors.secondaryText),
+                      'Chưa có mã QR',
+                      style: TextStyle(color: AppColors.secondaryText),
                     ),
                   ),
                 const SizedBox(height: 10),
@@ -1369,14 +1879,15 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     ),
                     Text(
                       'Còn $remaining / $quantity lượt',
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: remaining > 0 ? AppColors.deepBurgundy : AppColors.secondaryText,
+                        color: AppColors.deepBurgundy,
                       ),
                     ),
                   ],
                 ),
+                if (hasGroupKey) _buildGroupKeyInlineBox(o),
                 const Divider(height: 18, color: AppColors.border),
                 SizedBox(
                   width: double.infinity,
@@ -1388,7 +1899,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.tune_rounded, size: 16),
-                    label: const Text('Chi tiết vé & Chia sẻ nhóm', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    label: const Text('Quản lý & Hủy vé', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                     onPressed: () async {
                       await Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -1518,120 +2029,6 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                   color: AppColors.darkBrown,
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOrderCard(Map<String, dynamic> o) {
-    final rawOrderId = (o['id'] ?? '').toString();
-    final shortOrderId = rawOrderId.length > 8
-        ? '#${rawOrderId.split('-').first.toUpperCase()}'
-        : '#$rawOrderId';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(VisitorRadius.xl),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: AppColors.antiqueIvory,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.confirmation_number_outlined,
-                      size: 20,
-                      color: AppColors.deepBurgundy,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        o['productName'] ?? 'Vé & Dịch vụ',
-                        style: const TextStyle(
-                          fontFamily: AppTextStyles.sansFamily,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkBrown,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Mã: $shortOrderId · ${backendStatus(o['status'])}',
-                        style: const TextStyle(
-                          fontFamily: AppTextStyles.sansFamily,
-                          fontSize: 12,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${_formatPrice(o['amount'])} đ',
-                  style: const TextStyle(
-                    fontFamily: AppTextStyles.sansFamily,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.deepBurgundy,
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 18, color: AppColors.border),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => OrderDetailScreen(orderId: o['id'].toString()),
-                      ),
-                    );
-                    if (mounted) _refreshPassesAndOrders();
-                  },
-                  icon: const Icon(Icons.description_outlined, size: 16),
-                  label: const Text('Chi tiết', style: TextStyle(fontSize: 12.5)),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.deepBurgundy,
-                    side: const BorderSide(color: AppColors.border),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),
@@ -2711,9 +3108,22 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
         body: {},
       );
       if (mounted) {
+        final key = res['key']?.toString() ?? '';
+        final rawRemaining = res['remainingClaims'] ?? res['remaining'];
+        final remaining = rawRemaining is int
+            ? rawRemaining
+            : int.tryParse('$rawRemaining');
+        if (key.isNotEmpty) {
+          await GroupKeyStore.save(
+            widget.order['id'].toString(),
+            key: key,
+            remainingClaims: remaining,
+          );
+        }
+        if (!mounted) return;
         setState(() {
-          _groupKey = res['key'] as String?;
-          _remainingPasses = res['remaining'] as int?;
+          _groupKey = key.isNotEmpty ? key : null;
+          _remainingPasses = remaining;
         });
       }
     } catch (_) {}
