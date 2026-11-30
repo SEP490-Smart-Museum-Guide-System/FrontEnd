@@ -339,6 +339,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                         museumName: museumName,
                                         visitId: widget.visitId,
                                         isVisited: isVisited,
+                                        requireScanToUnlock: true,
                                       ),
                                     ),
                                   ).then((_) => reload())
@@ -473,19 +474,39 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                       const SizedBox(height: 4),
                                       Row(
                                         children: [
-                                          Text(
-                                            l10n.isEn ? 'View detail' : 'Xem chi tiết',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              color: AppColors.deepBurgundy,
-                                              fontWeight: FontWeight.w600,
+                                          Icon(
+                                            isVisited
+                                                ? Icons.lock_open_rounded
+                                                : Icons.qr_code_scanner_rounded,
+                                            size: 12,
+                                            color: isVisited
+                                                ? Colors.green.shade700
+                                                : AppColors.deepBurgundy,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              isVisited
+                                                  ? (l10n.isEn ? 'View full guide & Ask AI' : 'Xem thuyết minh & Hỏi AI')
+                                                  : (l10n.isEn ? 'Preview & Scan QR to unlock' : 'Xem vị trí & Quét QR mở khóa'),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: isVisited
+                                                    ? Colors.green.shade800
+                                                    : AppColors.deepBurgundy,
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
                                           const SizedBox(width: 2),
-                                          const Icon(
+                                          Icon(
                                             Icons.chevron_right_rounded,
                                             size: 13,
-                                            color: AppColors.deepBurgundy,
+                                            color: isVisited
+                                                ? Colors.green.shade800
+                                                : AppColors.deepBurgundy,
                                           ),
                                         ],
                                       ),

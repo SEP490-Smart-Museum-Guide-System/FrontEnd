@@ -24,11 +24,13 @@ class ArtifactDetailScreen extends StatefulWidget {
     required this.museumName,
     this.visitId,
     this.isVisited = false,
+    this.requireScanToUnlock = false,
   });
   final Artifact artifact;
   final String museumName;
   final int? visitId;
   final bool isVisited;
+  final bool requireScanToUnlock;
   @override
   State<ArtifactDetailScreen> createState() => _ArtifactDetailScreenState();
 }
@@ -188,6 +190,17 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
     }
     final storyText = paragraphs.join('\n').trim();
     final hasNarration = audio.isNotEmpty || script.trim().isNotEmpty;
+    final activeVisitId = widget.visitId ?? (VisitorSession.activeVisit?['id'] as int?);
+    final isCurrentMuseum = VisitorSession.activeVisit == null ||
+        VisitorSession.activeVisit?['museumId'] == null ||
+        widget.artifact.museumId.isEmpty ||
+        VisitorSession.activeVisit?['museumId']?.toString() == widget.artifact.museumId;
+    final effectiveVisitId = isCurrentMuseum ? activeVisitId : null;
+    final isStopLocked = (widget.requireScanToUnlock || widget.visitId != null) && !_isStopVisited;
+    final teaserText = storyText.length > 130
+        ? '${storyText.substring(0, 130).trimRight()}…'
+        : storyText;
+
     final children = <Widget>[
       if (_loadingPhotos) const LinearProgressIndicator(),
       if (_photoError)
@@ -311,73 +324,172 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           child: const Text('Thử lại'),
         ),
       ],
-      if (storyText.isNotEmpty) ...[
-        Eyebrow(l10n.isEn ? 'Story' : 'Câu chuyện'),
-        const Text(
-          '“',
-          style: TextStyle(fontSize: 42, height: 1, color: AppColors.mutedGold),
-        ),
-        Text(
-          storyText,
-          style: AppTextStyles.titleMedium.copyWith(
-            fontWeight: FontWeight.w400,
-            height: 1.55,
+      if (isStopLocked) ...[
+        if (teaserText.isNotEmpty) ...[
+          Eyebrow(l10n.isEn ? 'Stop Preview' : 'Giới thiệu điểm dừng'),
+          const SizedBox(height: 6),
+          Text(
+            teaserText,
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.secondaryText,
+              height: 1.5,
+              fontStyle: FontStyle.italic,
+            ),
           ),
-        ),
-        const SizedBox(height: 18),
-      ],
-      if (!_skipQuiz)
-        Panel(
-          gold: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.isEn ? 'Finished exploring?' : 'Bạn đã tìm hiểu xong?',
-                style: AppTextStyles.titleMedium,
+          const SizedBox(height: 16),
+        ],
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: VisitorColors.surface1,
+            borderRadius: BorderRadius.circular(VisitorRadius.xl),
+            border: Border.all(
+              color: AppColors.deepBurgundy.withValues(alpha: 0.35),
+              width: 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.deepBurgundy.withValues(alpha: 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
               ),
-              const SizedBox(height: 6),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.lock_outline_rounded,
+                      color: AppColors.deepBurgundy,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l10n.isEn
+                          ? 'On-Site Stop Content Locked'
+                          : 'Nội dung thuyết minh tại trạm đang khóa',
+                      style: AppTextStyles.cardTitle.copyWith(
+                        fontSize: 15.5,
+                        color: AppColors.deepBurgundy,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               Text(
-                l10n.isEn
-                    ? 'Try a few quick questions about this artifact.'
-                    : 'Thử vài câu hỏi ngắn về hiện vật này.',
-                style: AppTextStyles.caption,
+                effectiveVisitId != null
+                    ? (l10n.isEn
+                        ? 'Move to this exhibit location (${a.location.isEmpty ? "Gallery" : a.location}) and scan the on-site QR plaque to check in, earn tour points, and unlock the full historical story, AI audio narration, Q&A chatbot, and quiz.'
+                        : 'Hãy di chuyển đến vị trí trưng bày (${a.location.isEmpty ? "Phòng trưng bày" : a.location}) và quét mã QR tại hiện vật để xác nhận điểm dừng, tích điểm hành trình và mở khóa toàn bộ câu chuyện lịch sử, thuyết minh âm thanh, hỏi đáp AI cùng thử thách Quiz.')
+                    : (l10n.isEn
+                        ? 'This is a preview of a tour station. Start the tour and scan the on-site QR code at the exhibit to unlock the full story, audio guide, AI Q&A, and quiz.'
+                        : 'Đây là thông tin nhận diện trước của trạm dừng trong tour. Hãy bấm "Bắt đầu hành trình" và quét mã QR trực tiếp tại hiện vật để mở khóa toàn bộ câu chuyện lịch sử, thuyết minh âm thanh, hỏi đáp AI và Quiz.'),
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: AppColors.darkBrown,
+                  height: 1.45,
+                ),
               ),
               const SizedBox(height: 12),
-              PrimaryButton(
-                label: l10n.isEn ? 'Take Quiz Now' : 'Làm Quiz ngay',
-                onPressed: () =>
-                    openPage(context, DailyQuizScreen(artifactId: a.id)),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _skipQuiz = true),
-                child: Text(l10n.isEn ? 'Later' : 'Để sau'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildLockedFeaturePill(
+                    Icons.menu_book_outlined,
+                    l10n.isEn ? 'Full Story' : 'Câu chuyện đầy đủ',
+                  ),
+                  _buildLockedFeaturePill(
+                    Icons.headphones_outlined,
+                    l10n.isEn ? 'Audio Guide' : 'Thuyết minh âm thanh',
+                  ),
+                  _buildLockedFeaturePill(
+                    Icons.chat_bubble_outline,
+                    l10n.isEn ? 'Ask AI Guide' : 'Hỏi đáp AI',
+                  ),
+                  _buildLockedFeaturePill(
+                    Icons.quiz_outlined,
+                    l10n.isEn ? 'Artifact Quiz' : 'Thử thách Quiz',
+                  ),
+                ],
               ),
             ],
           ),
         ),
-      const SizedBox(height: 16),
-      TextButton.icon(
-        label: Text(
-          l10n.isEn ? 'Feedback on this artifact' : 'Góp ý về hiện vật này',
-        ),
-        icon: const Icon(Icons.chat_bubble_outline, size: 16),
-        onPressed: () => openPage(
-          context,
-          FeedbackScreen(
-            targetType: 'artifact',
-            targetId: a.id,
-            targetName: a.name,
+      ] else ...[
+        if (storyText.isNotEmpty) ...[
+          Eyebrow(l10n.isEn ? 'Story' : 'Câu chuyện'),
+          const Text(
+            '“',
+            style: TextStyle(fontSize: 42, height: 1, color: AppColors.mutedGold),
+          ),
+          Text(
+            storyText,
+            style: AppTextStyles.titleMedium.copyWith(
+              fontWeight: FontWeight.w400,
+              height: 1.55,
+            ),
+          ),
+          const SizedBox(height: 18),
+        ],
+        if (!_skipQuiz)
+          Panel(
+            gold: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.isEn ? 'Finished exploring?' : 'Bạn đã tìm hiểu xong?',
+                  style: AppTextStyles.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.isEn
+                      ? 'Try a few quick questions about this artifact.'
+                      : 'Thử vài câu hỏi ngắn về hiện vật này.',
+                  style: AppTextStyles.caption,
+                ),
+                const SizedBox(height: 12),
+                PrimaryButton(
+                  label: l10n.isEn ? 'Take Quiz Now' : 'Làm Quiz ngay',
+                  onPressed: () =>
+                      openPage(context, DailyQuizScreen(artifactId: a.id)),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _skipQuiz = true),
+                  child: Text(l10n.isEn ? 'Later' : 'Để sau'),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        TextButton.icon(
+          label: Text(
+            l10n.isEn ? 'Feedback on this artifact' : 'Góp ý về hiện vật này',
+          ),
+          icon: const Icon(Icons.chat_bubble_outline, size: 16),
+          onPressed: () => openPage(
+            context,
+            FeedbackScreen(
+              targetType: 'artifact',
+              targetId: a.id,
+              targetName: a.name,
+            ),
           ),
         ),
-      ),
+      ],
     ];
-    final activeVisitId = widget.visitId ?? (VisitorSession.activeVisit?['id'] as int?);
-    final isCurrentMuseum = VisitorSession.activeVisit == null ||
-        VisitorSession.activeVisit?['museumId'] == null ||
-        widget.artifact.museumId.isEmpty ||
-        VisitorSession.activeVisit?['museumId']?.toString() == widget.artifact.museumId;
-    final effectiveVisitId = isCurrentMuseum ? activeVisitId : null;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -533,10 +645,10 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
             children: [
               if (effectiveVisitId != null) ...[
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: EdgeInsets.only(bottom: isStopLocked ? 0 : 8),
                   child: SizedBox(
                     width: double.infinity,
-                    height: 48,
+                    height: isStopLocked ? 52 : 48,
                     child: _isStopVisited
                         ? Container(
                             decoration: BoxDecoration(
@@ -576,7 +688,9 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
                             ),
                             icon: const Icon(Icons.qr_code_scanner, size: 20),
                             label: Text(
-                              l10n.isEn ? 'Scan QR at this Stop' : 'Quét QR xác nhận trạm này',
+                              l10n.isEn
+                                  ? 'Scan QR to Confirm & Unlock Stop'
+                                  : 'Quét QR xác nhận & Mở khóa trạm này',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
@@ -587,72 +701,105 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
                   ),
                 ),
               ],
-              Row(
-                children: [
-                  if (hasNarration) ...[
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 56),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: const StadiumBorder(),
-                        ),
-                        icon: const Icon(Icons.play_circle_fill),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(l10n.playAudio, maxLines: 1),
-                        ),
-                        onPressed: () async {
-                          final action = await Navigator.of(context)
-                              .push<ListeningAction>(
-                                MaterialPageRoute(
-                                  builder: (_) => ArtifactListeningScreen(
-                                    artifact: a,
-                                    photos: photos,
-                                    modelUrl: hasModel ? modelUrl : null,
-                                    description: story.trim().isEmpty
-                                        ? summary
-                                        : story,
-                                    narration: script,
-                                    audioUrl: audio.isEmpty ? null : audio,
+              if (!isStopLocked)
+                Row(
+                  children: [
+                    if (hasNarration) ...[
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 56),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: const StadiumBorder(),
+                          ),
+                          icon: const Icon(Icons.play_circle_fill),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(l10n.playAudio, maxLines: 1),
+                          ),
+                          onPressed: () async {
+                            final action = await Navigator.of(context)
+                                .push<ListeningAction>(
+                                  MaterialPageRoute(
+                                    builder: (_) => ArtifactListeningScreen(
+                                      artifact: a,
+                                      photos: photos,
+                                      modelUrl: hasModel ? modelUrl : null,
+                                      description: story.trim().isEmpty
+                                          ? summary
+                                          : story,
+                                      narration: script,
+                                      audioUrl: audio.isEmpty ? null : audio,
+                                    ),
                                   ),
-                                ),
-                              );
-                          if (!context.mounted) return;
-                          if (action == ListeningAction.quiz) {
-                            openPage(context, DailyQuizScreen(artifactId: a.id));
-                          } else if (action == ListeningAction.ask) {
-                            ask();
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 56),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(22),
+                                );
+                            if (!context.mounted) return;
+                            if (action == ListeningAction.quiz) {
+                              openPage(context, DailyQuizScreen(artifactId: a.id));
+                            } else if (action == ListeningAction.ask) {
+                              ask();
+                            }
+                          },
                         ),
                       ),
-                      onPressed: ask,
-                      icon: const Icon(Icons.chat_bubble_outline, size: 17),
-                      label: Text(
-                        l10n.isEn ? 'Ask AI' : 'Hỏi',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 56),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                        onPressed: ask,
+                        icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                        label: Text(
+                          l10n.isEn ? 'Ask AI' : 'Hỏi',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLockedFeaturePill(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: VisitorColors.surface2,
+        borderRadius: BorderRadius.circular(VisitorRadius.full),
+        border: Border.all(
+          color: AppColors.mutedGold.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 13.5,
+            color: AppColors.deepBurgundy.withValues(alpha: 0.75),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.darkBrown,
+            ),
+          ),
+        ],
       ),
     );
   }

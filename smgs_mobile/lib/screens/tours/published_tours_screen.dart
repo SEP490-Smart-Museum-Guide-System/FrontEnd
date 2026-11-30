@@ -1487,6 +1487,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                         builder: (_) => ArtifactDetailScreen(
                                           artifact: artifact,
                                           museumName: museumName,
+                                          requireScanToUnlock: true,
                                         ),
                                       ),
                                     )
@@ -1566,12 +1567,22 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                         const SizedBox(height: 4),
                                         Row(
                                           children: [
-                                            Text(
-                                              l10n.isEn ? 'View detail' : 'Xem chi tiết',
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: AppColors.deepBurgundy,
-                                                fontWeight: FontWeight.w600,
+                                            const Icon(
+                                              Icons.lock_outline_rounded,
+                                              size: 11.5,
+                                              color: AppColors.deepBurgundy,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                l10n.isEn ? 'Preview stop (Scan QR on-site)' : 'Xem trước vị trí (Quét QR tại trạm)',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: AppColors.deepBurgundy,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                               ),
                                             ),
                                             const SizedBox(width: 2),
