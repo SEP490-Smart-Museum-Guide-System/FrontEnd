@@ -7,7 +7,7 @@ import '../../services/backend_api.dart';
 import '../../services/app_services.dart';
 import '../../services/visitor_experience_api.dart';
 import '../museum/visit_progress_screen.dart';
-import '../museum/visitor_indoor_map_screen.dart';
+import '../museum/visitor_directory_screen.dart';
 import '../artifact/artifact_detail_screen.dart';
 
 class PublishedToursScreen extends StatefulWidget {
@@ -1357,102 +1357,108 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                 ),
               ),
 
-                  // Indoor Map Banner / Floor Plan Callout
-                  Container(
-                    margin: const EdgeInsets.only(top: 16, bottom: 8),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: VisitorColors.surface1,
+                  // Indoor Map Banner / Floor Plan Callout (Clickable whole card + button)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16, bottom: 8),
+                    child: InkWell(
+                      onTap: () {
+                        final firstArtifactId = items.isNotEmpty
+                            ? (items.first['artifactId'] as num?)?.toInt()
+                            : null;
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => VisitorDirectoryScreen(
+                              museumId: (tour['museumId'] as num).toInt(),
+                              museumName: museumName,
+                              initialArtifactId: firstArtifactId,
+                            ),
+                          ),
+                        );
+                      },
                       borderRadius: BorderRadius.circular(VisitorRadius.xl),
-                      border: Border.all(
-                        color: AppColors.mutedGold.withValues(alpha: 0.35),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.deepBurgundy.withValues(alpha: 0.04),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8F5E9),
-                            borderRadius: BorderRadius.circular(VisitorRadius.md),
-                            border: Border.all(
-                              color: const Color(0xFF81C784).withValues(alpha: 0.5),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: VisitorColors.surface1,
+                          borderRadius: BorderRadius.circular(VisitorRadius.xl),
+                          border: Border.all(
+                            color: AppColors.mutedGold.withValues(alpha: 0.35),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.deepBurgundy.withValues(alpha: 0.04),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
                             ),
-                          ),
-                          child: const Icon(
-                            Icons.map_rounded,
-                            color: Color(0xFF2E7D32),
-                            size: 24,
-                          ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.isEn ? 'Indoor Map Navigation' : 'Sơ đồ bảo tàng số',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE8F5E9),
+                                borderRadius: BorderRadius.circular(VisitorRadius.md),
+                                border: Border.all(
+                                  color: const Color(0xFF81C784).withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.map_rounded,
+                                color: Color(0xFF2E7D32),
+                                size: 24,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.isEn ? 'Indoor Map Navigation' : 'Sơ đồ bảo tàng số',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                      color: AppColors.darkBrown,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    l10n.isEn
+                                        ? 'Check floors and galleries on the certified indoor map.'
+                                        : 'Xem các tầng và phòng trưng bày trên sơ đồ mặt bằng chuẩn.',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.darkBrown.withValues(alpha: 0.7),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: AppColors.deepBurgundy,
+                                borderRadius: BorderRadius.circular(VisitorRadius.md),
+                              ),
+                              child: Text(
+                                l10n.isEn ? 'Open Map' : 'Mở sơ đồ',
                                 style: const TextStyle(
+                                  color: AppColors.antiqueIvory,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 13.5,
-                                  color: AppColors.darkBrown,
                                 ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                l10n.isEn
-                                    ? 'Check floors and galleries on the certified indoor map.'
-                                    : 'Xem các tầng và phòng trưng bày trên sơ đồ mặt bằng chuẩn.',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.caption.copyWith(
-                                  color: AppColors.darkBrown.withValues(alpha: 0.7),
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        InkWell(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => VisitorIndoorMapScreen(
-                                  mapId: tour['museumId'],
-                                  museumName: museumName,
-                                ),
-                              ),
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(VisitorRadius.md),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: AppColors.deepBurgundy,
-                              borderRadius: BorderRadius.circular(VisitorRadius.md),
-                            ),
-                            child: Text(
-                              l10n.isEn ? 'Open Map' : 'Mở sơ đồ',
-                              style: const TextStyle(
-                                color: AppColors.antiqueIvory,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
 
