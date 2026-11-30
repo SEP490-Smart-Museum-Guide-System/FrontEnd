@@ -398,7 +398,11 @@ export default function AiActivityConsole() {
           </form>
         )}
 
-        <div style={{ padding: '16px 20px' }}>
+        <div style={{
+          padding: '16px 20px',
+          maxHeight: '400px',
+          overflowY: 'auto'
+        }}>
           {incidentsData.error && <ErrorNotice>{incidentsData.error}</ErrorNotice>}
           <LoadState resource={incidentsData}>
             {incidents.length === 0 ? (
@@ -407,13 +411,13 @@ export default function AiActivityConsole() {
                 <p style={{ margin: 0 }}>Không có sự cố nào ở trạng thái này.</p>
               </div>
             ) : (
-              incidents.map(inc => {
+              incidents.map((inc, index) => {
                 const sev = SEVERITY_STYLES[inc.severity] || SEVERITY_STYLES.Medium;
                 const histories = inc.statusHistories || [];
                 const canUpdate = currentRole === 'systemStaff' || currentRole === 'administrator';
 
                 return (
-                  <article className="card operations-case" key={inc.id} style={{ marginBottom: '14px' }}>
+                  <article className="card operations-case" key={inc.id} style={{ marginBottom: index === incidents.length - 1 ? 0 : '12px' }}>
                     <div className="operations-case-top">
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                         <span className="operations-tag">#{inc.id} · {inc.category}</span>
@@ -436,7 +440,7 @@ export default function AiActivityConsole() {
                     </div>
 
                     {histories.length > 0 && (
-                      <div style={{ marginTop: '10px', padding: '8px 12px', background: 'var(--color-paper-light)', borderRadius: '6px', fontSize: '0.78rem' }}>
+                      <div style={{ marginTop: '10px', padding: '8px 12px', background: 'var(--color-paper-light)', borderRadius: '6px', fontSize: '0.78rem', maxHeight: '110px', overflowY: 'auto' }}>
                         <strong style={{ display: 'block', marginBottom: '4px' }}>Lịch sử xử lý ({histories.length}):</strong>
                         {histories.map(h => (
                           <div key={h.id} style={{ color: 'var(--color-charcoal-700)', padding: '2px 0' }}>

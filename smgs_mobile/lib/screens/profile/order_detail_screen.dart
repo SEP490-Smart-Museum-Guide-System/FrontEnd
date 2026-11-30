@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../services/backend_api.dart';
+import '../../services/group_key_store.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   const OrderDetailScreen({super.key, required this.orderId});
@@ -17,6 +18,24 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _groupKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreCachedGroupKey();
+  }
+
+  Future<void> _restoreCachedGroupKey() async {
+    final cached = await GroupKeyStore.load(widget.orderId);
+    if (!mounted || cached == null || _groupKey != null) return;
+    setState(() {
+      _groupKey = {
+        'key': cached.key,
+        if (cached.remainingClaims != null)
+          'remainingClaims': cached.remainingClaims,
+      };
+    });
+  }
 
   Widget _buildStatusChip(String? rawStatus) {
     final status = rawStatus?.toLowerCase() ?? '';
@@ -615,13 +634,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 method: 'POST',
                                 body: {},
                               );
-                              if (mounted) {
-                                setState(
-                                  () => _groupKey = Map<String, dynamic>.from(
-                                    result,
-                                  ),
-                                );
-                              }
+                                if (mounted) {
+                                  final map = Map<String, dynamic>.from(result as Map);
+                                  await GroupKeyStore.save(
+                                    widget.orderId,
+                                    key: (map['key'] ?? '').toString(),
+                                    remainingClaims:
+                                        map['remainingClaims'] is int
+                                            ? map['remainingClaims'] as int
+                                            : int.tryParse(
+                                                '${map['remainingClaims'] ?? map['remaining']}',
+                                              ),
+                                  );
+                                  if (!mounted) return;
+                                  setState(() => _groupKey = map);
+                                }
                             } catch (e) {
                               if (mounted) {
                                 setState(() => _error = e.toString());
