@@ -75,6 +75,27 @@ export async function requestLogin(email, password) {
   return body.data;
 }
 
+export async function requestAccountEmail(action, payload, token = null) {
+  let response;
+  try {
+    response = await fetch(`${apiBaseUrl}/auth/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch {
+    throw new Error('Không kết nối được máy chủ. Vui lòng thử lại.');
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(body?.message || 'Không gửi được yêu cầu. Vui lòng thử lại.');
+  return body?.message;
+}
+
 export async function getUserLanguageApi() {
   const token = getAuthToken();
   if (!token) return null;

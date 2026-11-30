@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../../core/network/api_config.dart';
 import '../../services/token_manager.dart';
 import '../../widgets/museum_ui.dart';
+import '../../widgets/account_code_dialog.dart';
 import '../../widgets/collection_cards.dart';
 import '../../data/visit_store.dart';
 import 'services_screen.dart';
@@ -21,6 +22,102 @@ import '../../services/notification_controller.dart';
 import '../artifact/daily_quiz_screen.dart';
 import '../../services/app_services.dart';
 import '../../services/app_preferences.dart';
+
+class _AccountEmailActions extends StatelessWidget {
+  const _AccountEmailActions();
+
+  Future<bool> _request(BuildContext context, String path,
+      Map<String, String> input, String success) async {
+    final messenger = ScaffoldMessenger.of(context);
+    var message = success;
+    var sent = false;
+    try {
+      await BackendApi.request(path, method: 'POST', body: input);
+      sent = true;
+    } catch (error) {
+      message = BackendApi.formatErrorMessage(error);
+    }
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
+    return sent;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final email = AppServices.auth.user?.email;
+    if (email == null) return const SizedBox.shrink();
+    final isEn = context.l10n.isEn;
+    return Column(children: [
+      ListTile(
+        leading: const Icon(Icons.pin_outlined),
+        title: Text(isEn ? 'Enter verification code' : 'Nhập mã xác thực email'),
+        onTap: () async {
+          final verified = await confirmAccountCode(context, 'verify-email', email: email);
+          if (verified && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(isEn ? 'Email verified.' : 'Đã xác thực email.'),
+            ));
+          }
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.mark_email_read_outlined),
+        title: Text(isEn ? 'Resend verification email' : 'Gửi lại email xác thực'),
+        onTap: () => _request(
+          context, 'auth/resend-verification', {'email': email},
+          isEn ? 'Check your inbox if your address still needs verification.'
+              : 'Nếu địa chỉ chưa được xác thực, hãy kiểm tra hòm thư.',
+        ),
+      ),
+      ListTile(
+        leading: const Icon(Icons.lock_outline),
+        title: Text(isEn ? 'Change password' : 'Đổi mật khẩu'),
+        onTap: () async {
+          final password = await showDialog<String>(
+            context: context,
+            builder: (context) {
+              var input = '';
+              return AlertDialog(
+                title: Text(isEn ? 'Change password' : 'Đổi mật khẩu'),
+                content: TextField(
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  decoration: InputDecoration(
+                    labelText: isEn ? 'Current password' : 'Mật khẩu hiện tại',
+                  ),
+                  onChanged: (value) => input = value,
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(isEn ? 'Cancel' : 'Hủy'),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      if (input.isNotEmpty) Navigator.pop(context, input);
+                    },
+                    child: Text(isEn ? 'Send email' : 'Gửi email'),
+                  ),
+                ],
+              );
+            },
+          );
+          if (password == null || !context.mounted) return;
+          final sent = await _request(
+            context, 'auth/change-password', {'currentPassword': password},
+            isEn ? 'Check your email for the password-change code.'
+                : 'Kiểm tra email để lấy mã đổi mật khẩu.',
+          );
+          if (!sent || !context.mounted) return;
+          if (await confirmAccountCode(context, 'confirm-password-change')) {
+            await AppServices.auth.logout();
+          }
+        },
+      ),
+    ]);
+  }
+}
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -677,6 +774,7 @@ class SettingsAndSupportScreen extends StatelessWidget {
             ),
 
             const SizedBox(height: 22),
+            const _AccountEmailActions(),
             _buildSectionLabel(l10n.isEn ? 'SUPPORT' : 'HỖ TRỢ'),
             const SizedBox(height: 8),
             // Cẩm nang & quy định

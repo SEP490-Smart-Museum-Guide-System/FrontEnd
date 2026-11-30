@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/museum_ui.dart';
+import '../../widgets/account_code_dialog.dart';
 import '../../services/app_services.dart';
+import '../../services/backend_api.dart';
 import '../../services/app_preferences.dart';
 import '../../data/visit_store.dart';
 import '../../models/experience.dart';
@@ -101,6 +103,7 @@ class _AuthScreenState extends State<AuthScreen> {
   String _mode = Uri.base.queryParameters['mode'] == 'register'
       ? 'register'
       : 'login';
+  bool get _emailOnly => _mode == 'recover' || _mode == 'verify';
   String? _error;
   bool _busy = false, _hidden = true, _recovered = false;
   @override
@@ -126,16 +129,32 @@ class _AuthScreenState extends State<AuthScreen> {
       _error = null;
     });
     try {
-      if (_mode == 'recover') {
-        await AppServices.auth.recover(_email.text.trim());
+      if (_emailOnly) {
+        final email = _email.text.trim();
+        if (_mode == 'recover') {
+          await AppServices.auth.recover(email);
+        } else {
+          await BackendApi.request(
+            'auth/resend-verification',
+            method: 'POST',
+            body: {'email': email},
+          );
+        }
         if (mounted) setState(() => _recovered = true);
       } else {
         if (_mode == 'register') {
+          final messenger = ScaffoldMessenger.of(context);
+          final isEn = AppPreferences.instance.language == 'en';
           await AppServices.auth.register(
             _name.text.trim(),
             _email.text.trim(),
             _password.text,
           );
+          if (messenger.mounted) {
+            messenger.showSnackBar(SnackBar(content: Text(isEn
+                ? 'Check your email to verify your address. Enter the code from your profile.'
+                : 'Lấy mã xác thực trong email và nhập mã từ hồ sơ.')));
+          }
         } else {
           await AppServices.auth.login(_email.text.trim(), _password.text);
         }
@@ -221,6 +240,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   ? (isEn ? 'Create Account' : 'Tạo tài khoản')
                   : _mode == 'recover'
                   ? (isEn ? 'Reset Password' : 'Khôi phục mật khẩu')
+                  : _mode == 'verify'
+                  ? (isEn ? 'Verify Email' : 'Xác thực email')
                   : (isEn ? 'Sign In' : 'Đăng nhập'),
               subtitle: _mode == 'register'
                   ? (isEn
@@ -253,16 +274,38 @@ class _AuthScreenState extends State<AuthScreen> {
                 if (_recovered) ...[
                   Panel(
                     child: Notice(
-                      isEn
-                          ? 'Password reset instructions have been sent to your email. Please check your inbox and return to sign in.'
-                          : 'Yêu cầu khôi phục đã được gửi. Bạn vui lòng kiểm tra hòm thư và quay lại đăng nhập.',
+                      _mode == 'verify'
+                          ? (isEn
+                              ? 'Check your inbox if your address still needs verification.'
+                              : 'Nếu địa chỉ chưa được xác thực, hãy kiểm tra hòm thư.')
+                          : (isEn
+                              ? 'If your account can be recovered, check your inbox for a password reset code.'
+                              : 'Nếu tài khoản đủ điều kiện, bạn sẽ nhận được mã đặt lại mật khẩu qua email.'),
                       icon: Icons.check_circle_outline,
                     ),
                   ),
                   const SizedBox(height: 20),
                   PrimaryButton(
-                    label: isEn ? 'Back to sign in' : 'Về đăng nhập',
+                    label: isEn ? 'Enter email code' : 'Nhập mã từ email',
+                    onPressed: () async {
+                      final verified = await confirmAccountCode(
+                        context, _mode == 'verify' ? 'verify-email' : 'reset-password',
+                        email: _email.text.trim(),
+                      );
+                      if (!verified || !context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(isEn ? 'Confirmed. You can sign in now.' : 'Đã xác nhận. Bạn có thể đăng nhập.'),
+                      ));
+                      _switch('login');
+                    },
+                  ),
+                  TextButton(
+                    onPressed: () => _switch(_mode),
+                    child: Text(isEn ? 'Request another code' : 'Yêu cầu mã mới'),
+                  ),
+                  TextButton(
                     onPressed: () => _switch('login'),
+                    child: Text(isEn ? 'Back to sign in' : 'Về đăng nhập'),
                   ),
                 ] else
                   Form(
@@ -307,7 +350,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   : 'Nhập địa chỉ email hợp lệ.')
                               : null,
                         ),
-                        if (_mode != 'recover') ...[
+                        if (!_emailOnly) ...[
                           const SizedBox(height: 16),
                           TextFormField(
                             controller: _password,
@@ -382,11 +425,13 @@ class _AuthScreenState extends State<AuthScreen> {
                               ? (isEn ? 'Processing…' : 'Đang xử lý…')
                               : _mode == 'register'
                               ? (isEn ? 'Create Account' : 'Đăng ký tài khoản')
-                              : _mode == 'recover'
+                              : _emailOnly
                               ? (isEn
                                   ? 'Send Reset Link'
                                   : 'Gửi yêu cầu khôi phục')
-                              : (isEn ? 'Sign In' : 'Đăng nhập'),
+                              : _mode == 'verify'
+                  ? (isEn ? 'Verify Email' : 'Xác thực email')
+                  : (isEn ? 'Sign In' : 'Đăng nhập'),
                           onPressed: _busy ? null : _submit,
                         ),
                         if (_mode == 'login') ...[
@@ -404,6 +449,10 @@ class _AuthScreenState extends State<AuthScreen> {
                             child: Text(
                               isEn ? 'Forgot password?' : 'Quên mật khẩu?',
                             ),
+                          ),
+                          TextButton(
+                            onPressed: _busy ? null : () => _switch('verify'),
+                            child: Text(isEn ? 'Resend verification email' : 'Gửi lại email xác thực'),
                           ),
                           TextButton(
                             onPressed: _busy ? null : () => _switch('register'),

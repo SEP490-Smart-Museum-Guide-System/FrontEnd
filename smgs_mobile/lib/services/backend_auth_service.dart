@@ -7,6 +7,7 @@ import '../core/network/api_config.dart';
 import '../models/auth_session.dart';
 import '../models/experience.dart';
 import 'app_services.dart';
+import 'backend_api.dart';
 import 'notification_controller.dart';
 import 'token_manager.dart';
 
@@ -110,8 +111,10 @@ class BackendAuthService extends AuthService {
 
   @override
   Future<void> recover(String email) async {
-    throw Exception(
-      'Chức năng khôi phục mật khẩu chưa được hỗ trợ. Vui lòng liên hệ hỗ trợ.',
+    await BackendApi.request(
+      'auth/forgot-password',
+      method: 'POST',
+      body: {'email': email.trim()},
     );
   }
 

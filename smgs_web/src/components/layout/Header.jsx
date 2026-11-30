@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { getAuthToken, requestAccountEmail } from '../../services/auth';
 import { useNotification } from '../../context/NotificationContext';
 import NotificationCenter from './NotificationCenter';
 import NotificationToast from '../common/NotificationToast';
@@ -71,6 +72,38 @@ export default function Header({ setSearchHost, accountHost }) {
 
   const [isSwitchOpen, setIsSwitchOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+
+  const passwordDialog = useRef(null);
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordCodeSent, setPasswordCodeSent] = useState(false);
+
+  async function sendPasswordEmail(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setPasswordBusy(true);
+    setPasswordMessage('');
+    try {
+      const fields = new FormData(form);
+      if (passwordCodeSent) {
+        await requestAccountEmail('confirm-password-change', {
+          code: fields.get('code'), newPassword: fields.get('newPassword'),
+        }, getAuthToken());
+        passwordDialog.current.close();
+        logout();
+      } else {
+        setPasswordMessage(await requestAccountEmail('change-password', {
+          currentPassword: fields.get('currentPassword'),
+        }, getAuthToken()));
+        setPasswordCodeSent(true);
+      }
+    } catch (error) {
+      setPasswordMessage(error.message);
+    } finally {
+      form.reset();
+      setPasswordBusy(false);
+    }
+  }
 
   const notifRef = useRef(null);
   const switchRef = useRef(null);
@@ -308,6 +341,11 @@ export default function Header({ setSearchHost, accountHost }) {
               >
                 <LogOut size={14} /> Đăng xuất tài khoản
               </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+                setPasswordMessage('');
+                setPasswordCodeSent(false);
+                passwordDialog.current.showModal();
+              }}>Đổi mật khẩu</button>
             </div>
           )}
         </div>
@@ -315,6 +353,31 @@ export default function Header({ setSearchHost, accountHost }) {
 
   return (
     <header className="topbar">
+      <dialog ref={passwordDialog} aria-labelledby="account-password-title"
+        onClose={() => passwordDialog.current.querySelector('form').reset()}>
+        <form onSubmit={sendPasswordEmail}>
+          <h2 id="account-password-title">Đổi mật khẩu</h2>
+          {passwordCodeSent ? <>
+            <label>Mã xác nhận
+              <input name="code" className="form-input" inputMode="numeric" autoComplete="one-time-code"
+                pattern="[0-9]{6}" maxLength={6} required />
+            </label>
+            <label>Mật khẩu mới
+              <input name="newPassword" className="form-input" type="password" autoComplete="new-password"
+                minLength={6} maxLength={1024} required />
+            </label>
+          </> : <label>Mật khẩu hiện tại
+            <input name="currentPassword" className="form-input" type="password"
+              autoComplete="current-password" required maxLength={1024} disabled={passwordBusy} />
+          </label>}
+          {passwordMessage && <p role="status">{passwordMessage}</p>}
+          <button type="submit" className="btn btn-primary" disabled={passwordBusy}>{passwordCodeSent ? 'Đổi mật khẩu' : 'Gửi mã qua email'}</button>
+          {passwordCodeSent && <button type="button" className="btn btn-secondary" disabled={passwordBusy}
+            onClick={() => { setPasswordCodeSent(false); setPasswordMessage(''); }}>Yêu cầu mã mới</button>}
+          <button type="button" className="btn btn-secondary"
+            onClick={() => passwordDialog.current.close()}>Đóng</button>
+        </form>
+      </dialog>
       {/* Real-time Floating Toast Alert */}
       {sidebarAccount && <div className="admin-search" ref={setSearchHost} />}
       <NotificationToast onNavigate={handleNotificationNavigate} />
