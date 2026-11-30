@@ -131,12 +131,16 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     var curatedFailed = false;
     final combined = <Map<String, dynamic>>[];
     final parsedMuseumId = int.tryParse(_museumId);
+    final hiddenIds = await PersonalizedTourApi.getHiddenIds();
 
     try {
       final savedRoutes = await VisitorExperienceApi.getSavedRoutes(museumId: parsedMuseumId);
       final seenTourKeys = <String>{};
       for (final r in savedRoutes) {
         final tourKey = '${r['tourId'] ?? r['title'] ?? ''}';
+        if (hiddenIds.contains('curated:$tourKey') || hiddenIds.contains('curated_id:${r['id']}')) {
+          continue;
+        }
         if (seenTourKeys.add(tourKey)) {
           combined.add({...r, '_itemKind': 'curated_saved'});
         }
@@ -626,7 +630,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       }
 
       if (mounted) {
-        await openPage(context, PersonalizedTourDetailScreen(plan: plan));
+        await _pushTourPage(context, PersonalizedTourDetailScreen(plan: plan));
         if (mounted) {
           final nextSaved = _loadSaved();
           setState(() {
@@ -637,7 +641,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       }
     } catch (_) {
       if (mounted) {
-        await openPage(context, PersonalizedTourDetailScreen(plan: plan));
+        await _pushTourPage(context, PersonalizedTourDetailScreen(plan: plan));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -2216,11 +2220,50 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                               ],
                                             ),
                                           ),
-                                          const SizedBox(width: 8),
+                                          const SizedBox(width: 6),
+                                          IconButton(
+                                            tooltip: l10n.isEn ? 'Remove from saved' : 'Bỏ lưu lộ trình này',
+                                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                            padding: EdgeInsets.zero,
+                                            icon: Icon(
+                                              Icons.bookmark_remove_outlined,
+                                              size: 20,
+                                              color: AppColors.darkBrown.withValues(alpha: 0.65),
+                                            ),
+                                            onPressed: () async {
+                                              if (isCurated) {
+                                                final tourKey = '${p['tourId'] ?? p['title'] ?? ''}';
+                                                await PersonalizedTourApi.hideSavedId('curated:$tourKey');
+                                                if (p['id'] != null) {
+                                                  await PersonalizedTourApi.hideSavedId('curated_id:${p['id']}');
+                                                }
+                                              } else {
+                                                final aiId = (p['id'] ?? '').toString();
+                                                await PersonalizedTourApi.unsave(aiId);
+                                              }
+                                              setSheetState(() {
+                                                rows.remove(p);
+                                              });
+                                              if (mounted) {
+                                                final nextSaved = _loadSaved();
+                                                setState(() => _saved = nextSaved);
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      l10n.isEn
+                                                          ? 'Removed from saved journeys'
+                                                          : 'Đã bỏ lưu hành trình',
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                          ),
+                                          const SizedBox(width: 4),
                                           Container(
                                             width: 30,
                                             height: 30,
-                                            decoration: BoxDecoration(
+                                            decoration: const BoxDecoration(
                                               color: AppColors.deepBurgundy,
                                               shape: BoxShape.circle,
                                             ),
@@ -3068,6 +3111,55 @@ class _PersonalizedTourDetailScreenState
     }
   }
 
+  Future<void> _toggleSave() async {
+    final isEn = AppPreferences.instance.language == 'en';
+    final planId = (_plan['id'] ?? '').toString();
+    if (planId.isEmpty) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_plan['isSaved'] == true) {
+        await PersonalizedTourApi.unsave(planId);
+        if (!mounted) return;
+        setState(() {
+          _plan = {..._plan, 'isSaved': false};
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn ? 'Removed from saved journeys' : 'Đã bỏ lưu khỏi hành trình của bạn',
+            ),
+          ),
+        );
+      } else {
+        try {
+          final saved = await PersonalizedTourApi.save(planId);
+          if (!mounted) return;
+          setState(() => _plan = saved);
+        } catch (_) {
+          // If it was already saved on backend earlier and just unhidden locally
+          await PersonalizedTourApi.unhideSavedId('ai:$planId');
+          if (!mounted) return;
+          setState(() => _plan = {..._plan, 'isSaved': true});
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn ? 'Saved to your personal journeys' : 'Đã lưu vào hành trình của bạn',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _act({bool start = false}) async {
     setState(() {
       _busy = true;
@@ -3440,7 +3532,7 @@ class _PersonalizedTourDetailScreenState
                           ),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
-                        onPressed: _busy || _plan['isSaved'] == true ? null : () => _act(),
+                        onPressed: _busy ? null : _toggleSave,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -3454,7 +3546,7 @@ class _PersonalizedTourDetailScreenState
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 _plan['isSaved'] == true
-                                    ? (l10n.isEn ? 'Saved' : 'Đã lưu')
+                                    ? (l10n.isEn ? 'Unsave' : 'Bỏ lưu')
                                     : (l10n.isEn ? 'Save for later' : 'Lưu để đi sau'),
                                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                               ),

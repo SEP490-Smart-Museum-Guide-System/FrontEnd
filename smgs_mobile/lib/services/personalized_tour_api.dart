@@ -1,6 +1,39 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'backend_api.dart';
 
 class PersonalizedTourApi {
+  static const _hiddenIdsKey = 'smgs_hidden_saved_route_ids';
+
+  static Future<Set<String>> getHiddenIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (prefs.getStringList(_hiddenIdsKey) ?? const <String>[]).toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static Future<void> hideSavedId(String id) async {
+    if (id.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = (prefs.getStringList(_hiddenIdsKey) ?? const <String>[]).toSet();
+      list.add(id);
+      await prefs.setStringList(_hiddenIdsKey, list.toList());
+    } catch (_) {}
+  }
+
+  static Future<void> unhideSavedId(String id) async {
+    if (id.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = (prefs.getStringList(_hiddenIdsKey) ?? const <String>[]).toSet();
+      if (list.remove(id)) {
+        await prefs.setStringList(_hiddenIdsKey, list.toList());
+      }
+    } catch (_) {}
+  }
+
   static Future<List<Map<String, dynamic>>> interests(int museumId) async =>
       (await BackendApi.request(
                 'personalized-tours/interests?museumId=$museumId',
@@ -25,16 +58,33 @@ class PersonalizedTourApi {
     ),
   );
 
-  static Future<Map<String, dynamic>> save(String id) async =>
-      Map<String, dynamic>.from(
-        await BackendApi.request(
-          'personalized-tours',
-          method: 'POST',
-          body: {'recommendationId': id},
-        ),
-      );
+  static Future<Map<String, dynamic>> save(String id) async {
+    await unhideSavedId('ai:$id');
+    return Map<String, dynamic>.from(
+      await BackendApi.request(
+        'personalized-tours',
+        method: 'POST',
+        body: {'recommendationId': id},
+      ),
+    );
+  }
 
-  static Future<List<Map<String, dynamic>>> saved() async =>
-      (await BackendApi.request('personalized-tours/me?pageSize=20') as List)
-          .cast<Map<String, dynamic>>();
+  static Future<void> unsave(String id) async {
+    await hideSavedId('ai:$id');
+    try {
+      await BackendApi.request(
+        'personalized-tours/$id',
+        method: 'DELETE',
+      );
+    } catch (_) {
+      // Backend might not expose DELETE yet on remote server; local hide ensures immediate removal.
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> saved() async {
+    final hidden = await getHiddenIds();
+    final list = (await BackendApi.request('personalized-tours/me?pageSize=20') as List)
+        .cast<Map<String, dynamic>>();
+    return list.where((p) => !hidden.contains('ai:${p['id']}')).toList();
+  }
 }
