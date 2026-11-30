@@ -806,7 +806,6 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                 ),
         ),
       ),
-      const Spacer(),
       // Right Dock: Floor Switcher + Zoom In / Out / Fit Controls + QR Locate
       Align(
         alignment: Alignment.centerRight,
@@ -1219,12 +1218,32 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   ),
                   Expanded(
                     child: Column(
-                      children: controls.sublist(0, controls.length - 1),
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        controls.first,
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: controls.sublist(1, controls.length - 1),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               )
-            : Column(children: controls),
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  controls.first,
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(children: controls.skip(1).toList()),
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }

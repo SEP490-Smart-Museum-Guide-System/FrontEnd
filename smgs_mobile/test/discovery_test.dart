@@ -537,7 +537,7 @@ void main() {
         );
         await tester.pump();
         await tester.pump();
-        expect(find.textContaining('Không thể tải dữ liệu'), findsOneWidget);
+        expect(find.textContaining('Hệ thống đang gặp sự cố'), findsOneWidget);
         expect(find.byType(PolylineLayer), findsNothing);
         expect(find.text('Thử lại xem đường đi'), findsOneWidget);
         final choose = find.text('Chọn điểm xuất phát');

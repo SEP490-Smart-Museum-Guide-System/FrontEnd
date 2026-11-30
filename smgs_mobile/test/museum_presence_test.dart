@@ -280,7 +280,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(routed, false);
           expect(find.text('Vị trí hiện tại của bạn'), findsWidgets);
-          await tester.tap(find.text('Chỉ đường'));
+          await tester.tap(find.text('Chỉ đường đến điểm này'));
           await tester.pumpAndSettle();
           expect(routed, true);
           expect(find.text('Kiểm tra điểm xuất phát'), findsNothing);

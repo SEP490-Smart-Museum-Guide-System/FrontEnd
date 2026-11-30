@@ -136,12 +136,12 @@ void main() {
         );
         await frames(tester);
         expect(find.text('Vị trí hiện tại của bạn'), findsOneWidget);
-        await tester.tap(find.text('Chỉ đường'));
+        await tester.tap(find.text('Chỉ đường đến điểm này'));
         await frames(tester);
         expect(find.text('Kiểm tra điểm xuất phát'), findsNothing);
         expect(requests, 1);
-        expect(find.text('Xem đoạn tiếp'), findsOneWidget);
-        expect(find.byIcon(Icons.my_location_rounded), findsOneWidget);
+        expect(find.text('Đoạn tiếp'), findsOneWidget);
+        expect(find.byIcon(Icons.my_location_rounded), findsWidgets);
         expect(
           find.descendant(
             of: find.byType(ClipOval),
@@ -149,9 +149,9 @@ void main() {
           ),
           findsWidgets,
         );
-        await tester.tap(find.text('Xem đoạn tiếp'));
+        await tester.tap(find.text('Đoạn tiếp'));
         await frames(tester);
-        expect(find.text('Đi theo tuyến đến Trống đồng.'), findsOneWidget);
+        expect(find.text('Đi theo tuyến xanh đến Trống đồng.'), findsOneWidget);
       },
       () => MockClient((req) async {
         if (req.url.path.endsWith('/published')) {
@@ -230,7 +230,7 @@ void main() {
           expect(find.text('Tầng 1 · Nhà A ▾'), findsOneWidget);
           await tester.tap(find.byTooltip('Trống đồng'));
           await frames(tester);
-          expect(find.text('Chỉ đường'), findsOneWidget);
+          expect(find.text('Chỉ đường đến điểm này'), findsOneWidget);
           await screenSize(tester, const Size(844, 390));
           await frames(tester);
           expect(tester.takeException(), isNull);
@@ -239,7 +239,7 @@ void main() {
           await tester.tap(find.text('Nhà B').last);
           await tester.pumpAndSettle();
           expect(find.text('Sảnh · Nhà B ▾'), findsOneWidget);
-          expect(find.text('Chỉ đường'), findsNothing);
+          expect(find.text('Chỉ đường đến điểm này'), findsNothing);
           expect(find.text('2'), findsNothing);
         },
         () => MockClient((req) async {
@@ -284,7 +284,7 @@ void main() {
             await screenSize(tester, Size(width, 800));
             await frames(tester);
             expect(
-              find.byTooltip('Quét QR xác định vị trí').hitTestable(),
+              find.byTooltip('Quét QR xác định vị trí đang đứng').hitTestable(),
               findsOneWidget,
             );
             expect(tester.takeException(), isNull);

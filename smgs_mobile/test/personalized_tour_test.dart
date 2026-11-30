@@ -7,6 +7,7 @@ import 'package:smgs_mobile/models/museum.dart';
 import 'package:smgs_mobile/services/app_services.dart';
 import 'package:smgs_mobile/services/visitor_experience_api.dart';
 import 'package:smgs_mobile/screens/tours/personalized_tour_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_services.dart';
 import 'widget_test.dart' show host, screenSize, tapText;
 
@@ -25,6 +26,7 @@ http.Response response(dynamic value, {int status = 200}) => http.Response(
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppServices.catalog = TestTourCatalog();
     VisitorSession.clear();
   });
@@ -159,7 +161,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('LỘ TRÌNH AI ĐỘC BẢN'), findsOneWidget);
+      expect(find.text('LỘ TRÌNH AI CÁ NHÂN HÓA'), findsOneWidget);
       expect(find.text('Sơ đồ bảo tàng số'), findsOneWidget);
       expect(find.textContaining('AI đã thiết kế xong lộ trình 2 trạm'), findsOneWidget);
     },

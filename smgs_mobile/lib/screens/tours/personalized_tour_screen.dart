@@ -2364,6 +2364,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                 const SizedBox(width: 10),
                 // Title & Summary on clean single lines (never wraps awkwardly)
                 Expanded(
+                  flex: 2,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -2411,7 +2412,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                   )
                 else ...[
                   Flexible(
-                    flex: 0,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -3866,11 +3866,13 @@ class _PersonalizedTourDetailScreenState
             color: AppColors.mutedGold.withValues(alpha: 0.5),
           ),
           const SizedBox(width: 14),
-          Text(
-            l10n.isEn ? 'Proceed to next stop' : 'Di chuyển sang điểm tiếp theo',
-            style: AppTextStyles.caption.copyWith(
-              color: AppColors.darkBrown.withValues(alpha: 0.5),
-              fontSize: 11,
+          Expanded(
+            child: Text(
+              l10n.isEn ? 'Proceed to next stop' : 'Di chuyển sang điểm tiếp theo',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.darkBrown.withValues(alpha: 0.5),
+                fontSize: 11,
+              ),
             ),
           ),
         ],
