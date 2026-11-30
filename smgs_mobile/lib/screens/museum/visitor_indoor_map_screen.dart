@@ -644,6 +644,62 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     );
   }
 
+  void _zoomBy(double factor) {
+    if (_map == null) return;
+    final matrix = _transformController.value.clone();
+    final currentScale = matrix.entry(0, 0);
+    final targetScale = (currentScale * factor).clamp(0.05, 4.0);
+    final appliedFactor = targetScale / currentScale;
+    final size = MediaQuery.of(context).size;
+    final focalX = size.width / 2;
+    final focalY = (size.height - kToolbarHeight) * 0.42;
+
+    final tx = matrix.entry(0, 3);
+    final ty = matrix.entry(1, 3);
+    final nextTx = focalX - (focalX - tx) * appliedFactor;
+    final nextTy = focalY - (focalY - ty) * appliedFactor;
+
+    _transformController.value = Matrix4.identity()
+      ..translateByDouble(nextTx, nextTy, 0, 1)
+      ..scaleByDouble(targetScale, targetScale, 1, 1);
+  }
+
+  Widget _mapControlButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    bool primary = false,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: primary ? AppColors.deepBurgundy : Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: primary
+                ? AppColors.deepBurgundy
+                : AppColors.mutedGold.withValues(alpha: 0.35),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: Icon(
+              icon,
+              size: 20,
+              color: primary ? AppColors.antiqueIvory : AppColors.darkBrown,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Map? _selectedArtifact;
   Widget _controls(IndoorMarker? position) {
     final floor = _floor;
@@ -672,12 +728,24 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     });
     final floorLabel = _location(floor);
     final controls = <Widget>[
+      // Top Pill: Current Floor & Building Selector
       Align(
         alignment: Alignment.topCenter,
-        child: Material(
-          color: Colors.white,
-          elevation: 1,
-          borderRadius: BorderRadius.circular(VisitorRadius.full),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(VisitorRadius.full),
+            border: Border.all(
+              color: AppColors.mutedGold.withValues(alpha: 0.45),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.08),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
           child: buildings.length > 1
               ? PopupMenuButton<String>(
                   tooltip: 'Chọn tòa nhà',
@@ -689,258 +757,447 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                       PopupMenuItem(value: b, child: Text(b)),
                   ],
                   child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Text('$floorLabel ▾'),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.layers_outlined,
+                          size: 15,
+                          color: AppColors.deepBurgundy,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '$floorLabel ▾',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.darkBrown,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 6,
+                    vertical: 8,
                   ),
-                  child: Text(floorLabel.isEmpty ? _map!.name : floorLabel),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.layers_outlined,
+                        size: 15,
+                        color: AppColors.deepBurgundy,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        floorLabel.isEmpty ? _map!.name : floorLabel,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.darkBrown,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
         ),
       ),
       const Spacer(),
-      if (floors.isNotEmpty)
-        Align(
-          alignment: Alignment.centerRight,
-          child: Material(
-            color: Colors.white,
-            elevation: 2,
-            borderRadius: BorderRadius.circular(VisitorRadius.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('TẦNG', style: TextStyle(fontSize: 10)),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * .16,
+      // Right Dock: Floor Switcher + Zoom In / Out / Fit Controls + QR Locate
+      Align(
+        alignment: Alignment.centerRight,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (floors.isNotEmpty) ...[
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.96),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.mutedGold.withValues(alpha: 0.4),
                   ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        for (final f in floors)
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              backgroundColor: f['id'] == _currentMapId
-                                  ? AppColors.deepBurgundy
-                                  : null,
-                              foregroundColor: f['id'] == _currentMapId
-                                  ? Colors.white
-                                  : AppColors.darkBrown,
-                              minimumSize: const Size(44, 44),
-                            ),
-                            onPressed: () => _switch(f['id']),
-                            child: Text(
-                              f['levelNo']?.toString() ??
-                                  f['floorName'] ??
-                                  f['name'],
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ),
-      if (_hasLocationScan)
-        Card(
-          color: const Color(0xFFE6EFFF),
-          child: ListTile(
-            dense: true,
-            leading: const Icon(Icons.my_location, color: Color(0xFF1746A2)),
-            title: const Text(
-              'Vị trí hiện tại của bạn',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1746A2),
-              ),
-            ),
-            subtitle: Text(
-              [
-                _lastPosition?['floorName'],
-                _lastPosition?['label'],
-              ].whereType<String>().join(' · '),
-            ),
-          ),
-        ),
-      if (_routeSegments.isNotEmpty)
-        Card(
-          child: ListTile(
-            title: Text(_routeSegments[_segmentIndex]['mapName'] as String),
-            subtitle: Text(
-              _segmentIndex + 1 < _routeSegments.length
-                  ? 'Đi đến ${_routeSegments[_segmentIndex]['connectorLabel']} '
-                        'để sang ${_routeSegments[_segmentIndex + 1]['mapName']}.'
-                  : 'Đi theo tuyến đến ${_journeyDestination?.label ?? 'điểm đến'}.',
-            ),
-            leading: _segmentIndex > 0
-                ? IconButton(
-                    tooltip: 'Xem đoạn trước',
-                    onPressed: () => _openRouteSegment(_segmentIndex - 1),
-                    icon: const Icon(Icons.arrow_back),
-                  )
-                : null,
-            trailing: _segmentIndex + 1 < _routeSegments.length
-                ? TextButton(
-                    onPressed: () => _openRouteSegment(_segmentIndex + 1),
-                    child: const Text('Xem đoạn tiếp'),
-                  )
-                : null,
-          ),
-        ),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          Expanded(
-            child:
-                !_hasLocationScan &&
-                    _routeSegments.isEmpty &&
-                    position == null &&
-                    selected == null
-                ? Card(
-                    margin: EdgeInsets.zero,
-                    color: VisitorColors.surface1,
-                    surfaceTintColor: Colors.transparent,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(VisitorRadius.md),
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'TẦNG',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: AppColors.secondaryText,
                         ),
-                        child: const Row(
+                      ),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * .18,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
                           children: [
-                            Icon(
-                              Icons.info_outline,
-                              size: 16,
-                              color: AppColors.deepBurgundy,
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Quét QR để biết bạn đang đứng ở đâu trên sơ đồ.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  height: 1.3,
-                                  color: AppColors.darkBrown,
+                            for (final f in floors)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 2),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => _switch(f['id']),
+                                  child: Container(
+                                    width: 36,
+                                    height: 36,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: f['id'] == _currentMapId
+                                          ? AppColors.deepBurgundy
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      f['levelNo']?.toString() ??
+                                          f['floorName'] ??
+                                          f['name'],
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: f['id'] == _currentMapId
+                                            ? Colors.white
+                                            : AppColors.darkBrown,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
                         ),
                       ),
                     ),
-                  )
-                : const SizedBox(),
-          ),
-          const SizedBox(width: 12),
-          SizedBox.square(
-            dimension: 48,
-            child: FloatingActionButton(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(VisitorRadius.md),
+                  ],
+                ),
               ),
-              heroTag: null,
-              tooltip: 'Quét QR xác định vị trí',
-              backgroundColor: AppColors.deepBurgundy,
-              foregroundColor: Colors.white,
-              onPressed: _scan,
-              child: const Icon(Icons.qr_code_scanner, size: 23),
+              const SizedBox(height: 10),
+            ],
+            // Zoom & Fit Group (Like Google Maps / Apple Maps)
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.mutedGold.withValues(alpha: 0.4),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(3),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _mapControlButton(
+                    icon: Icons.add_rounded,
+                    tooltip: 'Phóng to sơ đồ',
+                    onTap: () => _zoomBy(1.35),
+                  ),
+                  const SizedBox(height: 3),
+                  _mapControlButton(
+                    icon: Icons.remove_rounded,
+                    tooltip: 'Thu nhỏ sơ đồ',
+                    onTap: () => _zoomBy(1 / 1.35),
+                  ),
+                  const SizedBox(height: 3),
+                  _mapControlButton(
+                    icon: Icons.center_focus_strong_rounded,
+                    tooltip: 'Căn giữa vừa khung hình',
+                    onTap: _fitMap,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            _mapControlButton(
+              icon: Icons.qr_code_scanner_rounded,
+              tooltip: 'Quét QR xác định vị trí đang đứng',
+              onTap: _scan,
+              primary: true,
+            ),
+          ],
+        ),
       ),
-      if (selected != null)
-        Card(
-          color: Colors.white,
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(VisitorRadius.xl),
+      if (_hasLocationScan) ...[
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEFF6FF),
+            borderRadius: BorderRadius.circular(VisitorRadius.lg),
+            border: Border.all(color: const Color(0xFFBFDBFE)),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              children: [
-                Row(
+          child: Row(
+            children: [
+              const Icon(Icons.my_location_rounded, size: 18, color: Color(0xFF1D4ED8)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _thumbnail(artifact?['id'] ?? selected.artifactId),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            artifact?['name'] ?? selected.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.titleMedium,
-                          ),
-                          if (location.isNotEmpty)
-                            Text(
-                              location,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption,
-                            ),
-                        ],
+                    const Text(
+                      'Vị trí hiện tại của bạn',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1E3A8A),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Đóng',
-                      onPressed: () => setState(() {
-                        _journeyDestination = null;
-                        _journeyTargetMapId = null;
-                        _selectedDestination = null;
-                        _selectedArtifact = null;
-                        _routeRequest++;
-                        _routeNodeIds = [];
-                        _routeError = null;
-                      }),
-                      icon: const Icon(Icons.close),
+                    Text(
+                      [
+                        _lastPosition?['floorName'],
+                        _lastPosition?['label'],
+                      ].whereType<String>().join(' · '),
+                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF1E40AF)),
                     ),
                   ],
                 ),
-                if (selected.isDestination && selected.nodeId != null)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: _startDirections,
-                        icon: const Icon(Icons.directions_walk),
-                        label: const Text('Chỉ đường'),
-                      ),
-                      IconButton(
-                        tooltip: 'Ưu tiên lối đi dễ tiếp cận',
-                        isSelected: _accessibleOnly,
-                        icon: const Icon(Icons.accessible),
-                        onPressed: () {
-                          setState(() => _accessibleOnly = !_accessibleOnly);
-                          if (_routeNodeIds.isNotEmpty) _recalculateRoute();
-                        },
-                      ),
-                    ],
-                  ),
-                if (_routeError != null)
-                  Text(
-                    _routeError!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-              ],
+              ),
+            ],
+          ),
+        ),
+      ],
+      if (_routeSegments.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(VisitorRadius.lg),
+            border: Border.all(color: AppColors.mutedGold.withValues(alpha: 0.45)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              if (_segmentIndex > 0)
+                IconButton(
+                  tooltip: 'Xem đoạn trước',
+                  onPressed: () => _openRouteSegment(_segmentIndex - 1),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _routeSegments[_segmentIndex]['mapName'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _segmentIndex + 1 < _routeSegments.length
+                          ? 'Đi đến ${_routeSegments[_segmentIndex]['connectorLabel']} để sang ${_routeSegments[_segmentIndex + 1]['mapName']}.'
+                          : 'Đi theo tuyến xanh đến ${_journeyDestination?.label ?? 'điểm đến'}.',
+                      style: AppTextStyles.caption,
+                    ),
+                  ],
+                ),
+              ),
+              if (_segmentIndex + 1 < _routeSegments.length)
+                TextButton(
+                  onPressed: () => _openRouteSegment(_segmentIndex + 1),
+                  child: const Text('Đoạn tiếp'),
+                ),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 10),
+      if (!_hasLocationScan &&
+          _routeSegments.isEmpty &&
+          position == null &&
+          selected == null)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(VisitorRadius.lg),
+            border: Border.all(
+              color: AppColors.mutedGold.withValues(alpha: 0.38),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.06),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: const Row(
+            children: [
+              Icon(
+                Icons.touch_app_rounded,
+                size: 18,
+                color: AppColors.deepBurgundy,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Chạm vào điểm ghim hiện vật để xem chỉ đường, hoặc dùng nút + / − bên phải để phóng to sơ đồ.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.35,
+                    color: AppColors.darkBrown,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (selected != null)
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(VisitorRadius.xl),
+            border: Border.all(
+              color: AppColors.mutedGold.withValues(alpha: 0.45),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _thumbnail(artifact?['id'] ?? selected.artifactId, size: 54),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.deepBurgundy.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            selected.type == 'artifact' ? 'ĐIỂM TRƯNG BÀY HIỆN VẬT' : 'ĐIỂM TRÊN SƠ ĐỒ',
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                              color: AppColors.deepBurgundy,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          artifact?['name'] ?? selected.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.cardTitle.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (location.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            location,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption.copyWith(
+                              color: AppColors.darkBrown.withValues(alpha: 0.72),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _journeyDestination = null;
+                      _journeyTargetMapId = null;
+                      _selectedDestination = null;
+                      _selectedArtifact = null;
+                      _routeRequest++;
+                      _routeNodeIds = [];
+                      _routeError = null;
+                    }),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+              if (selected.isDestination && selected.nodeId != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 44,
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.deepBurgundy,
+                      foregroundColor: AppColors.antiqueIvory,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                      ),
+                    ),
+                    onPressed: _startDirections,
+                    icon: const Icon(Icons.directions_walk_rounded, size: 19),
+                    label: const Text(
+                      'Chỉ đường đến điểm này',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+              if (_routeError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _routeError!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
     ];
