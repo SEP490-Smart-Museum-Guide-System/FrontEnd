@@ -8,6 +8,7 @@ import '../../services/app_preferences.dart';
 import '../../data/visit_store.dart';
 import '../../models/experience.dart';
 import '../../widgets/catalog_gate.dart';
+import '../staff/staff_gate_workspace.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -61,6 +62,9 @@ class _AuthGateState extends State<AuthGate> {
           if (user == null) return const AuthScreen();
           if (user.role == UserRole.visitor) {
             return CatalogGate(key: ValueKey(user.email));
+          }
+          if (user.role == UserRole.museumStaff) {
+            return StaffGateWorkspace(key: ValueKey(user.email));
           }
           return Scaffold(
             body: Center(

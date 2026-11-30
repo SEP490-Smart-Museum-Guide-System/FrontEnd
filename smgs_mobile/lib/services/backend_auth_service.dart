@@ -12,12 +12,17 @@ import 'notification_controller.dart';
 import 'token_manager.dart';
 
 class BackendAuthService extends AuthService {
+  static bool _isSupportedMobileRole(String role) =>
+      role == 'Visitor' || role == 'Museum Staff';
+
   BackendAuthService() {
     final saved = TokenManager.session;
-    if (saved != null && saved.role == 'Visitor') {
+    if (saved != null && _isSupportedMobileRole(saved.role)) {
       _user = saved.user;
       _scheduleExpiry(saved);
-      NotificationController.instance.init();
+      if (saved.role == 'Visitor') {
+        NotificationController.instance.init();
+      }
     }
   }
   VisitorUser? _user;
@@ -88,16 +93,18 @@ class BackendAuthService extends AuthService {
       throw const FormatException('Phản hồi xác thực từ máy chủ không hợp lệ.');
     }
     final session = AuthSession.fromJson(body!['data'] as Map<String, dynamic>);
-    if (session.role != 'Visitor') {
+    if (!_isSupportedMobileRole(session.role)) {
       throw Exception(
-        'Tài khoản nhân viên và quản trị viên vui lòng đăng nhập cổng nghiệp vụ web.',
+        'Tài khoản quản trị và kiểm duyệt vui lòng đăng nhập cổng nghiệp vụ web.',
       );
     }
     await TokenManager.saveSession(session);
     VisitorSession.clear();
     _user = session.user;
     _scheduleExpiry(session);
-    NotificationController.instance.init();
+    if (session.role == 'Visitor') {
+      NotificationController.instance.init();
+    }
     notifyListeners();
   }
 
