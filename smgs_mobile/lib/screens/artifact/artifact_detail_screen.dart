@@ -52,6 +52,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           visitId: visitId,
           direct: true,
           popOnSuccess: true,
+          expectedArtifactId: widget.artifact.id,
         ),
       ),
     );
@@ -62,10 +63,21 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
         SnackBar(
           content: Text(
             AppPreferences.instance.language == 'en'
-                ? 'Stop confirmed in your visit!'
-                : 'Đã xác nhận điểm dừng trong hành trình!',
+                ? 'Stop confirmed & content unlocked!'
+                : 'Đã xác nhận điểm dừng & mở khóa thuyết minh!',
           ),
           backgroundColor: const Color(0xFF2E7D32),
+        ),
+      );
+    } else if (scanned == false) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppPreferences.instance.language == 'en'
+                ? 'Scanned another exhibit. Scan "${widget.artifact.name}" QR to unlock this stop.'
+                : 'Bạn vừa quét mã của hiện vật khác. Hãy quét đúng mã QR của "${widget.artifact.name}" để mở khóa trạm này.',
+          ),
+          backgroundColor: AppColors.deepBurgundy,
         ),
       );
     }

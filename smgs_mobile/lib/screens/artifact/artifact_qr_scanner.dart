@@ -27,11 +27,13 @@ class ArtifactQrScanner extends StatefulWidget {
     this.direct = false,
     this.standalone = false,
     this.popOnSuccess = false,
+    this.expectedArtifactId,
   });
   final int? visitId;
   final bool direct;
   final bool standalone;
   final bool popOnSuccess;
+  final String? expectedArtifactId;
   @override
   State<ArtifactQrScanner> createState() => _ArtifactQrScannerState();
 }
@@ -143,7 +145,10 @@ class _ArtifactQrScannerState extends State<ArtifactQrScanner>
       if (mounted) showExplorationRewards(context, recognition);
       if (!mounted) return;
       if (widget.popOnSuccess) {
-        Navigator.of(context).pop(true);
+        final scannedId = data['id']?.toString();
+        final matchesExpected = widget.expectedArtifactId == null ||
+            widget.expectedArtifactId == scannedId;
+        Navigator.of(context).pop(matchesExpected);
         return;
       }
       await Navigator.of(context).push(

@@ -73,6 +73,30 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
 
   bool _showAllSavedRoutes = false;
 
+  String _formatSavedRouteTitle(Map<String, dynamic> p, AppLocalizations l10n) {
+    final isCurated = p['_itemKind'] == 'curated_saved';
+    if (isCurated) {
+      return (p['title'] ?? (l10n.isEn ? 'Saved Route' : 'Lộ trình đã lưu')).toString();
+    }
+    final interests = (p['interests'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    if (interests.isNotEmpty) {
+      final joined = interests.take(2).join(', ');
+      final extra = interests.length > 2 ? ' +${interests.length - 2}' : '';
+      return l10n.isEn ? 'AI Tour · $joined$extra' : 'Tour AI · $joined$extra';
+    }
+    final stops = (p['stops'] as List?) ?? const [];
+    if (stops.isNotEmpty && stops.first is Map && stops.first['name'] != null) {
+      return l10n.isEn
+          ? 'AI Tour · ${stops.first['name']}'
+          : 'Tour AI · ${stops.first['name']}';
+    }
+    return (p['museumName'] ?? (l10n.isEn ? 'AI Journey' : 'Hành trình AI cá nhân')).toString();
+  }
+
   String _resolveArtifactImageUrl(List<dynamic>? artifactIds) {
     if (artifactIds == null || artifactIds.isEmpty) return '';
     for (final rawId in artifactIds) {
@@ -1086,10 +1110,10 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                       borderRadius: BorderRadius.circular(VisitorRadius.lg),
                     ),
                   ),
-                  icon: Icon(isAllCompleted ? Icons.card_giftcard_rounded : Icons.navigation_rounded, size: 20),
+                  icon: Icon(isAllCompleted ? Icons.emoji_events_outlined : Icons.navigation_rounded, size: 20),
                   label: Text(
                     isAllCompleted
-                        ? (l10n.isEn ? 'Complete Tour & Get Rewards' : 'Hoàn tất chuyến đi & Nhận quà')
+                        ? (l10n.isEn ? 'Complete Tour & Claim Rewards' : 'Hoàn thành hành trình & Nhận thưởng')
                         : (l10n.isEn ? 'View Journey' : 'Xem hành trình'),
                     style: const TextStyle(
                       fontSize: 15,
@@ -1990,9 +2014,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               if (filterKind == 'curated' && !isCurated) return false;
               if (filterKind == 'ai' && isCurated) return false;
               if (keyword.isEmpty) return true;
-              final title = isCurated
-                  ? (p['title'] ?? '').toString().toLowerCase()
-                  : (p['museumName'] ?? '').toString().toLowerCase();
+              final title = _formatSavedRouteTitle(p, l10n).toLowerCase();
               return title.contains(keyword);
             }).toList();
 
@@ -2135,9 +2157,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                 itemBuilder: (_, idx) {
                                   final p = filtered[idx];
                                   final isCurated = p['_itemKind'] == 'curated_saved';
-                                  final title = isCurated
-                                      ? (p['title'] ?? (l10n.isEn ? 'Saved Route' : 'Lộ trình đã lưu')).toString()
-                                      : (p['museumName'] ?? (l10n.isEn ? 'Personal Journey' : 'Hành trình AI cá nhân')).toString();
+                                  final title = _formatSavedRouteTitle(p, l10n);
                                   final artifactIds = isCurated
                                       ? (p['artifactIds'] as List?)
                                       : (p['stops'] as List?);
@@ -2223,8 +2243,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                           const SizedBox(width: 6),
                                           IconButton(
                                             tooltip: l10n.isEn ? 'Remove from saved' : 'Bỏ lưu lộ trình này',
-                                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                                            padding: const EdgeInsets.all(8),
                                             icon: Icon(
                                               Icons.bookmark_remove_outlined,
                                               size: 20,
@@ -2298,10 +2318,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         final isLoading = snapshot.connectionState != ConnectionState.done;
         final rows = snapshot.data ?? const <Map<String, dynamic>>[];
         final latestTitle = rows.isNotEmpty
-            ? ((rows.first['_itemKind'] == 'curated_saved')
-                    ? (rows.first['title'] ?? '')
-                    : (rows.first['museumName'] ?? ''))
-                .toString()
+            ? _formatSavedRouteTitle(rows.first, l10n)
             : '';
 
         return InkWell(

@@ -36,7 +36,7 @@ class VisitProgressScreen extends StatefulWidget {
 class _VisitProgressScreenState extends State<VisitProgressScreen> {
   bool _busy = false;
   String? _error;
-  void _openMap(Map<String, dynamic> visit) {
+  void _openMap(Map<String, dynamic> visit, {int? nextArtifactId}) {
     openPage(
       context,
       VisitorDirectoryScreen(
@@ -45,6 +45,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
           visit['museumId'].toString(),
         ),
         visitId: widget.visitId,
+        initialArtifactId: nextArtifactId,
       ),
     );
   }
@@ -572,20 +573,26 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                   icon: Icons.qr_code_scanner,
                   onPressed: _busy
                       ? null
-                      : () {
+                      : () async {
                           VisitorSession.activeVisit = visit;
-                          openPage(
-                            context,
-                            ArtifactQrScanner(visitId: widget.visitId),
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ArtifactQrScanner(visitId: widget.visitId),
+                            ),
                           );
-                          reload();
+                          if (mounted) reload();
                         },
                 ),
                 const SizedBox(height: 10),
                 SecondaryButton(
                   label: l10n.isEn ? 'Directions on Museum Map' : 'Chỉ đường trên sơ đồ bảo tàng',
                   icon: Icons.map_outlined,
-                  onPressed: () => _openMap(visit),
+                  onPressed: () {
+                    final nextStop = stops.where((s) => s['lastVisitedAt'] == null).firstOrNull ??
+                        (stops.isNotEmpty ? stops.first : null);
+                    final nextArtId = (nextStop?['artifactId'] as num?)?.toInt();
+                    _openMap(visit, nextArtifactId: nextArtId);
+                  },
                 ),
                 const SizedBox(height: 10),
                 if (totalCount == 0 || isAllCompleted)

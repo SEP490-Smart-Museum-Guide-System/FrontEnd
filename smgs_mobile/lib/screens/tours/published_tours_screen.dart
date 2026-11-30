@@ -5,6 +5,7 @@ import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../services/backend_api.dart';
 import '../../services/app_services.dart';
+import '../../services/personalized_tour_api.dart';
 import '../../services/visitor_experience_api.dart';
 import '../museum/visit_progress_screen.dart';
 import '../museum/visitor_directory_screen.dart';
@@ -949,8 +950,49 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   bool _busy = false;
   String? _error;
   bool _isDescriptionExpanded = false;
+  int? _matchingActiveVisitId;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkActiveVisit();
+  }
+
+  Future<void> _checkActiveVisit() async {
+    final existing = VisitorSession.activeVisit;
+    if (existing != null &&
+        existing['tourId'] == widget.tourId &&
+        existing['status'] == 'InProgress') {
+      if (mounted) {
+        setState(() => _matchingActiveVisitId = existing['id'] as int?);
+      }
+      return;
+    }
+
+    try {
+      final list = await BackendApi.list('visits/me?status=InProgress');
+      final matched = list.cast<Map<String, dynamic>>().firstWhere(
+        (v) => v['tourId'] == widget.tourId,
+        orElse: () => <String, dynamic>{},
+      );
+      if (mounted) {
+        setState(() {
+          _matchingActiveVisitId = matched.isNotEmpty ? (matched['id'] as int?) : null;
+        });
+      }
+    } catch (_) {}
+  }
 
   Future<void> _autoSaveAndStartTour(Map<String, dynamic> tour) async {
+    if (_matchingActiveVisitId != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VisitProgressScreen(visitId: _matchingActiveVisitId!),
+        ),
+      );
+      if (mounted) _checkActiveVisit();
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -971,6 +1013,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
           },
         );
         visit = Map<String, dynamic>.from(res as Map);
+        VisitorSession.activeVisit = visit;
       } else {
         // Tự động lưu lộ trình vào Hành trình cá nhân đã lưu khi khách bấm Bắt đầu chuyến tham quan mới
         try {
@@ -984,6 +1027,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               availableMinutes: minutes,
               topicIds: widget.selectedTopicIds,
             );
+            await PersonalizedTourApi.unhideSavedId('curated:${widget.tourId}');
           }
         } catch (_) {}
 
@@ -1000,6 +1044,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
             ),
           ),
         );
+        if (mounted) _checkActiveVisit();
       }
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
@@ -1795,7 +1840,9 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               height: 48,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.deepBurgundy,
+                  backgroundColor: _matchingActiveVisitId != null
+                      ? const Color(0xFF2E7D32)
+                      : AppColors.deepBurgundy,
                   foregroundColor: AppColors.antiqueIvory,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
@@ -1804,13 +1851,19 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                 ),
                 onPressed: _busy ? null : () => _autoSaveAndStartTour(tour),
                 icon: Icon(
-                  _busy ? Icons.hourglass_empty : Icons.play_arrow_rounded,
+                  _busy
+                      ? Icons.hourglass_empty
+                      : (_matchingActiveVisitId != null
+                          ? Icons.navigation_rounded
+                          : Icons.play_arrow_rounded),
                   size: 20,
                 ),
                 label: Text(
                   _busy
                       ? (l10n.isEn ? 'Starting…' : 'Đang bắt đầu…')
-                      : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan'),
+                      : (_matchingActiveVisitId != null
+                          ? (l10n.isEn ? 'Continue Curated Tour' : 'Tiếp tục hành trình đang đi')
+                          : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan')),
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
