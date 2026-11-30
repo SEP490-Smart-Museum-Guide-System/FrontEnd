@@ -169,7 +169,7 @@ class _TourRewardSuccessSheet extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Điểm tích lũy từ việc đi theo Tour và trả lời Quiz dùng để đổi Voucher hoặc nhận Quà lưu niệm tại Quầy Lễ tân Bảo tàng.',
+            'Điểm tích lũy từ việc hoàn thành Tour và trả lời Quiz dùng để đổi Voucher ưu đãi mua vé & gói dịch vụ trên ứng dụng.',
             textAlign: TextAlign.center,
             style: AppTextStyles.bodySmall.copyWith(
               color: AppColors.secondaryText,
@@ -238,15 +238,6 @@ class _TourRewardSuccessSheet extends StatelessWidget {
           ],
           const SizedBox(height: 18),
           PrimaryButton(
-            label: 'Mở phiếu đổi quà lưu niệm tại quầy',
-            icon: Icons.card_giftcard_rounded,
-            onPressed: () {
-              Navigator.of(context).pop();
-              showCounterSouvenirPass(context);
-            },
-          ),
-          const SizedBox(height: 8),
-          SecondaryButton(
             label: 'Đóng',
             onPressed: () => Navigator.of(context).pop(),
           ),
