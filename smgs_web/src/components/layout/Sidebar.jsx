@@ -34,7 +34,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
 
   const museumArtifactIds = new Set(artifacts.filter(item => item.museumId === currentMuseum?.id).map(item => item.id));
   const pendingCuration = curationQueue.filter(c => c.status === 'pending_review' && (String(c.museumId) === String(currentMuseum?.id) || museumArtifactIds.has(c.targetArtifactId))).length;
-  const pendingReviews = reviews.filter(r => r.status === 'pending_reply' && r.museumName === currentMuseum?.name).length;
+  const pendingReviews = reviews.filter(r => r.status === 'pending_reply' && (r.museumId != null && currentMuseum?.id != null ? Number(r.museumId) === Number(currentMuseum.id) : r.museumName === currentMuseum?.name)).length;
 
   // Navigation schema per role
   const getNavSections = () => {
@@ -118,7 +118,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
 
   const original = getNavSections().flatMap(section => section.items);
   const groups = currentRole === 'administrator' ? [
-    ['Tổng quan & quản trị', ['overview', 'museums', 'users']],
+    ['Tổng quan & quản trị', ['overview', 'museums', 'users', 'audit']],
     ['Nội dung & trải nghiệm', ['artifacts', 'indoor_maps', 'topics', 'ai_studio', 'question_bank', 'badges']],
     ['Kinh doanh & giao dịch', ['transactions']],
   ] : currentRole === 'museumStaff' ? [

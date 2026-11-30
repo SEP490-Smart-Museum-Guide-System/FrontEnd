@@ -74,7 +74,7 @@ export async function generateSpeechApi({ text, speed = 1.0, language = 'vi-VN' 
   const response = await getTtsResponse(cleanText, language);
 
   if (!response.ok) {
-    let errorDetail = `Lỗi tạo thuyết minh âm thanh (${response.status})`;
+    let errorDetail = 'Lỗi tạo thuyết minh âm thanh.';
     try {
       const errJson = await response.json();
       if (errJson?.detail || errJson?.message) errorDetail = errJson.detail || errJson.message;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkVisionHealthApi } from '../src/services/visionApi.js';
-import { getScanJobStatusApi, submitScanJobApi } from '../src/services/scan3dApi.js';
+import { checkScanHealthApi, getScanJobStatusApi, submitScanJobApi } from '../src/services/scan3dApi.js';
 
 test('Vision health reads the backend envelope using user authentication', async t => {
   const previousStorage = globalThis.localStorage;
@@ -39,4 +39,19 @@ test('five artifact photos are submitted as one scan job', async t => {
   const job = await submitScanJobApi({ artifactId: 7, files: Array.from({ length: 5 }, () => new Blob(['fixture'], { type: 'image/png' })) });
   assert.equal(job.scanJobId, 'five-photo-job');
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('3D scan health reads the BE monitoring gateway using user authentication', async t => {
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => 'staff-token' };
+  t.after(() => { globalThis.localStorage = previousStorage; });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/monitoring/scan-health');
+    assert.equal(options.headers.Authorization, 'Bearer staff-token');
+    assert.equal(options.headers['X-Service-Key'], undefined);
+    return new Response(JSON.stringify({ data: { status: 'ok', colmap_available: true } }));
+  });
+  const health = await checkScanHealthApi();
+  assert.equal(health.ok, true);
+  assert.equal(health.colmapAvailable, true);
 });

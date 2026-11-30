@@ -127,11 +127,11 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
     });
     try {
       final rawBody = _body.text.trim();
-      final shortOrder = _category == 'refund' && _selectedOrderId != null
-          ? _shortOrderId(_selectedOrderId!)
+      final orderRef = _category == 'refund' && _selectedOrderId != null
+          ? _selectedOrderId!.trim()
           : '';
-      final payloadBody = shortOrder.isNotEmpty
-          ? '[Mã đơn: #$shortOrder]\n$rawBody'
+      final payloadBody = orderRef.isNotEmpty
+          ? '[Mã đơn: #$orderRef]\n$rawBody'
           : rawBody;
       await BackendApi.request(
         'complaints',

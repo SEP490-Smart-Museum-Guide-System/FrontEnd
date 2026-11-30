@@ -33,18 +33,10 @@ function reportScanEvent(artifactId, action, status, latencyMs, summary, detail 
  */
 export async function checkScanHealthApi() {
   try {
-    const response = await fetch(`${SCAN_BASE}/health`, {
-      method: 'GET',
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(4000)
-    });
-    if (!response.ok) {
-      return { ok: false, status: `HTTP ${response.status}` };
-    }
-    const data = await response.json();
+    const data = await backend('monitoring/scan-health', { timeoutMs: 6000 });
     return {
-      ok: data?.status === 'ok',
-      status: data?.status || 'unknown',
+      ok: data?.status === 'ok' || data?.ready === true,
+      status: data?.status || (data?.ready ? 'ok' : 'unknown'),
       colmapAvailable: data?.colmap_available ?? false
     };
   } catch (error) {

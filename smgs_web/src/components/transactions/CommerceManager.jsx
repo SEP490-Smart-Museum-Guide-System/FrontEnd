@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { backend, allPages } from '../../services/backend';
+import { apiErrorMessage } from '../../services/apiErrors';
 import { getAuthToken } from '../../services/auth';
 import { Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAction, statusLabels } from '../common/BusinessUI';
 import { confirmAppDialog } from '../common/appDialogs';
@@ -30,10 +31,10 @@ function MuseumCommerce({ museumId }) {
     }
   }, [pendingNotificationTarget, setPendingNotificationTarget]);
   const data = useData(`commerce:${museumId}`, signal => Promise.all([
-    backend(`commerce/museums/${museumId}/resources`, { signal }).catch(err => { console.warn('Lỗi tải resources:', err); return []; }),
-    backend(`commerce/museums/${museumId}/products/manage`, { signal }).catch(err => { console.warn('Lỗi tải products:', err); return []; }),
-    allPages(`commerce/museums/${museumId}/orders`, { signal, pagedArray: true }).catch(err => { console.warn('Lỗi tải orders:', err); return []; }),
-    backend(`commerce/museums/${museumId}/admission-offers/manage`, { signal }).catch(err => { console.warn('Lỗi tải admission-offers:', err); return []; })
+    backend(`commerce/museums/${museumId}/resources`, { signal }),
+    backend(`commerce/museums/${museumId}/products/manage`, { signal }),
+    allPages(`commerce/museums/${museumId}/orders`, { signal, pagedArray: true }),
+    backend(`commerce/museums/${museumId}/admission-offers/manage`, { signal })
   ]), [[], [], [], []]);
   const [query, setQuery] = useState(''), action = useAction('Đã lưu thay đổi dịch vụ và giao dịch.');
   const refresh = () => { data.reload(); reloadApp(); };
@@ -223,6 +224,46 @@ const exportStatusLabels = {
   Failed: 'Thất bại'
 };
 
+function validateDateRange(from, to) {
+  if (!from || !to) return 'Vui lòng chọn đầy đủ từ ngày và đến ngày.';
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return 'Định dạng ngày không hợp lệ.';
+  }
+  if (end < start) return 'Đến ngày phải lớn hơn hoặc bằng từ ngày.';
+  const days = (end.getTime() - start.getTime()) / 86400000 + 1;
+  if (days > 366) return 'Khoảng thời gian báo cáo tối đa là 366 ngày.';
+  return '';
+}
+
+function toUtcEndIso(dateStr) {
+  const end = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(end.getTime())) return '';
+  end.setUTCDate(end.getUTCDate() + 1);
+  return end.toISOString();
+}
+
+function ExportRequestsCard({ requests, reportType }) {
+  const list = (requests || []).filter(r => !reportType || r.reportType === reportType).slice(0, 5);
+  if (!list.length) return null;
+  return (
+    <div className="card" style={{ marginTop: '16px', padding: '14px 16px' }}>
+      <strong style={{ fontSize: '0.88rem', display: 'block', marginBottom: '8px' }}>Lịch sử yêu cầu xuất báo cáo gần đây</strong>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem' }}>
+        {list.map(req => (
+          <div key={req.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+            <span>{req.reportType === 'revenue' ? 'Doanh thu' : 'Tham quan'} ({req.format.toUpperCase()}) · {new Date(req.createdAt).toLocaleString('vi-VN')}</span>
+            <span className={`badge-status ${req.status === 'Ready' ? 'badge-approved' : req.status === 'Failed' ? 'badge-rejected' : 'badge-pending'}`}>
+              {exportStatusLabels[req.status] || req.status}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 async function downloadCsvReport(museumId, payload) {
   const base = (import.meta.env?.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
   const token = getAuthToken();
@@ -236,7 +277,7 @@ async function downloadCsvReport(museumId, payload) {
   });
   if (!res.ok) {
     const errJson = await res.json().catch(() => null);
-    throw new Error(errJson?.message || 'Không thể xuất báo cáo CSV.');
+    throw new Error(apiErrorMessage(errJson, res.status));
   }
   const blob = await res.blob();
   const disposition = res.headers.get('content-disposition') || '';
@@ -265,11 +306,7 @@ function Revenue({ museumId }) {
   const [selectedCurrency, setSelectedCurrency] = useState(null);
   const [exporting, setExporting] = useState(false);
 
-  const endIso = (() => {
-    const end = new Date(`${range.to}T00:00:00Z`);
-    end.setUTCDate(end.getUTCDate() + 1);
-    return end.toISOString();
-  })();
+  const endIso = toUtcEndIso(range.to);
   const fromIso = `${range.from}T00:00:00Z`;
 
   const report = useData(
@@ -288,14 +325,21 @@ function Revenue({ museumId }) {
 
   const requestsData = useData(
     `report-requests:${museumId}`,
-    signal => backend(`commerce/museums/${museumId}/reports/requests`, { signal }).catch(() => []),
+    signal => backend(`commerce/museums/${museumId}/reports/requests`, { signal }),
     []
   );
 
   const handleExport = async () => {
+    const errMsg = validateDateRange(from, to);
+    if (errMsg) {
+      showToast(errMsg, 'warning');
+      return;
+    }
+    const exportFromIso = `${from}T00:00:00Z`;
+    const exportEndIso = toUtcEndIso(to);
     setExporting(true);
     try {
-      await downloadCsvReport(museumId, { reportType: 'revenue', format: 'csv', from: fromIso, to: endIso });
+      await downloadCsvReport(museumId, { reportType: 'revenue', format: 'csv', from: exportFromIso, to: exportEndIso });
       showToast('Đã tạo và tải xuống báo cáo doanh thu CSV.');
       requestsData.reload();
     } catch (err) {
@@ -308,7 +352,16 @@ function Revenue({ museumId }) {
 
   return (
     <>
-      <form className="business-toolbar" onSubmit={e => { e.preventDefault(); setRange({ from, to }); setSelectedCurrency(null); }}>
+      <form className="business-toolbar" onSubmit={e => {
+        e.preventDefault();
+        const errMsg = validateDateRange(from, to);
+        if (errMsg) {
+          showToast(errMsg, 'warning');
+          return;
+        }
+        setRange({ from, to });
+        setSelectedCurrency(null);
+      }}>
         <Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field>
         <Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field>
         <button className="btn btn-primary" type="submit">Xem báo cáo</button>
@@ -387,21 +440,7 @@ function Revenue({ museumId }) {
         </div>
       )}
 
-      {requestsData.data?.length > 0 && (
-        <div className="card" style={{ marginTop: '16px', padding: '14px 16px' }}>
-          <strong style={{ fontSize: '0.88rem', display: 'block', marginBottom: '8px' }}>Lịch sử yêu cầu xuất báo cáo gần đây</strong>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem' }}>
-            {requestsData.data.slice(0, 5).map(req => (
-              <div key={req.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                <span>{req.reportType === 'revenue' ? 'Doanh thu' : 'Tham quan'} ({req.format.toUpperCase()}) · {new Date(req.createdAt).toLocaleString('vi-VN')}</span>
-                <span className={`badge-status ${req.status === 'Ready' ? 'badge-approved' : req.status === 'Failed' ? 'badge-rejected' : 'badge-pending'}`}>
-                  {exportStatusLabels[req.status] || req.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <ExportRequestsCard requests={requestsData.data} reportType="revenue" />
     </>
   );
 }
@@ -418,11 +457,7 @@ function VisitReport({ museumId }) {
 
   const museumTours = (tours || []).filter(t => String(t.museumId) === String(museumId));
   const fromIso = `${range.from}T00:00:00Z`;
-  const endIso = (() => {
-    const end = new Date(`${range.to}T00:00:00Z`);
-    end.setUTCDate(end.getUTCDate() + 1);
-    return end.toISOString();
-  })();
+  const endIso = toUtcEndIso(range.to);
 
   const report = useData(
     `visit-report:${museumId}:${range.from}:${range.to}:${range.tourId}:${range.visitStatus}`,
@@ -434,20 +469,35 @@ function VisitReport({ museumId }) {
     }
   );
 
+  const requestsData = useData(
+    `report-requests:${museumId}:visits`,
+    signal => backend(`commerce/museums/${museumId}/reports/requests`, { signal }),
+    []
+  );
+
   const handleExport = async () => {
+    const errMsg = validateDateRange(from, to);
+    if (errMsg) {
+      showToast(errMsg, 'warning');
+      return;
+    }
+    const exportFromIso = `${from}T00:00:00Z`;
+    const exportEndIso = toUtcEndIso(to);
     setExporting(true);
     try {
       await downloadCsvReport(museumId, {
         reportType: 'visits',
         format: 'csv',
-        from: fromIso,
-        to: endIso,
-        tourId: range.tourId ? Number(range.tourId) : null,
-        visitStatus: range.visitStatus || null
+        from: exportFromIso,
+        to: exportEndIso,
+        tourId: tourId ? Number(tourId) : null,
+        visitStatus: visitStatus || null
       });
       showToast('Đã tạo và tải xuống báo cáo tham quan CSV.');
+      requestsData.reload();
     } catch (err) {
       showToast(err.message || 'Không thể xuất báo cáo tham quan.', 'warning');
+      requestsData.reload();
     } finally {
       setExporting(false);
     }
@@ -455,7 +505,15 @@ function VisitReport({ museumId }) {
 
   return (
     <>
-      <form className="business-toolbar" onSubmit={e => { e.preventDefault(); setRange({ from, to, tourId, visitStatus }); }}>
+      <form className="business-toolbar" onSubmit={e => {
+        e.preventDefault();
+        const errMsg = validateDateRange(from, to);
+        if (errMsg) {
+          showToast(errMsg, 'warning');
+          return;
+        }
+        setRange({ from, to, tourId, visitStatus });
+      }}>
         <Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field>
         <Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field>
         <Field label="Tuyến tham quan">
@@ -476,12 +534,23 @@ function VisitReport({ museumId }) {
           {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
         </button>
       </form>
-      <p className="business-muted">Các chỉ số tính trên lượt tham quan bắt đầu trong khoảng ngày đã chọn (UTC). Hiện vật được ghi nhận qua tiến độ tham quan, tối đa một lần trong mỗi lượt.</p>
+      <p className="business-muted">
+        Các chỉ số tính trên lượt tham quan bắt đầu trong khoảng ngày đã chọn (UTC). Lượt theo tour gồm tuyến tiêu chuẩn và lộ trình cá nhân hóa; mỗi hiện vật được tính tối đa 1 lần trong mỗi lượt.
+      </p>
       <LoadState resource={report}>
         {report.data && (
           <>
             <div className="business-grid">
-              {[[report.data.totalVisits, 'Lượt tham quan'], [report.data.uniqueVisitors, 'Khách duy nhất'], [report.data.guidedVisits, 'Lượt theo tour'], [report.data.completedVisits, 'Lượt hoàn thành'], [report.data.artifactViews, 'Lượt ghi nhận hiện vật']].map(([value, label]) => (
+              {[
+                [report.data.totalVisits, 'Lượt tham quan'],
+                [report.data.uniqueVisitors, 'Khách duy nhất'],
+                [report.data.guidedVisits, 'Lượt theo tour (Tổng)'],
+                ...(typeof report.data.standardTourVisits === 'number'
+                  ? [[report.data.standardTourVisits, 'Lượt tour tiêu chuẩn'], [report.data.personalizedTourVisits ?? 0, 'Lượt lộ trình cá nhân hóa']]
+                  : []),
+                [report.data.completedVisits, 'Lượt hoàn thành'],
+                [report.data.artifactViews, 'Lượt ghi nhận hiện vật']
+              ].map(([value, label]) => (
                 <article className="card business-card" key={label}><p className="business-stat">{value}</p><p>{label}</p></article>
               ))}
             </div>
@@ -500,6 +569,7 @@ function VisitReport({ museumId }) {
           </>
         )}
       </LoadState>
+      <ExportRequestsCard requests={requestsData.data} reportType="visits" />
     </>
   );
 }

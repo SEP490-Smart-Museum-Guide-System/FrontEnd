@@ -57,7 +57,7 @@ export default function RoleDashboard({ onNavigate }) {
     metrics: [
       [Users, formatNumber(d?.overview?.totalUsers ?? users.length), 'Tài khoản', d?.overview ? `${d.overview.activeUsers} đang kích hoạt` : 'Toàn hệ thống', 'burgundy'],
       [Building2, formatNumber(d?.overview?.totalMuseums ?? museums.length), 'Bảo tàng', d?.overview ? `${d.overview.activeMuseums} đang mở cửa` : 'Đang kết nối', 'gold'],
-      [CreditCard, d?.commerce?.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : fallbackRevenueText, 'Doanh thu ròng', d?.commerce ? `${d.commerce.totalPaidOrders || 0} đơn thanh toán` : 'Theo báo cáo máy chủ · UTC', 'green'],
+      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : 'Chưa phát sinh') : fallbackRevenueText, 'Doanh thu ròng', d?.commerce ? `${d.commerce.totalPaidOrders || 0} đơn thanh toán` : 'Theo báo cáo máy chủ · UTC', 'green'],
       [Sparkles, d?.engagement ? `${d.engagement.chatbotSupportRatePercent}%` : formatNumber(pending.length), d?.engagement ? 'Hỗ trợ AI thành công' : 'Chờ kiểm duyệt', d?.engagement ? `${d.engagement.supportedChatbotAnswers}/${d.engagement.totalChatbotQuestions} câu hỏi` : 'Nội dung chưa xuất bản', 'blue']
     ],
     listTitle: 'Giao dịch gần đây',
@@ -134,7 +134,7 @@ export default function RoleDashboard({ onNavigate }) {
       [Layers, formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length), 'Hiện vật', `${d?.catalog?.premiumArtifacts || 0} hiện vật cao cấp`, 'burgundy'],
       [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', `${d?.visitsAndEngagement?.totalVisits || 0} lượt tham quan`, 'green'],
       [Sparkles, formatNumber(d?.visitsAndEngagement?.totalChatbotQuestions ?? 0), 'Câu hỏi AI tại chỗ', `${d?.visitsAndEngagement?.supportedChatbotAnswers || 0} trả lời tốt`, 'gold'],
-      [CreditCard, d?.commerce?.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : fallbackRevenueText, 'Doanh thu bảo tàng', `${d?.commerce?.totalPaidOrders || 0} đơn đã thanh toán`, 'blue']
+      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : 'Chưa phát sinh') : fallbackRevenueText, 'Doanh thu bảo tàng', `${d?.commerce?.totalPaidOrders || 0} đơn đã thanh toán`, 'blue']
     ],
     listTitle: d?.visitsAndEngagement?.topScannedArtifacts?.length ? 'Top hiện vật quét nhiều nhất' : 'Hiện vật đang quản lý',
     listAction: ['Xem kho hiện vật', 'artifacts'],

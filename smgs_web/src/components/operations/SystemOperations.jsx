@@ -54,9 +54,9 @@ const statusLabels = {
 
 function extractOrderRef(text) {
   if (!text) return '';
-  const tagMatch = String(text).match(/\[Mã đơn(?: hàng)?:\s*#?([0-9a-f]{8})(?:-[0-9a-f-]+)?\]/i);
+  const tagMatch = String(text).match(/\[Mã đơn(?: hàng)?:\s*#?([0-9a-f]{8}(?:-[0-9a-f-]+)?)\]/i);
   if (tagMatch) return tagMatch[1].toLowerCase();
-  const uuidMatch = String(text).match(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i);
+  const uuidMatch = String(text).match(/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i);
   if (uuidMatch) return uuidMatch[1].toLowerCase();
   const hashMatch = String(text).match(/#([0-9a-f]{8})\b/i);
   return hashMatch ? hashMatch[1].toLowerCase() : '';
@@ -71,6 +71,7 @@ function formatComplaintBody(text) {
 
 export default function SystemOperations({ mode = 'support' }) {
   const {
+    currentRole,
     systemCases,
     updateSystemCase,
     setActiveTab,
@@ -83,6 +84,7 @@ export default function SystemOperations({ mode = 'support' }) {
     setPendingNotificationTarget
   } = useApp();
 
+  const canManageSupport = currentRole === 'systemStaff';
   const [selectedCase, setSelectedCase] = useState(null);
 
   useEffect(() => {
@@ -98,6 +100,9 @@ export default function SystemOperations({ mode = 'support' }) {
   }, [pendingNotificationTarget, setPendingNotificationTarget]);
   const [filter, setFilter] = useState('open');
   const [notes, setNotes] = useState({});
+  const [modNotes, setModNotes] = useState({});
+  const [busyCaseId, setBusyCaseId] = useState(null);
+  const [busyReviewId, setBusyReviewId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [logFilter, setLogFilter] = useState('unsupported'); // 'unsupported' | 'all' | 'supported'
   const [logPage, setLogPage] = useState(1);
@@ -202,18 +207,41 @@ export default function SystemOperations({ mode = 'support' }) {
                 <p style={{ margin: '4px 0 10px', fontSize: '0.85rem', color: 'var(--color-charcoal-800)', lineHeight: 1.5 }}>
                   "{item.comment}"
                 </p>
-                <div className="operations-case-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '10px' }}>
-                  <small style={{ color: 'var(--color-charcoal-500)' }}>
+                {item.moderationNote && (
+                  <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: 'var(--color-burgundy-800)', background: '#FFFDF8', padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--color-paper-border)' }}>
+                    <strong>Ghi chú kiểm duyệt:</strong> {item.moderationNote}
+                  </p>
+                )}
+                <div className="operations-case-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '10px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <small style={{ color: 'var(--color-charcoal-500)', marginRight: 'auto' }}>
                     {item.targetName || `Lượt tham quan #${item.visitId}`} · Ngày gửi: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : (item.date || '—')}
                   </small>
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ minWidth: '200px', maxWidth: '280px', height: '32px', fontSize: '0.78rem' }}
+                    placeholder="Ghi chú kiểm duyệt (tùy chọn)..."
+                    value={modNotes[item.id] || ''}
+                    onChange={e => setModNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
+                  />
                   <button
                     className={`btn btn-sm ${item.hidden ? 'btn-primary' : 'btn-secondary'}`}
                     type="button"
-                    onClick={() => {
-                      moderateReview(item.id, !item.hidden);
+                    disabled={busyReviewId === item.id}
+                    onClick={async () => {
+                      if (busyReviewId === item.id) return;
+                      setBusyReviewId(item.id);
+                      try {
+                        const result = await moderateReview(item.id, !item.hidden, modNotes[item.id] || null);
+                        if (result?.success) {
+                          setModNotes(prev => ({ ...prev, [item.id]: '' }));
+                        }
+                      } finally {
+                        setBusyReviewId(null);
+                      }
                     }}
                   >
-                    {item.hidden ? 'Hiện lại phản hồi' : 'Ẩn phản hồi'}
+                    {busyReviewId === item.id ? 'Đang cập nhật…' : (item.hidden ? 'Hiện lại phản hồi' : 'Ẩn phản hồi')}
                   </button>
                 </div>
               </article>
@@ -341,14 +369,26 @@ export default function SystemOperations({ mode = 'support' }) {
     setActiveTab('refunds');
   };
 
-  const handleSendProgress = (item) => {
+  const handleCaseAction = async (id, status, note, clearNote = true) => {
+    if (busyCaseId === id) return;
+    setBusyCaseId(id);
+    try {
+      const res = await updateSystemCase(id, status, note);
+      if (res?.success && clearNote) {
+        setNotes(prev => ({ ...prev, [id]: '' }));
+      }
+    } finally {
+      setBusyCaseId(null);
+    }
+  };
+
+  const handleSendProgress = async (item) => {
     const text = (notes[item.id] || '').trim();
     if (text.length < 3) {
       showToast('Vui lòng nhập nội dung phản hồi / cập nhật tiến độ cho khách hàng (tối thiểu 3 ký tự).', 'warning');
       return;
     }
-    updateSystemCase(item.id, 'in_progress', text);
-    setNotes(prev => ({ ...prev, [item.id]: '' }));
+    await handleCaseAction(item.id, 'in_progress', text, true);
   };
 
   return (
@@ -404,6 +444,12 @@ export default function SystemOperations({ mode = 'support' }) {
         </select>
       </div>
 
+      {!canManageSupport && mode === 'support' && (
+        <div className="card" style={{ marginBottom: '16px', padding: '10px 14px', background: '#FFFDF8', borderColor: 'var(--color-gold-300)', fontSize: '0.85rem', color: 'var(--color-charcoal-700)' }}>
+          Chế độ chỉ đọc (Quản trị viên): Nhân viên hệ thống chịu trách nhiệm tiếp nhận và cập nhật trạng thái khiếu nại.
+        </div>
+      )}
+
       {selectedCase && <ComplaintDetail id={selectedCase} onClose={() => setSelectedCase(null)} />}
       {/* Case List */}
       <div className="operations-list">
@@ -416,7 +462,7 @@ export default function SystemOperations({ mode = 'support' }) {
                   <span className="operations-tag">{typeLabels[item.type]}</span>
                   {orderRef && (
                     <span className="operations-tag" style={{ background: '#F4EAE4', color: '#6B2D2F' }}>
-                      Đơn #{orderRef}
+                      Đơn #{orderRef.slice(0, 8)}
                     </span>
                   )}
                 </div>
@@ -440,7 +486,7 @@ export default function SystemOperations({ mode = 'support' }) {
               </div>
 
               {/* Actions */}
-              {!isTerminal(item.status) && (
+              {canManageSupport && !isTerminal(item.status) && (
                 <div className="operations-actions" style={{ marginTop: '14px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <input
                     className="form-input"
@@ -453,18 +499,20 @@ export default function SystemOperations({ mode = 'support' }) {
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => updateSystemCase(item.id, 'in_progress', notes[item.id] || '')}
+                      disabled={busyCaseId === item.id}
+                      onClick={() => handleCaseAction(item.id, 'in_progress', notes[item.id] || '', Boolean(notes[item.id]))}
                     >
-                      Tiếp nhận
+                      {busyCaseId === item.id ? 'Đang xử lý…' : 'Tiếp nhận'}
                     </button>
                   )}
                   {item.status === 'in_progress' && (
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
+                      disabled={busyCaseId === item.id}
                       onClick={() => handleSendProgress(item)}
                     >
-                      Cập nhật tiến độ
+                      {busyCaseId === item.id ? 'Đang gửi…' : 'Cập nhật tiến độ'}
                     </button>
                   )}
                   {orderRef && (
@@ -473,7 +521,7 @@ export default function SystemOperations({ mode = 'support' }) {
                       className="btn btn-secondary btn-sm"
                       onClick={() => handleOpenRefundForComplaint(item, orderRef)}
                     >
-                      <RotateCcw size={13} /> Kiểm tra / Hoàn tiền #{orderRef}
+                      <RotateCcw size={13} /> Kiểm tra / Hoàn tiền #{orderRef.slice(0, 8)}
                     </button>
                   )}
                   <button
@@ -487,24 +535,20 @@ export default function SystemOperations({ mode = 'support' }) {
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      onClick={() => {
-                        updateSystemCase(item.id, 'resolved', notes[item.id] || 'Đã xác minh và giải quyết cho khách hàng.');
-                        setNotes(prev => ({ ...prev, [item.id]: '' }));
-                      }}
+                      disabled={busyCaseId === item.id}
+                      onClick={() => handleCaseAction(item.id, 'resolved', notes[item.id] || 'Đã xác minh và giải quyết cho khách hàng.', true)}
                     >
-                      Hoàn tất hỗ trợ
+                      {busyCaseId === item.id ? 'Đang lưu…' : 'Hoàn tất hỗ trợ'}
                     </button>
                   )}
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
-                    onClick={() => {
-                      updateSystemCase(item.id, 'closed', notes[item.id] || 'Đã đóng hồ sơ hỗ trợ.');
-                      setNotes(prev => ({ ...prev, [item.id]: '' }));
-                    }}
+                    disabled={busyCaseId === item.id}
+                    onClick={() => handleCaseAction(item.id, 'closed', notes[item.id] || 'Đã đóng hồ sơ hỗ trợ.', true)}
                   >
-                    Đóng / Từ chối
+                    {busyCaseId === item.id ? 'Đang đóng…' : 'Đóng / Từ chối'}
                   </button>
                 </div>
               )}
@@ -514,16 +558,18 @@ export default function SystemOperations({ mode = 'support' }) {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => updateSystemCase(item.id, 'in_progress', notes[item.id] || 'Mở lại hồ sơ để kiểm tra bổ sung.')}
+                    disabled={busyCaseId === item.id}
+                    onClick={() => handleCaseAction(item.id, 'in_progress', notes[item.id] || 'Mở lại hồ sơ để kiểm tra bổ sung.', true)}
                   >
-                    Mở lại xử lý
+                    {busyCaseId === item.id ? 'Đang xử lý…' : 'Mở lại xử lý'}
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => updateSystemCase(item.id, 'closed', notes[item.id] || 'Xác nhận hoàn tất và đóng hồ sơ.')}
+                    disabled={busyCaseId === item.id}
+                    onClick={() => handleCaseAction(item.id, 'closed', notes[item.id] || 'Xác nhận hoàn tất và đóng hồ sơ.', true)}
                   >
-                    Đóng hồ sơ
+                    {busyCaseId === item.id ? 'Đang đóng…' : 'Đóng hồ sơ'}
                   </button>
                 </div>
               )}

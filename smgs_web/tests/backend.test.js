@@ -78,3 +78,19 @@ test('latest submitted artifact version determines review status', () => {
   }
   assert.equal(latestArtifactReviews([]).has(7), false);
 });
+
+test('authenticated 401 responses notify session handler without crashing when window is absent', async t => {
+  const prevStorage = globalThis.localStorage;
+  const prevWindow = globalThis.window;
+  let events = 0;
+  try {
+    globalThis.localStorage = { getItem: key => (key === 'smgs_web_jwt_token' ? 'jwt-123' : null) };
+    globalThis.window = { dispatchEvent: evt => { if (evt?.type === 'smgs:unauthorized') events++; } };
+    t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ message: 'Phiên đăng nhập đã hết hạn.' }), { status: 401 }));
+    await assert.rejects(backend('dashboard/staff'), /Phiên đăng nhập/);
+    assert.equal(events, 1);
+  } finally {
+    globalThis.localStorage = prevStorage;
+    globalThis.window = prevWindow;
+  }
+});

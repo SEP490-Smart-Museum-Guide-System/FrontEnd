@@ -1,24 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { alertAppDialog } from '../common/appDialogs';
 import {
-  Activity,
-  Bot,
   Box,
-  CheckCircle2,
-  Clock,
   Eye,
   Headphones,
-  Layers,
-  Play,
   RefreshCw,
   Server,
-  ShieldCheck,
-  Sparkles,
-  Volume2,
-  Wifi,
-  WifiOff,
-  XCircle
+  Volume2
 } from 'lucide-react';
+import { ErrorNotice } from '../common/BusinessUI';
+import { apiErrorMessage } from '../../services/apiErrors';
 import { checkTtsHealthApi, generateSpeechApi } from '../../services/ttsApi';
 import { checkVisionHealthApi } from '../../services/visionApi';
 import { checkScanHealthApi } from '../../services/scan3dApi';
@@ -29,6 +19,7 @@ export default function AiClusterHealthPanel() {
   const [ttsSampleText, setTtsSampleText] = useState('Trống đồng Ngọc Lũ là tuyệt tác đỉnh cao của nghệ thuật đúc đồng Đông Sơn.');
   const [ttsPlaying, setTtsPlaying] = useState(false);
   const [ttsAudioUrl, setTtsAudioUrl] = useState(null);
+  const [ttsError, setTtsError] = useState('');
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'interactive_test'
 
   const [statuses, setStatuses] = useState({
@@ -46,7 +37,9 @@ export default function AiClusterHealthPanel() {
     let ttsRes = { ok: false, status: 'offline' };
     try {
       ttsRes = await checkTtsHealthApi();
-    } catch (_) {}
+    } catch {
+      ttsRes = { ok: false, status: 'offline' };
+    }
     const ttsLatency = Math.round(performance.now() - ttsStart);
 
     // 2. Check Vision (Port 8001)
@@ -54,7 +47,9 @@ export default function AiClusterHealthPanel() {
     let visionRes = { ok: false, status: 'offline' };
     try {
       visionRes = await checkVisionHealthApi();
-    } catch (_) {}
+    } catch {
+      visionRes = { ok: false, status: 'offline' };
+    }
     const visionLatency = Math.round(performance.now() - visionStart);
 
     // 3. Check 3D Scan (Port 8002)
@@ -62,7 +57,9 @@ export default function AiClusterHealthPanel() {
     let scanRes = { ok: false, status: 'offline' };
     try {
       scanRes = await checkScanHealthApi();
-    } catch (_) {}
+    } catch {
+      scanRes = { ok: false, status: 'offline' };
+    }
     const scanLatency = Math.round(performance.now() - scanStart);
 
     // 4. Check Backend Core API
@@ -70,9 +67,9 @@ export default function AiClusterHealthPanel() {
     let beRes = { ok: false, status: 'offline' };
     try {
       const res = await fetch('/api/museums', { signal: AbortSignal.timeout(3000) });
-      beRes = { ok: res.ok, status: res.ok ? 'ok' : `HTTP ${res.status}` };
-    } catch (e) {
-      beRes = { ok: false, status: 'offline', error: e.message };
+      beRes = { ok: res.ok, status: res.ok ? 'ok' : 'unavailable' };
+    } catch {
+      beRes = { ok: false, status: 'offline' };
     }
     const beLatency = Math.round(performance.now() - beStart);
 
@@ -84,7 +81,7 @@ export default function AiClusterHealthPanel() {
         latency: ttsLatency,
         details: ttsRes.ok
           ? `Dịch vụ: ${ttsRes.service || 'TTS'}${ttsRes.voice ? ` (${ttsRes.voice})` : ''}`
-          : `Dịch vụ giọng đọc chưa sẵn sàng (${ttsRes.status || 'offline'})`
+          : 'Dịch vụ giọng đọc chưa sẵn sàng'
       },
       vision: {
         name: 'AI Vision Service',
@@ -93,7 +90,7 @@ export default function AiClusterHealthPanel() {
         latency: visionLatency,
         details: visionRes.ok
           ? `Mô hình sẵn sàng · ${visionRes.referenceCount ?? 0} ảnh tham chiếu`
-          : `Dịch vụ nhận diện chưa sẵn sàng (${visionRes.status || 'offline'})`
+          : 'Dịch vụ nhận diện chưa sẵn sàng'
       },
       scan: {
         name: '3D Photogrammetry Scan',
@@ -102,14 +99,14 @@ export default function AiClusterHealthPanel() {
         latency: scanLatency,
         details: scanRes.ok
           ? `Worker 3D · ${scanRes.colmapAvailable ? 'COLMAP sẵn sàng' : 'Chờ cấu hình'}`
-          : `Dịch vụ quét 3D chưa sẵn sàng (${scanRes.status || 'offline'})`
+          : 'Dịch vụ quét 3D chưa sẵn sàng'
       },
       backend: {
         name: 'SMGS Backend Core API',
         port: 5169,
         status: beRes.ok ? 'online' : 'offline',
         latency: beLatency,
-        details: beRes.ok ? 'Máy chủ API trung tâm đang phản hồi bình thường' : `Không kết nối được máy chủ API (${beRes.status})`
+        details: beRes.ok ? 'Máy chủ API trung tâm đang phản hồi bình thường' : 'Không kết nối được máy chủ API'
       }
     });
 
@@ -123,6 +120,7 @@ export default function AiClusterHealthPanel() {
 
   const handleTestTtsPlay = async () => {
     if (!ttsSampleText.trim()) return;
+    setTtsError('');
     setTtsPlaying(true);
     try {
       const res = await generateSpeechApi({ text: ttsSampleText });
@@ -130,11 +128,14 @@ export default function AiClusterHealthPanel() {
         setTtsAudioUrl(res.audioUrl);
         const audio = new Audio(res.audioUrl);
         audio.onended = () => setTtsPlaying(false);
-        audio.onerror = () => setTtsPlaying(false);
+        audio.onerror = () => {
+          setTtsError('Không phát được tệp âm thanh từ dịch vụ TTS.');
+          setTtsPlaying(false);
+        };
         await audio.play();
       }
     } catch (err) {
-      alertAppDialog('Không thể phát thử nghiệm TTS: ' + err.message + '\n\nHãy kiểm tra lại trạng thái dịch vụ TTS.', { title: 'Lỗi TTS' });
+      setTtsError(apiErrorMessage(err, 'Không thể phát thử nghiệm dịch vụ giọng đọc.'));
       setTtsPlaying(false);
     }
   };
@@ -214,7 +215,7 @@ export default function AiClusterHealthPanel() {
             transition: 'all var(--transition-fast)'
           }}
         >
-          Trạng thái 4 Cụm dịch vụ ({onlineCount}/4 Online)
+          Trạng thái 4 cụm dịch vụ ({onlineCount}/4 đang hoạt động)
         </button>
         <button
           type="button"
@@ -231,172 +232,62 @@ export default function AiClusterHealthPanel() {
             transition: 'all var(--transition-fast)'
           }}
         >
-          Thử nghiệm Microservice Trực tiếp (Quick Diagnostic)
+          Thử nghiệm dịch vụ giọng đọc trực tiếp
         </button>
       </div>
 
       {activeTab === 'overview' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-          {/* 1. TTS Card */}
-          <div
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid var(--color-paper-border)',
-              borderTop: `3px solid ${statuses.tts.status === 'online' ? 'var(--color-success)' : 'var(--color-danger)'}`,
-              boxShadow: 'var(--shadow-sm)',
-              borderRadius: '8px',
-              padding: '16px',
-              position: 'relative'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Headphones size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>TTS AI Service</strong>
-              </div>
-              <span
+          {[
+            { key: 'tts', label: 'Dịch vụ Giọng đọc AI (TTS)', Icon: Headphones, data: statuses.tts },
+            { key: 'vision', label: 'Dịch vụ Thị giác AI (Vision)', Icon: Eye, data: statuses.vision },
+            { key: 'scan', label: 'Dịch vụ Quét 3D', Icon: Box, data: statuses.scan },
+            { key: 'backend', label: 'Máy chủ API Trung tâm', Icon: Server, data: statuses.backend }
+          ].map(({ key, label, Icon, data }) => {
+            const isOnline = data.status === 'online';
+            return (
+              <div
+                key={key}
                 style={{
-                  fontSize: '0.7rem',
-                  fontWeight: '700',
-                  padding: '3px 8px',
-                  borderRadius: '12px',
-                  background: statuses.tts.status === 'online' ? '#DCFCE7' : '#FEE2E2',
-                  color: statuses.tts.status === 'online' ? '#166534' : '#991B1B'
+                  background: '#FFFFFF',
+                  border: '1px solid var(--color-paper-border)',
+                  borderTop: `3px solid ${isOnline ? 'var(--color-success)' : 'var(--color-danger)'}`,
+                  boxShadow: 'var(--shadow-sm)',
+                  borderRadius: '8px',
+                  padding: '16px'
                 }}
               >
-                {statuses.tts.status === 'online' ? '● ONLINE' : '○ OFFLINE'}
-              </span>
-            </div>
-            <p style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-600)', margin: '0 0 10px', minHeight: '36px' }}>
-              {statuses.tts.details}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-charcoal-500)', borderTop: '1px solid var(--color-paper-border)', paddingTop: '8px' }}>
-              <span>Độ trễ phản hồi:</span>
-              <strong style={{ fontVariantNumeric: 'tabular-nums', color: statuses.tts.status === 'online' ? '#16A34A' : '#64748B' }}>
-                {statuses.tts.latency} ms
-              </strong>
-            </div>
-          </div>
-
-          {/* 2. AI Vision Card */}
-          <div
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid var(--color-paper-border)',
-              borderTop: `3px solid ${statuses.vision.status === 'online' ? 'var(--color-success)' : 'var(--color-danger)'}`,
-              boxShadow: 'var(--shadow-sm)',
-              borderRadius: '8px',
-              padding: '16px'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Eye size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>AI Vision Service</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Icon size={20} color="var(--color-burgundy-800)" />
+                    <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>{label}</strong>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '0.7rem',
+                      fontWeight: '700',
+                      padding: '3px 8px',
+                      borderRadius: '12px',
+                      whiteSpace: 'nowrap',
+                      background: isOnline ? '#DCFCE7' : '#FEE2E2',
+                      color: isOnline ? '#166534' : '#991B1B'
+                    }}
+                  >
+                    {isOnline ? '● Hoạt động' : '○ Mất kết nối'}
+                  </span>
+                </div>
+                <p style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-600)', margin: '0 0 10px', minHeight: '36px' }}>
+                  {data.details}
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-charcoal-500)', borderTop: '1px solid var(--color-paper-border)', paddingTop: '8px' }}>
+                  <span>Độ trễ phản hồi:</span>
+                  <strong style={{ fontVariantNumeric: 'tabular-nums', color: isOnline ? '#16A34A' : '#64748B' }}>
+                    {data.latency} ms
+                  </strong>
+                </div>
               </div>
-              <span
-                style={{
-                  fontSize: '0.7rem',
-                  fontWeight: '700',
-                  padding: '3px 8px',
-                  borderRadius: '12px',
-                  background: statuses.vision.status === 'online' ? '#DCFCE7' : '#FEE2E2',
-                  color: statuses.vision.status === 'online' ? '#166534' : '#991B1B'
-                }}
-              >
-                {statuses.vision.status === 'online' ? '● ONLINE' : '○ OFFLINE'}
-              </span>
-            </div>
-            <p style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-600)', margin: '0 0 10px', minHeight: '36px' }}>
-              {statuses.vision.details}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-charcoal-500)', borderTop: '1px solid var(--color-paper-border)', paddingTop: '8px' }}>
-              <span>Độ trễ phản hồi:</span>
-              <strong style={{ fontVariantNumeric: 'tabular-nums', color: statuses.vision.status === 'online' ? '#16A34A' : '#64748B' }}>
-                {statuses.vision.latency} ms
-              </strong>
-            </div>
-          </div>
-
-          {/* 3. 3D Scan Card */}
-          <div
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid var(--color-paper-border)',
-              borderTop: `3px solid ${statuses.scan.status === 'online' ? 'var(--color-success)' : 'var(--color-danger)'}`,
-              boxShadow: 'var(--shadow-sm)',
-              borderRadius: '8px',
-              padding: '16px'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Box size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>3D Scan Service</strong>
-              </div>
-              <span
-                style={{
-                  fontSize: '0.7rem',
-                  fontWeight: '700',
-                  padding: '3px 8px',
-                  borderRadius: '12px',
-                  background: statuses.scan.status === 'online' ? '#DCFCE7' : '#FEE2E2',
-                  color: statuses.scan.status === 'online' ? '#166534' : '#991B1B'
-                }}
-              >
-                {statuses.scan.status === 'online' ? '● ONLINE' : '○ OFFLINE'}
-              </span>
-            </div>
-            <p style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-600)', margin: '0 0 10px', minHeight: '36px' }}>
-              {statuses.scan.details}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-charcoal-500)', borderTop: '1px solid var(--color-paper-border)', paddingTop: '8px' }}>
-              <span>Độ trễ phản hồi:</span>
-              <strong style={{ fontVariantNumeric: 'tabular-nums', color: statuses.scan.status === 'online' ? '#16A34A' : '#64748B' }}>
-                {statuses.scan.latency} ms
-              </strong>
-            </div>
-          </div>
-
-          {/* 4. Backend Core Card */}
-          <div
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid var(--color-paper-border)',
-              borderTop: `3px solid ${statuses.backend.status === 'online' ? 'var(--color-success)' : 'var(--color-danger)'}`,
-              boxShadow: 'var(--shadow-sm)',
-              borderRadius: '8px',
-              padding: '16px'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Server size={20} color="var(--color-burgundy-800)" />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>Backend Core API</strong>
-              </div>
-              <span
-                style={{
-                  fontSize: '0.7rem',
-                  fontWeight: '700',
-                  padding: '3px 8px',
-                  borderRadius: '12px',
-                  background: statuses.backend.status === 'online' ? '#DCFCE7' : '#FEE2E2',
-                  color: statuses.backend.status === 'online' ? '#166534' : '#991B1B'
-                }}
-              >
-                {statuses.backend.status === 'online' ? '● ONLINE' : '○ OFFLINE'}
-              </span>
-            </div>
-            <p style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-600)', margin: '0 0 10px', minHeight: '36px' }}>
-              {statuses.backend.details}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-charcoal-500)', borderTop: '1px solid var(--color-paper-border)', paddingTop: '8px' }}>
-              <span>Độ trễ phản hồi:</span>
-              <strong style={{ fontVariantNumeric: 'tabular-nums', color: statuses.backend.status === 'online' ? '#16A34A' : '#64748B' }}>
-                {statuses.backend.latency} ms
-              </strong>
-            </div>
-          </div>
+            );
+          })}
         </div>
       ) : (
         /* Interactive Diagnostic Test Area */
@@ -404,6 +295,7 @@ export default function AiClusterHealthPanel() {
           <strong style={{ fontSize: '0.9rem', color: 'var(--color-burgundy-900)', display: 'block', marginBottom: '10px' }}>
             Thử nghiệm Trực tiếp Giọng đọc Tiếng Việt (TTS)
           </strong>
+          {ttsError && <div style={{ marginBottom: '10px' }}><ErrorNotice>{ttsError}</ErrorNotice></div>}
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <input
               type="text"

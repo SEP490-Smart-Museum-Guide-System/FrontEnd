@@ -17,19 +17,29 @@ export default function ReviewManager() {
   const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'pending_reply' | 'replied'
   const [replyingId, setReplyingId] = useState(null);
   const [replyText, setReplyText] = useState('');
+  const [submittingId, setSubmittingId] = useState(null);
 
-  const museumReviews = reviews.filter(r => r.museumName === currentMuseum?.name);
+  const museumReviews = reviews.filter(r =>
+    r.museumId != null && currentMuseum?.id != null
+      ? Number(r.museumId) === Number(currentMuseum.id)
+      : r.museumName === currentMuseum?.name
+  );
   const filteredReviews = museumReviews.filter(r => {
     if (filterStatus !== 'all' && r.status !== filterStatus) return false;
     return true;
   });
 
   const handleSendReply = async (reviewId) => {
-    if (!replyText.trim()) return;
-    const result = await replyToReview(reviewId, replyText);
-    if (!result?.success) return;
-    setReplyingId(null);
-    setReplyText('');
+    if (!replyText.trim() || submittingId === reviewId) return;
+    setSubmittingId(reviewId);
+    try {
+      const result = await replyToReview(reviewId, replyText);
+      if (!result?.success) return;
+      setReplyingId(null);
+      setReplyText('');
+    } finally {
+      setSubmittingId(null);
+    }
   };
 
   const pendingCount = museumReviews.filter(r => r.status === 'pending_reply').length;
@@ -187,13 +197,15 @@ export default function ReviewManager() {
                   <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                     <button
                       type="button"
+                      disabled={submittingId === rev.id || !replyText.trim()}
                       onClick={() => handleSendReply(rev.id)}
                       className="btn btn-primary btn-sm"
                     >
-                      <Send size={14} /> Gửi phản hồi chính thức
+                      <Send size={14} /> {submittingId === rev.id ? 'Đang gửi…' : 'Gửi phản hồi chính thức'}
                     </button>
                     <button
                       type="button"
+                      disabled={submittingId === rev.id}
                       onClick={() => setReplyingId(null)}
                       className="btn btn-secondary btn-sm"
                     >

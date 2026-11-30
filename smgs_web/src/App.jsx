@@ -71,10 +71,18 @@ export default function App() {
       case 'reviews':
         return <ReviewManager />;
       case 'support':
+        return ['systemStaff', 'administrator'].includes(currentRole)
+          ? <SystemOperations mode={activeTab} />
+          : <p role="alert">Chỉ nhân viên hệ thống hoặc quản trị viên được xem danh mục hỗ trợ này.</p>;
       case 'refunds':
       case 'review_moderation':
+        return currentRole === 'systemStaff'
+          ? <SystemOperations mode={activeTab} />
+          : <p role="alert">Chỉ nhân viên hệ thống được thực hiện thao tác xử lý hoàn tiền và kiểm duyệt đánh giá.</p>;
       case 'operations':
-        return <SystemOperations mode={activeTab} />;
+        return ['systemStaff', 'administrator', 'museumStaff'].includes(currentRole)
+          ? <SystemOperations mode={activeTab} />
+          : <p role="alert">Bạn không có quyền truy cập khu vực giám sát vận hành AI.</p>;
       case 'topics':
         return ['administrator', 'museumStaff'].includes(currentRole) ? <TopicManager key={currentMuseum?.id} /> : null;
       case 'question_bank':

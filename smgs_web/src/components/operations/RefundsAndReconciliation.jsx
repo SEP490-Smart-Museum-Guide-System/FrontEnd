@@ -21,9 +21,15 @@ const shortOrder = id => (id ? String(id).split('-')[0] : '');
 
 function computeSuggestedPolicy(visitDateStr) {
   if (!visitDateStr) return { rate: 0, text: 'Không có ngày tham quan' };
-  const target = new Date(`${visitDateStr}T00:00:00`);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(`${visitDateStr}T00:00:00Z`);
+  if (Number.isNaN(target.getTime())) return { rate: 0, text: 'Ngày tham quan không hợp lệ' };
+  const vnTodayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+  const today = new Date(`${vnTodayStr}T00:00:00Z`);
   const daysBefore = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
   if (daysBefore >= 3) return { rate: 100, text: `Còn ${daysBefore} ngày (≥ 3 ngày: hoàn 100%)` };
   if (daysBefore === 2) return { rate: 50, text: 'Còn đúng 2 ngày (hoàn 50%)' };
@@ -33,6 +39,8 @@ function computeSuggestedPolicy(visitDateStr) {
 export function RefundsPanel() {
   const { showToast, reload: reloadApp, setActiveTab, pendingNotificationTarget, setPendingNotificationTarget } = useApp();
   const [scope, setScope] = useState('all');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
   const [orderSearch, setOrderSearch] = useState('');
   const [pendingComplaintContext, setPendingComplaintContext] = useState(null);
   const [reasons, setReasons] = useState({});
@@ -41,16 +49,19 @@ export function RefundsPanel() {
   const [busyOrderId, setBusyOrderId] = useState(null);
 
   const refundsData = useData(
-    `commerce-refunds:${scope}`,
-    signal => backend(`commerce/refunds?scope=${encodeURIComponent(scope)}&page=1&pageSize=50`, { signal }),
+    `commerce-refunds:${scope}:${page}`,
+    signal => backend(`commerce/refunds?scope=${encodeURIComponent(scope)}&page=${page}&pageSize=${PAGE_SIZE}`, { signal }),
     { items: [], totalCount: 0 }
   );
 
   const rawItems = refundsData.data?.items || [];
+  const totalCount = refundsData.data?.totalCount ?? rawItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   useEffect(() => {
     if (pendingNotificationTarget?.type !== 'COMPLAINT_REFUND_LOOKUP') return;
     setScope('all');
+    setPage(1);
     if (pendingNotificationTarget.orderRef) {
       setOrderSearch(pendingNotificationTarget.orderRef);
     }
@@ -219,7 +230,7 @@ export function RefundsPanel() {
               key={id}
               type="button"
               className={`btn btn-sm ${scope === id ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setScope(id)}
+              onClick={() => { setScope(id); setPage(1); }}
             >
               {label}
             </button>
@@ -342,10 +353,45 @@ export function RefundsPanel() {
 
           {!items.length && (
             <div className="card operations-empty" style={{ padding: '40px', textAlign: 'center', color: 'var(--color-charcoal-500)' }}>
-              <p>Chưa có đơn hàng nào trong danh mục này.</p>
+              {normalizedQuery ? (
+                <>
+                  <p style={{ marginBottom: '10px' }}>Không tìm thấy đơn hàng khớp với "{orderSearch.trim()}" trên trang hiện tại.</p>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOrderSearch('')}>
+                    Xóa từ khóa tìm kiếm
+                  </button>
+                </>
+              ) : (
+                <p>Chưa có đơn hàng nào trong danh mục này.</p>
+              )}
             </div>
           )}
         </div>
+
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '16px', flexWrap: 'wrap' }}>
+            <small style={{ color: 'var(--color-charcoal-500)' }}>
+              Trang {page}/{totalPages} · Tổng {totalCount} đơn đối soát
+            </small>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={page <= 1}
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+              >
+                Trang trước
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={page >= totalPages}
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              >
+                Trang sau
+              </button>
+            </div>
+          </div>
+        )}
       </LoadState>
     </div>
   );

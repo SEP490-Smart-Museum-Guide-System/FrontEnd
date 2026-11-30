@@ -52,6 +52,7 @@ export default function AiActivityConsole() {
   const [liveEvents, setLiveEvents] = useState([]);
   const [incidentNotes, setIncidentNotes] = useState({});
   const [busyIncidentId, setBusyIncidentId] = useState(null);
+  const [busyEventId, setBusyEventId] = useState(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newIncident, setNewIncident] = useState({ category: 'AiChatbot', severity: 'Medium', title: '', description: '' });
   const [creatingIncident, setCreatingIncident] = useState(false);
@@ -81,6 +82,8 @@ export default function AiActivityConsole() {
     setLiveEvents(eventsData.data?.items || []);
   }, [eventsData.data]);
 
+  const hasEventsError = Boolean(eventsData.error);
+
   useEffect(() => {
     if (paused) return undefined;
     notificationHub.start().catch(() => {});
@@ -93,14 +96,14 @@ export default function AiActivityConsole() {
         incidentsData.reload();
       }
     });
-    const timer = setInterval(() => {
+    const timer = hasEventsError ? null : setInterval(() => {
       eventsData.reload();
     }, 8000);
     return () => {
       unsubscribe();
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
     };
-  }, [paused, serviceFilter, statusFilter]);
+  }, [paused, serviceFilter, statusFilter, hasEventsError]);
 
   const handleUpdateIncident = async (id, nextStatus) => {
     setBusyIncidentId(id);
@@ -152,6 +155,8 @@ export default function AiActivityConsole() {
   };
 
   const handleEscalateFromEvent = async (evt) => {
+    if (busyEventId === evt.id) return;
+    setBusyEventId(evt.id);
     try {
       await backend('monitoring/incidents', {
         method: 'POST',
@@ -169,6 +174,8 @@ export default function AiActivityConsole() {
       incidentsData.reload();
     } catch (err) {
       showToast(err.message || 'Không thể mở sự cố.', 'warning');
+    } finally {
+      setBusyEventId(null);
     }
   };
 
@@ -198,7 +205,7 @@ export default function AiActivityConsole() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Terminal size={18} color="#F59E0B" />
             <strong style={{ fontSize: '0.92rem', letterSpacing: '0.02em' }}>
-              LIVE AI ACTIVITY CONSOLE
+              BẢNG THEO DÕI HOẠT ĐỘNG AI TRỰC TIẾP
             </strong>
             <span style={{
               fontSize: '0.72rem',
@@ -208,7 +215,7 @@ export default function AiActivityConsole() {
               color: paused ? '#E5E7EB' : '#86EFAC',
               fontWeight: 700
             }}>
-              {paused ? 'PAUSED' : '● LIVE STREAM'}
+              {paused ? 'Đã tạm dừng' : '● Luồng trực tiếp'}
             </span>
           </div>
 
@@ -249,8 +256,11 @@ export default function AiActivityConsole() {
         </div>
 
         {eventsData.error && (
-          <div style={{ padding: '10px 16px', background: '#450A0A', color: '#FECACA', fontSize: '0.82rem' }}>
-            Không tải được luồng sự kiện AI: {eventsData.error}
+          <div style={{ padding: '10px 16px', background: '#450A0A', color: '#FECACA', fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <span>Không tải được luồng sự kiện AI: {eventsData.error}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={eventsData.reload}>
+              Thử lại
+            </button>
           </div>
         )}
 
@@ -271,7 +281,7 @@ export default function AiActivityConsole() {
           ) : (
             liveEvents.map(evt => {
               const tagColor = evt.status === 'Error' ? '#FCA5A5' : evt.status === 'Fallback' ? '#FCD34D' : '#86EFAC';
-              const tagText = evt.status === 'Error' ? 'ERR ' : evt.status === 'Fallback' ? 'WARN' : 'OK  ';
+              const tagText = evt.status === 'Error' ? 'LỖI ' : evt.status === 'Fallback' ? 'CẢNH BÁO' : 'TỐT ';
               const timeStr = evt.createdAt ? new Date(evt.createdAt).toLocaleTimeString('vi-VN', { hour12: false }) : '--:--:--';
               return (
                 <div key={evt.id} style={{
@@ -294,6 +304,7 @@ export default function AiActivityConsole() {
                   {(evt.status === 'Error' || evt.status === 'Fallback') && (
                     <button
                       type="button"
+                      disabled={busyEventId === evt.id}
                       onClick={() => handleEscalateFromEvent(evt)}
                       style={{
                         flexShrink: 0,
@@ -303,10 +314,11 @@ export default function AiActivityConsole() {
                         borderRadius: '4px',
                         padding: '1px 7px',
                         fontSize: '0.7rem',
-                        cursor: 'pointer'
+                        cursor: busyEventId === evt.id ? 'not-allowed' : 'pointer',
+                        opacity: busyEventId === evt.id ? 0.6 : 1
                       }}
                     >
-                      + Mở sự cố
+                      {busyEventId === evt.id ? 'Đang mở…' : '+ Mở sự cố'}
                     </button>
                   )}
                 </div>

@@ -56,12 +56,20 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!session) return;
     const timer = setTimeout(() => { clearWebSession(); setSession(null); }, Math.max(0, session.expiresAt - Date.now()));
+    const handleUnauthorized = () => {
+      clearWebSession();
+      setSession(null);
+    };
+    window.addEventListener('smgs:unauthorized', handleUnauthorized);
     getUserLanguageApi().then(remoteLang => {
       if (remoteLang === 'vi' || remoteLang === 'en') {
         localStorage.setItem('smgs.language', remoteLang);
       }
     }).catch(() => {});
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('smgs:unauthorized', handleUnauthorized);
+    };
   }, [session]);
   const login = async (email, password) => {
     try {
@@ -304,14 +312,19 @@ function DataProvider({ children, session, login, endSession }) {
   const deleteTour = id => mutate(() => backend(`tours/${requireId(id)}`, { method: 'DELETE' }), 'Đã xóa hành trình tham quan.');
   const deleteTourVersionDraft = versionId => mutate(() => backend(`tours/versions/${requireId(versionId)}`, { method: 'DELETE' }), 'Đã xóa bản nháp phiên bản hành trình.');
   const replyToReview = (id, text) => mutate(() => backend(`feedbacks/${id}/response`, { method: 'PUT', body: { content: text } }), 'Đã gửi phản hồi.');
-  const moderateReview = (id, hidden) => mutate(() => backend(`feedbacks/${id}/moderation`, { method: 'PATCH', body: { moderationStatus: hidden ? 'Hidden' : 'Visible' } }), 'Đã cập nhật kiểm duyệt phản hồi.');
+  const moderateReview = (id, hidden, moderationNote = null) => mutate(() => backend(`feedbacks/${id}/moderation`, {
+    method: 'PATCH',
+    body: {
+      moderationStatus: hidden ? 'Hidden' : 'Visible',
+      moderationNote: moderationNote && String(moderationNote).trim() ? String(moderationNote).trim() : null
+    }
+  }), 'Đã cập nhật kiểm duyệt phản hồi.');
   const updateSystemCase = (id, status, note = '') => mutate(async () => {
     if (currentRole !== 'systemStaff') throw new Error('Chỉ Nhân viên hệ thống được xử lý khiếu nại.');
     const existing = systemCases.find(c => c.id === id);
-    if (!existing?.assignedTo) await backend(`complaints/${id}/assign`, { method: 'POST' });
     const mappedStatus = ({ in_progress: 'InProgress', resolved: 'Resolved', closed: 'Closed' })[status] || 'InProgress';
     if (!existing?.assignedTo && mappedStatus === 'InProgress' && !String(note || '').trim()) {
-      return existing;
+      return backend(`complaints/${id}/assign`, { method: 'POST' });
     }
     return backend(`complaints/${id}/status`, { method: 'PATCH', body: { status: mappedStatus, resolutionNote: note } });
   }, 'Đã cập nhật khiếu nại.');

@@ -16,6 +16,9 @@ export async function backend(path, { method = 'GET', body, signal, timeoutMs = 
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.isSuccess === false) {
     const errorMsg = apiErrorMessage(result, response.status);
+    if (response.status === 401 && token && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('smgs:unauthorized', { detail: { message: errorMsg } }));
+    }
     const error = new Error(errorMsg);
     error.status = response.status;
     error.code = result?.code;
