@@ -29,8 +29,7 @@ String _formatTime(dynamic val) {
   return '';
 }
 
-String tourMinutes(num value) =>
-    value % 1 == 0 ? value.toInt().toString() : value.toStringAsFixed(1);
+String tourMinutes(num value) => value.round().toString();
 
 Future<void> _pushTourPage(BuildContext context, Widget page) async {
   await Navigator.of(context).push<void>(
@@ -344,58 +343,189 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     final isEn = AppPreferences.instance.language == 'en';
     final activeId = active['id'] as int;
     final museumName = AppServices.catalog.museumName(museumId.toString());
-    final action = await showDialog<String>(
+
+    // If the active visit is already for this exact tour, just open it directly!
+    if (active['tourId'] == tourId) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VisitProgressScreen(visitId: activeId),
+        ),
+      );
+      if (mounted) {
+        final nextSaved = _loadSaved();
+        setState(() {
+          _activeVisitRefreshKey++;
+          _saved = nextSaved;
+        });
+      }
+      return;
+    }
+
+    final action = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(VisitorRadius.xl)),
-        title: Row(
-          children: [
-            const Icon(Icons.info_outline, color: AppColors.deepBurgundy, size: 24),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isEn ? 'Active Visit in Progress' : 'Chuyến đi đang diễn ra',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.darkBrown,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(VisitorRadius.xxl)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.route_rounded,
+                      color: AppColors.deepBurgundy,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isEn ? 'Ongoing Tour Detected' : 'Đang có hành trình diễn ra',
+                          style: AppTextStyles.cardTitle.copyWith(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.darkBrown,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          museumName,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: VisitorColors.surface1,
+                  borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                  border: Border.all(
+                    color: AppColors.mutedGold.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  isEn
+                      ? 'You are currently walking another tour at $museumName. Would you like to continue your active tour, or switch to this new journey?'
+                      : 'Bạn đang có một hành trình khác chưa kết thúc tại $museumName. Bạn muốn tiếp tục hành trình đang đi hay chuyển sang hành trình mới này?',
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.darkBrown,
+                    height: 1.45,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        content: Text(
-          isEn
-              ? 'You already have an active visit #$activeId at $museumName. Would you like to continue watching your current visit progress?'
-              : 'Bạn đang có lượt tham quan #$activeId đang diễn ra tại $museumName. Bạn có muốn mở tiếp tiến độ chuyến đi này không?',
-          style: AppTextStyles.bodyMedium,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'cancel'),
-            child: Text(isEn ? 'Close' : 'Đóng'),
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 48,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.deepBurgundy,
+                    foregroundColor: AppColors.antiqueIvory,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(ctx, 'continue'),
+                  icon: const Icon(Icons.navigation_rounded, size: 19),
+                  label: Text(
+                    isEn ? 'Continue Current Tour' : 'Tiếp tục hành trình đang đi',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 46,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.deepBurgundy,
+                    side: BorderSide(
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.45),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(ctx, 'end_and_start'),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 19),
+                  label: Text(
+                    isEn ? 'Cancel Current & Start This Tour' : 'Hủy tour cũ & Bắt đầu hành trình này',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                  ),
+                ),
+              ),
+            ],
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.deepBurgundy),
-            onPressed: () => Navigator.pop(ctx, 'continue'),
-            child: Text(isEn ? 'View Current Visit' : 'Xem tiến độ chuyến đang đi'),
-          ),
-        ],
+        ),
       ),
     );
-    if (!mounted || action != 'continue') return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => VisitProgressScreen(visitId: activeId),
-      ),
-    );
-    if (mounted) {
-      final nextSaved = _loadSaved();
+    if (!mounted || action == null || action == 'cancel') return;
+    if (action == 'continue') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VisitProgressScreen(visitId: activeId),
+        ),
+      );
+      if (mounted) {
+        final nextSaved = _loadSaved();
+        setState(() {
+          _activeVisitRefreshKey++;
+          _saved = nextSaved;
+        });
+      }
+    } else if (action == 'end_and_start') {
       setState(() {
-        _activeVisitRefreshKey++;
-        _saved = nextSaved;
+        _busy = true;
+        _error = null;
       });
+      try {
+        await VisitorExperienceApi.abandonVisit(activeId);
+        VisitorSession.clear();
+        final newVisit = await VisitorExperienceApi.startVisit(
+          museumId,
+          tourId: tourId,
+        );
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => VisitProgressScreen(visitId: newVisit['id'] as int),
+          ),
+        );
+        if (mounted) {
+          final nextSaved = _loadSaved();
+          setState(() {
+            _activeVisitRefreshKey++;
+            _saved = nextSaved;
+          });
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _error = BackendApi.formatErrorMessage(e));
+        }
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
@@ -454,6 +584,60 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     } catch (e) {
       if (mounted) {
         setState(() => _error = BackendApi.formatErrorMessage(e));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openOrStartSavedAiRoute(Map<String, dynamic> plan) async {
+    final museumId = (plan['museumId'] as int?) ?? int.tryParse(_museumId);
+    final planId = plan['id']?.toString();
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (museumId != null && planId != null && planId.isNotEmpty) {
+        final activeVisits = await BackendApi.list('visits/me?status=InProgress');
+        final active = activeVisits.cast<Map<String, dynamic>>().firstWhere(
+          (v) => v['museumId'] == museumId && v['personalizedTourId']?.toString() == planId,
+          orElse: () => <String, dynamic>{},
+        );
+        if (active.isNotEmpty) {
+          final activeId = active['id'] as int;
+          if (mounted) {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => VisitProgressScreen(visitId: activeId),
+              ),
+            );
+            if (mounted) {
+              final nextSaved = _loadSaved();
+              setState(() {
+                _saved = nextSaved;
+                _activeVisitRefreshKey++;
+              });
+            }
+          }
+          return;
+        }
+      }
+
+      if (mounted) {
+        await openPage(context, PersonalizedTourDetailScreen(plan: plan));
+        if (mounted) {
+          final nextSaved = _loadSaved();
+          setState(() {
+            _saved = nextSaved;
+            _activeVisitRefreshKey++;
+          });
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        await openPage(context, PersonalizedTourDetailScreen(plan: plan));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1967,7 +2151,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                       if (isCurated) {
                                         _openOrStartSavedCuratedRoute(p);
                                       } else {
-                                        openPage(context, PersonalizedTourDetailScreen(plan: p));
+                                        _openOrStartSavedAiRoute(p);
                                       }
                                     },
                                     borderRadius: BorderRadius.circular(VisitorRadius.lg),
@@ -2666,10 +2850,12 @@ class _PersonalizedTourDetailScreenState
   late Map<String, dynamic> _plan = Map.from(widget.plan);
   bool _busy = false;
   String? _error;
+  int? _matchingActiveVisitId;
 
   @override
   void initState() {
     super.initState();
+    _checkActiveVisit();
     if (widget.isNewlyGenerated) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) HapticFeedback.mediumImpact();
@@ -2677,69 +2863,168 @@ class _PersonalizedTourDetailScreenState
     }
   }
 
+  Future<void> _checkActiveVisit() async {
+    final planId = _plan['id']?.toString();
+    final museumId = _plan['museumId'];
+    if (planId == null || planId.isEmpty) return;
+
+    final existing = VisitorSession.activeVisit;
+    if (existing != null &&
+        existing['personalizedTourId']?.toString() == planId &&
+        existing['status'] == 'InProgress') {
+      if (mounted) {
+        setState(() => _matchingActiveVisitId = existing['id'] as int?);
+      }
+      return;
+    }
+
+    try {
+      final list = await BackendApi.list('visits/me?status=InProgress');
+      final matched = list.cast<Map<String, dynamic>>().firstWhere(
+        (v) =>
+            (museumId == null || v['museumId'] == museumId) &&
+            v['personalizedTourId']?.toString() == planId,
+        orElse: () => <String, dynamic>{},
+      );
+      if (mounted) {
+        setState(() {
+          _matchingActiveVisitId = matched.isNotEmpty ? (matched['id'] as int?) : null;
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _showActiveVisitConflictDialog(Map<String, dynamic> active) async {
     final isEn = AppPreferences.instance.language == 'en';
     final activeId = active['id'] as int;
     final museumName = _plan['museumName'] as String? ?? (isEn ? 'this museum' : 'bảo tàng này');
-    final action = await showDialog<String>(
+
+    // If the active visit is ALREADY for this exact AI tour, just open it directly without showing a conflict popup!
+    if (active['personalizedTourId']?.toString() == _plan['id']?.toString()) {
+      await _pushTourPage(
+        context,
+        VisitProgressScreen(visitId: activeId),
+      );
+      return;
+    }
+
+    final action = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(VisitorRadius.xl)),
-        title: Row(
-          children: [
-            const Icon(Icons.info_outline, color: AppColors.deepBurgundy, size: 24),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isEn ? 'Active Visit in Progress' : 'Chuyến đi đang diễn ra',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.darkBrown,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(VisitorRadius.xxl)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.route_rounded,
+                      color: AppColors.deepBurgundy,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isEn ? 'Ongoing Tour Detected' : 'Đang có hành trình diễn ra',
+                          style: AppTextStyles.cardTitle.copyWith(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.darkBrown,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          museumName,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: VisitorColors.surface1,
+                  borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                  border: Border.all(
+                    color: AppColors.mutedGold.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  isEn
+                      ? 'You are currently walking another tour at $museumName. Would you like to continue your active tour, or switch to this new journey?'
+                      : 'Bạn đang có một hành trình khác chưa kết thúc tại $museumName. Bạn muốn tiếp tục hành trình đang đi hay chuyển sang hành trình mới này?',
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.darkBrown,
+                    height: 1.45,
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 48,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.deepBurgundy,
+                    foregroundColor: AppColors.antiqueIvory,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(ctx, 'continue'),
+                  icon: const Icon(Icons.navigation_rounded, size: 19),
+                  label: Text(
+                    isEn ? 'Continue Current Tour' : 'Tiếp tục hành trình đang đi',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 46,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.deepBurgundy,
+                    side: BorderSide(
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.45),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(ctx, 'end_and_start'),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 19),
+                  label: Text(
+                    isEn ? 'Cancel Current & Start This Tour' : 'Hủy tour cũ & Bắt đầu hành trình này',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isEn
-                  ? 'You have an ongoing visit #$activeId at $museumName.'
-                  : 'Bạn đang có chuyến tham quan #$activeId tại $museumName chưa kết thúc.',
-              style: AppTextStyles.bodyMedium,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              isEn
-                  ? 'You can view the progress of this visit, or complete it to start your newly generated personalized journey.'
-                  : 'Bạn có thể xem tiếp tiến độ chuyến đi này, hoặc kết thúc chuyến cũ để bắt đầu hành trình cá nhân AI vừa tạo.',
-              style: const TextStyle(fontSize: 13, color: AppColors.secondaryText),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'cancel'),
-            child: Text(isEn ? 'Close' : 'Đóng'),
-          ),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.deepBurgundy,
-              side: const BorderSide(color: AppColors.deepBurgundy),
-            ),
-            onPressed: () => Navigator.pop(ctx, 'end_and_start'),
-            child: Text(isEn ? 'End Old & Start New' : 'Kết thúc cũ & Bắt đầu mới'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.deepBurgundy),
-            onPressed: () => Navigator.pop(ctx, 'continue'),
-            child: Text(isEn ? 'View Current Visit' : 'Xem tiến độ chuyến đang đi'),
-          ),
-        ],
       ),
     );
 
@@ -2750,14 +3035,14 @@ class _PersonalizedTourDetailScreenState
         context,
         VisitProgressScreen(visitId: activeId),
       );
+      if (mounted) _checkActiveVisit();
     } else if (action == 'end_and_start') {
       setState(() {
         _busy = true;
         _error = null;
       });
       try {
-        final rewards = await BackendApi.request('visits/$activeId/complete', method: 'POST', body: {});
-        if (mounted) showExplorationRewards(context, rewards);
+        await VisitorExperienceApi.abandonVisit(activeId);
         VisitorSession.clear();
         final newVisit = await VisitorExperienceApi.startVisit(
           _plan['museumId'] as int,
@@ -2768,12 +3053,13 @@ class _PersonalizedTourDetailScreenState
           context,
           VisitProgressScreen(visitId: newVisit['id'] as int),
         );
+        if (mounted) _checkActiveVisit();
       } catch (e) {
         if (mounted) {
           setState(() {
             _error = isEn
-                ? 'Note: Could not complete previous visit: ${e.toString().replaceFirst("Exception: ", "")}. Please open it to verify.'
-                : 'Lưu ý: Không thể tự đóng chuyến cũ: ${e.toString().replaceFirst("Exception: ", "")}. Hãy mở chuyến cũ để kiểm tra.';
+                ? 'Could not switch tour: ${e.toString().replaceFirst("Exception: ", "")}'
+                : 'Không thể chuyển hành trình: ${e.toString().replaceFirst("Exception: ", "")}';
           });
         }
       } finally {
@@ -2805,6 +3091,15 @@ class _PersonalizedTourDetailScreenState
         }
       }
       if (start) {
+        if (_matchingActiveVisitId != null) {
+          if (!mounted) return;
+          await _pushTourPage(
+            context,
+            VisitProgressScreen(visitId: _matchingActiveVisitId!),
+          );
+          if (mounted) _checkActiveVisit();
+          return;
+        }
         Map<String, dynamic>? visit;
         final existing = VisitorSession.activeVisit;
         if (existing?['personalizedTourId'] == _plan['id'] &&
@@ -2839,6 +3134,7 @@ class _PersonalizedTourDetailScreenState
           context,
           VisitProgressScreen(visitId: visit['id'] as int),
         );
+        if (mounted) _checkActiveVisit();
       }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -3169,13 +3465,15 @@ class _PersonalizedTourDetailScreenState
                     ),
                   ),
                   const SizedBox(width: 10),
-                  // Primary Action: Start Journey
+                  // Primary Action: Start or Continue Journey
                   Expanded(
                     child: SizedBox(
                       height: 48,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.deepBurgundy,
+                          backgroundColor: _matchingActiveVisitId != null
+                              ? const Color(0xFF2E7D32)
+                              : AppColors.deepBurgundy,
                           foregroundColor: AppColors.antiqueIvory,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -3188,7 +3486,11 @@ class _PersonalizedTourDetailScreenState
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              _busy ? Icons.hourglass_empty : Icons.play_arrow_rounded,
+                              _busy
+                                  ? Icons.hourglass_empty
+                                  : (_matchingActiveVisitId != null
+                                      ? Icons.navigation_rounded
+                                      : Icons.play_arrow_rounded),
                               size: 20,
                             ),
                             const SizedBox(width: 6),
@@ -3198,7 +3500,9 @@ class _PersonalizedTourDetailScreenState
                                 child: Text(
                                   _busy
                                       ? (l10n.isEn ? 'Processing…' : 'Đang xử lý…')
-                                      : (l10n.isEn ? 'Start Journey' : 'Bắt đầu hành trình'),
+                                      : (_matchingActiveVisitId != null
+                                          ? (l10n.isEn ? 'Continue Journey' : 'Tiếp tục hành trình đang đi')
+                                          : (l10n.isEn ? 'Start Journey' : 'Bắt đầu hành trình')),
                                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                                 ),
                               ),
@@ -3222,11 +3526,6 @@ class _PersonalizedTourDetailScreenState
     String museumName,
     AppLocalizations l10n,
   ) {
-    final ratio = availMinutes > 0
-        ? (estMinutes / availMinutes).clamp(0.0, 1.0)
-        : 0.0;
-    final fitPercent = (ratio * 100).round();
-
     // Find a representative artifact photo for cover image
     String heroImageUrl = '';
     for (final s in stops) {
@@ -3436,26 +3735,6 @@ class _PersonalizedTourDetailScreenState
                         ),
                       ],
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.track_changes_rounded,
-                          size: 16,
-                          color: AppColors.mutedGold,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          l10n.isEn
-                              ? '$fitPercent% of ${availMinutes.toInt()}m'
-                              : 'Khớp $fitPercent% thời gian (${availMinutes.toInt()}p)',
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.antiqueIvory,
-                          ),
-                        ),
-                      ],
-                    ),
                   ],
                 ),
               ],
@@ -3467,65 +3746,22 @@ class _PersonalizedTourDetailScreenState
   }
 
   Widget _buildTravelConnector(Map<String, dynamic> nextStop, AppLocalizations l10n) {
-    final walk = nextStop['walkMinutes'] as num? ?? 2;
-    final gallery = nextStop['galleryName'] as String? ??
-        (l10n.isEn ? 'Next Gallery' : 'Gian tiếp theo');
-
     return Padding(
-      padding: const EdgeInsets.only(left: 29, top: 2, bottom: 2),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
           Container(
+            margin: const EdgeInsets.only(left: 29),
             width: 2,
-            height: 32,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.mutedGold,
-                  AppColors.mutedGold.withValues(alpha: 0.25),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(2),
-            ),
+            height: 24,
+            color: AppColors.mutedGold.withValues(alpha: 0.5),
           ),
           const SizedBox(width: 14),
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: VisitorColors.surface2,
-                borderRadius: BorderRadius.circular(VisitorRadius.full),
-                border: Border.all(
-                  color: AppColors.mutedGold.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.directions_walk_rounded,
-                    size: 13,
-                    color: AppColors.deepBurgundy,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      l10n.isEn
-                          ? '${tourMinutes(walk)}m walk · $gallery'
-                          : '${tourMinutes(walk)} phút · Sang: $gallery',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkBrown,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          Text(
+            l10n.isEn ? 'Proceed to next stop' : 'Di chuyển sang điểm tiếp theo',
+            style: AppTextStyles.caption.copyWith(
+              color: AppColors.darkBrown.withValues(alpha: 0.5),
+              fontSize: 11,
             ),
           ),
         ],
@@ -3544,7 +3780,6 @@ class _PersonalizedTourDetailScreenState
         .where((a) => a.id == artifactId)
         .firstOrNull;
 
-    final visitMin = stop['visitMinutes'] as num? ?? 5;
     final gallery = stop['galleryName'] as String? ?? (l10n.isEn ? 'Gallery' : 'Gian trưng bày');
     final name = stop['name'] as String? ?? (l10n.isEn ? 'Artifact' : 'Hiện vật');
     final reason = stop['reason'] as String? ?? '';
@@ -3721,64 +3956,29 @@ class _PersonalizedTourDetailScreenState
                 ),
                 const SizedBox(width: 10),
 
-                // 3. Right: Duration Chip + Square Rounded Thumbnail
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: AppColors.mutedGold.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: AppColors.mutedGold.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.timer_outlined,
-                            size: 11,
-                            color: AppColors.deepBurgundy,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            l10n.isEn ? '${tourMinutes(visitMin)}m' : '${tourMinutes(visitMin)}p',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                // 3. Right: Square Rounded Thumbnail
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(VisitorRadius.md),
+                  child: Container(
+                    width: 58,
+                    height: 58,
+                    color: AppColors.antiqueIvory,
+                    child: artifact?.imageUrl.isNotEmpty == true
+                        ? Image.network(
+                            artifact!.imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.museum_outlined,
+                              size: 26,
                               color: AppColors.deepBurgundy,
                             ),
+                          )
+                        : const Icon(
+                            Icons.museum_outlined,
+                            size: 26,
+                            color: AppColors.deepBurgundy,
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(VisitorRadius.md),
-                      child: Container(
-                        width: 58,
-                        height: 58,
-                        color: AppColors.antiqueIvory,
-                        child: artifact?.imageUrl.isNotEmpty == true
-                            ? Image.network(
-                                artifact!.imageUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.museum_outlined,
-                                  size: 26,
-                                  color: AppColors.deepBurgundy,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.museum_outlined,
-                                size: 26,
-                                color: AppColors.deepBurgundy,
-                              ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
