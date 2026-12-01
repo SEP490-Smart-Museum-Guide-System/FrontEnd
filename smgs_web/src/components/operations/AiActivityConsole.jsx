@@ -43,8 +43,40 @@ const SEVERITY_STYLES = {
   Low: { bg: '#E0F2FE', color: '#075985', label: 'Thấp' }
 };
 
+function formatEventDisplay(evt, artifacts) {
+  const rawSummary = String(evt.summary || '');
+  const idMatch = rawSummary.match(/hiện vật\s*#(\d+)/i);
+  const resolvedId = evt.artifactId || (idMatch ? Number(idMatch[1]) : null);
+  const matchedArtifact = resolvedId
+    ? artifacts.find(a => String(a.id) === String(resolvedId))
+    : null;
+  const artifactName = (evt.artifactName || matchedArtifact?.name || '').trim();
+
+  let summary = rawSummary.replace(
+    /\(job\s+([0-9a-f]{8})-[0-9a-f-]{27}\)/gi,
+    '(tác vụ #$1)'
+  );
+
+  if (artifactName) {
+    if (/hiện vật\s*#\d+/i.test(summary)) {
+      summary = summary.replace(
+        /hiện vật\s*#(\d+)/i,
+        `"${artifactName}" (#$1)`
+      );
+    }
+  }
+
+  const summaryMentionsArtifact =
+    artifactName && summary.toLowerCase().includes(artifactName.toLowerCase());
+
+  return {
+    summary,
+    extraArtifactName: artifactName && !summaryMentionsArtifact ? artifactName : ''
+  };
+}
+
 export default function AiActivityConsole() {
-  const { showToast, currentRole } = useApp();
+  const { showToast, currentRole, artifacts } = useApp();
   const [serviceFilter, setServiceFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [incidentFilter, setIncidentFilter] = useState('Open');
@@ -283,6 +315,7 @@ export default function AiActivityConsole() {
               const tagColor = evt.status === 'Error' ? '#FCA5A5' : evt.status === 'Fallback' ? '#FCD34D' : '#86EFAC';
               const tagText = evt.status === 'Error' ? 'LỖI ' : evt.status === 'Fallback' ? 'CẢNH BÁO' : 'TỐT ';
               const timeStr = evt.createdAt ? new Date(evt.createdAt).toLocaleTimeString('vi-VN', { hour12: false }) : '--:--:--';
+              const { summary, extraArtifactName } = formatEventDisplay(evt, artifacts || []);
               return (
                 <div key={evt.id} style={{
                   display: 'flex',
@@ -296,9 +329,9 @@ export default function AiActivityConsole() {
                     <span style={{ color: '#A8A29E' }}>[{timeStr}]</span>{' '}
                     <span style={{ color: '#93C5FD', fontWeight: 700 }}>[{String(evt.service || '').padEnd(7, ' ')}]</span>{' '}
                     <span style={{ color: tagColor, fontWeight: 700 }}>[{tagText}]</span>{' '}
-                    <span>{evt.summary}</span>{' '}
+                    <span>{summary}</span>{' '}
                     <span style={{ color: '#A8A29E' }}>
-                      ({evt.latencyMs}ms{evt.museumName ? ` · ${evt.museumName}` : ''})
+                      ({evt.latencyMs}ms{extraArtifactName ? ` · ${extraArtifactName}` : ''}{evt.museumName ? ` · ${evt.museumName}` : ''})
                     </span>
                   </div>
                   {(evt.status === 'Error' || evt.status === 'Fallback') && (
