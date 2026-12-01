@@ -613,7 +613,7 @@ export default function CurationCenter() {
                           opacity: (item.activeVisitorCount || 0) > 0 ? 0.75 : 1
                         }}
                       >
-                        <Trash2 size={14} /> {(item.activeVisitorCount || 0) > 0 ? `Đang có ${item.activeVisitorCount} khách` : 'Gỡ tour'}
+                        <Trash2 size={14} /> {(item.activeVisitorCount || 0) > 0 ? `Đang có ${item.activeVisitorCount} khách` : 'Gỡ hành trình'}
                       </button>
                     )}
                   </div>
