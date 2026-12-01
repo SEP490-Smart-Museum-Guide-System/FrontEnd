@@ -208,7 +208,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
         widget.artifact.museumId.isEmpty ||
         VisitorSession.activeVisit?['museumId']?.toString() == widget.artifact.museumId;
     final effectiveVisitId = isCurrentMuseum ? activeVisitId : null;
-    final isStopLocked = (widget.requireScanToUnlock || widget.visitId != null) && !_isStopVisited;
+    final isStopLocked = widget.requireScanToUnlock && !_isStopVisited;
     final teaserText = storyText.length > 130
         ? '${storyText.substring(0, 130).trimRight()}…'
         : storyText;
@@ -655,7 +655,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (effectiveVisitId != null) ...[
+              if (effectiveVisitId != null && (widget.requireScanToUnlock || widget.isVisited)) ...[
                 Padding(
                   padding: EdgeInsets.only(bottom: isStopLocked ? 0 : 8),
                   child: SizedBox(

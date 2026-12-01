@@ -15,6 +15,7 @@ void showExplorationRewards(BuildContext context, dynamic result) {
   final isQrScan = result.containsKey('recognitionId');
 
   if (isQrScan) {
+    final isTourStop = result['isTourStop'] == true;
     if (awardedPoints > 0) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
@@ -22,10 +23,18 @@ void showExplorationRewards(BuildContext context, dynamic result) {
           content: Text('🎉 Đã ghi nhận trạm dừng trong Tour! Bạn nhận được +$awardedPoints điểm.'),
         ),
       );
+    } else if (isTourStop) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFF2E7D32),
+          content: Text('✓ Đã ghi nhận tiến độ trạm dừng! (Hiện vật này đã được cộng điểm ở lần quét trước)'),
+          duration: Duration(seconds: 3),
+        ),
+      );
     } else {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
-          content: Text('Đã mở thông tin hiện vật. (Chỉ cộng điểm khi quét hiện vật thuộc Tour đang đi)'),
+          content: Text('Đã mở thông tin hiện vật. (Điểm thưởng chỉ cộng 1 lần cho hiện vật thuộc Tour đang đi)'),
           duration: Duration(seconds: 3),
         ),
       );
