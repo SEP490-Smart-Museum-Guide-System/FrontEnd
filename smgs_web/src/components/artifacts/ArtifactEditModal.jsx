@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../context/AppContext';
 import { allPages, backend } from '../../services/backend';
+import { uploadReferenceImageApi } from '../../services/visionApi';
 import { uploadBatch } from '../../services/uploadBatch';
 import { uploadMedia, validateMediaFile } from '../../services/mediaApi';
 import { UploadCloud, X, AlertCircle } from 'lucide-react';
@@ -140,6 +141,20 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
       });
       setSelectedFiles(batch.failed.map(item => item.file).filter(file => file !== audio));
       if (audio && batch.saved.some(item => item.file === audio)) setAudio(null);
+      const photos = batch.saved.filter(item => item.file !== audio);
+      let indexed = 0;
+      for (const { file } of photos.slice(0, 20)) {
+        setUploadStatus(`Đang đồng bộ ảnh với Vision: ${file.name}`);
+        try {
+          await uploadReferenceImageApi({ artifactId: targetId, file });
+          indexed++;
+        } catch {
+          break;
+        }
+      }
+      if (indexed < Math.min(photos.length, 20)) {
+        showToast('Ảnh đã lưu. Có thể thử đồng bộ lại trong mục Mã QR & Vision.', 'warning');
+      }
       loadArtifacts();
       if (batch.failed.length) {
         const message = `Đã lưu hiện vật và tải thành công ${batch.saved.length}/${files.length} tệp. Bấm Lưu hiện vật để thử lại các tệp còn thiếu.`;

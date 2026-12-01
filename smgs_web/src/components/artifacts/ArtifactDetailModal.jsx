@@ -1,7 +1,7 @@
 import ArtifactThumbnail from './ArtifactThumbnail';
 import { artifactReviewLabels } from '../../services/backend';
 import ArtifactContentManager from './ArtifactContentManager';
-import ArtifactMediaPanel from './ArtifactMediaPanel';
+import { mediaApi } from '../../services/mediaApi';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import '@google/model-viewer';
@@ -47,9 +47,9 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
   const [activeQrCode, setActiveQrCode] = useState(artifact?.qrCode || '');
   const [publishedContent, setPublishedContent] = useState(null);
   const [referenceImages, setReferenceImages] = useState(() =>
-    (artifact?.referenceImages || []).map((image, index) => typeof image === 'string'
-      ? { id: `existing-${index}`, url: image, name: `Ảnh tham chiếu ${index + 1}`, status: 'Chưa đồng bộ' }
-      : { ...image, status: image.status || 'Chưa đồng bộ' })
+    (artifact.media || []).filter(item => item.mediaType === 'image').slice(0, 20).map(item => ({
+      id: item.id, url: item.fileUrl, name: item.title || `Ảnh hiện vật #${item.id}`, status: ''
+    }))
   );
 
   const audioRef = useRef(null);
@@ -197,23 +197,8 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
     checkVisionHealthApi().then(setVisionHealth).catch(() => {});
   }, []);
 
-  const handleSyncReferenceToVision = async (imageItem) => {
-    if (!imageItem.file) {
-      showToast('Ảnh này không có tệp nguồn trong phiên để đồng bộ lại.', 'warning');
-      return;
-    }
-    const targetArtifactId = typeof artifact?.id === 'number' ? artifact.id : (artifact?.backendId || artifact?.id);
-    setReferenceImages(prev => prev.map(img => img.id === imageItem.id ? { ...img, status: 'Đang trích xuất vector 512d...' } : img));
-    try {
-      await uploadReferenceImageApi({ artifactId: targetArtifactId, file: imageItem.file });
-      setReferenceImages(prev => prev.map(img => img.id === imageItem.id ? { ...img, status: 'Đã index vào AI Vision' } : img));
-    } catch (err) {
-      setReferenceImages(prev => prev.map(img => img.id === imageItem.id ? { ...img, status: 'Lỗi: ' + err.message } : img));
-    }
-  };
-
   const handleSyncAllReferences = async () => {
-    const unsynced = referenceImages.filter(img => img.file && !img.status?.includes('Đã index'));
+    const unsynced = referenceImages.filter(img => !img.status?.includes('Đã index'));
     if (!unsynced.length) {
       showToast('Tất cả ảnh tham chiếu mới đã được đồng bộ vào AI Vision.', 'info');
       return;
@@ -224,7 +209,8 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
     for (const img of unsynced) {
       setReferenceImages(prev => prev.map(item => item.id === img.id ? { ...item, status: 'Đang trích xuất vector 512d...' } : item));
       try {
-        await uploadReferenceImageApi({ artifactId: targetArtifactId, file: img.file });
+        const blob = await mediaApi(`artifacts/${targetArtifactId}/media/${img.id}/file`, { blob: true });
+        await uploadReferenceImageApi({ artifactId: targetArtifactId, file: new File([blob], `media-${img.id}`, { type: blob.type }) });
         setReferenceImages(prev => prev.map(item => item.id === img.id ? { ...item, status: 'Đã index vào AI Vision' } : item));
       } catch (err) {
         setReferenceImages(prev => prev.map(item => item.id === img.id ? { ...item, status: 'Lỗi: ' + err.message } : item));
@@ -709,7 +695,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                    <h4 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--color-burgundy-900)', margin: 0 }}>Ảnh tham chiếu nhận diện AI Vision</h4>
+                    <h4 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--color-burgundy-900)', margin: 0 }}>Nhận diện từ ảnh hiện vật</h4>
                     <span style={{
                       fontSize: '0.675rem',
                       padding: '2px 8px',
@@ -722,38 +708,15 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                     </span>
                   </div>
                   <p style={{ fontSize: '0.8125rem', lineHeight: '1.5', color: 'var(--color-charcoal-600)', maxWidth: '650px', margin: 0 }}>
-                    Ảnh được trích xuất vector đặc trưng 512 chiều bằng mô hình CLIP ViT-B/32 ONNX và lưu vào schema <code>ai_vision</code> của database. Phục vụ nhận diện camera cho khách tham quan.
+                    Vision dùng tối đa 20 ảnh đã lưu cùng hiện vật để nhận diện qua camera.
                   </p>
                 </div>
 
                 {!readOnly && (
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <label className="btn btn-primary btn-sm" style={{ cursor: referenceImages.length >= 20 ? 'not-allowed' : 'pointer', opacity: referenceImages.length >= 20 ? 0.55 : 1 }}>
-                      + Tải ảnh tham chiếu
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        multiple
-                        disabled={referenceImages.length >= 20}
-                        style={{ display: 'none' }}
-                        onChange={(event) => {
-                          const files = Array.from(event.target.files || []).filter(file => file.type.startsWith('image/'));
-                          const remaining = Math.max(0, 20 - referenceImages.length);
-                          setReferenceImages(current => [...current, ...files.slice(0, remaining).map((file, index) => ({
-                            id: `${Date.now()}-${index}-${file.name}`,
-                            url: URL.createObjectURL(file),
-                            file: file,
-                            name: file.name,
-                            status: 'Chưa đồng bộ vector'
-                          }))]);
-                          event.target.value = '';
-                        }}
-                      />
-                    </label>
-
                     <button
                       type="button"
-                      disabled={isSyncingVision || !referenceImages.some(img => img.file && !img.status?.includes('Đã index'))}
+                      disabled={isSyncingVision || !referenceImages.some(img => !img.status?.includes('Đã index'))}
                       onClick={handleSyncAllReferences}
                       className="btn btn-gold btn-sm"
                       title="Đẩy ảnh vào AI Vision để tính toán vector 512 chiều"
@@ -805,7 +768,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px', marginTop: '16px' }}>
                   {referenceImages.map(image => (
                     <div key={image.id} style={{ overflow: 'hidden', border: '1px solid var(--color-paper-border)', borderRadius: '8px', background: 'white' }}>
-                      <img src={image.url} alt={image.name} style={{ width: '100%', height: '112px', objectFit: 'cover', display: 'block' }} />
+                      <ArtifactThumbnail src={image.url} alt={image.name} style={{ width: '100%', height: '112px', objectFit: 'cover', display: 'block' }} />
                       <div style={{ padding: '8px' }}>
                         <div title={image.name} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.75rem', fontWeight: 600 }}>{image.name}</div>
                         <div style={{
@@ -814,35 +777,16 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                           color: image.status?.includes('Đã index') ? 'var(--color-success)' : 'var(--color-charcoal-500)',
                           fontWeight: image.status?.includes('Đã index') ? '600' : 'normal'
                         }}>
-                          {image.status || 'Đã index'}
+                          {image.status || ''}
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
-                          {!readOnly && image.file && !image.status?.includes('Đã index') && (
-                            <button
-                              type="button"
-                              onClick={() => handleSyncReferenceToVision(image)}
-                              style={{ fontSize: '0.675rem', color: 'var(--color-burgundy-700)', fontWeight: '600', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-                            >
-                              Sync vector
-                            </button>
-                          )}
-                          {!readOnly && (
-                            <button
-                              type="button"
-                              onClick={() => setReferenceImages(current => current.filter(item => item.id !== image.id))}
-                              style={{ fontSize: '0.675rem', color: '#991B1B', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-                            >
-                              Gỡ ảnh
-                            </button>
-                          )}
-                        </div>
+
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <div style={{ marginTop: '16px', padding: '24px', textAlign: 'center', border: '1px dashed var(--color-paper-border)', borderRadius: '8px', color: 'var(--color-charcoal-500)', fontSize: '0.8125rem' }}>
-                  Chưa có ảnh tham chiếu. Tải ảnh hiện vật đã được nhân viên kiểm duyệt để chuẩn bị lập chỉ mục nhận diện.
+                  Hiện vật chưa có ảnh. Bạn có thể bổ sung ảnh trong phần chỉnh sửa hiện vật.
                 </div>
               )}
             </section>
