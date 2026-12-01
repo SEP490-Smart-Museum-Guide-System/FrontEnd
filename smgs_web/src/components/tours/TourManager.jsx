@@ -292,13 +292,32 @@ export default function TourManager() {
   };
 
   const openTourEditor = (tour) => {
+    const sorted = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
+    const draftVer = sorted.find(v => v.status === 'draft');
+    const submittedVer = sorted.find(v => v.status === 'submitted');
+    if (submittedVer && !draftVer) {
+      alertAppDialog(
+        `Phiên bản v${submittedVer.versionNo} của hành trình "${tour.title}" đang chờ Giám tuyển thẩm định. Vui lòng đợi kết quả phê duyệt hoặc phản hồi trước khi tạo bản chỉnh sửa mới.`,
+        { title: 'Hành trình đang chờ Giám tuyển thẩm định' }
+      );
+      return;
+    }
+    const latestVer = sorted[0] || null;
+    const editSource = draftVer || (latestVer?.status === 'rejected' ? latestVer : null);
+    const sourceArtifacts = editSource?.items?.length
+      ? editSource.items.slice().sort((a, b) => a.orderNo - b.orderNo).map(i => i.artifactId)
+      : (tour.artifacts || []);
+    const sourceDuration = editSource?.estimatedMinutes
+      ? `${editSource.estimatedMinutes} phút`
+      : tour.duration;
+
     setEditingTour(tour);
     setTourForm({
-      title: tour.title,
-      duration: tour.duration,
-      selectedTopics: getTourTopicNames(tour),
-      description: tour.description || '',
-      selectedArtifacts: tour.artifacts || []
+      title: editSource?.title || tour.title,
+      duration: sourceDuration,
+      selectedTopics: getTourTopicNames({ ...tour, artifacts: sourceArtifacts }),
+      description: editSource?.description ?? (tour.description || ''),
+      selectedArtifacts: sourceArtifacts
     });
     setIsCreatingTour(true);
   };
@@ -428,12 +447,19 @@ export default function TourManager() {
       {activeSection === 'tours' && museumTours.length > 0 && (
         <div className="business-grid">
           {museumTours.map(tour => {
-            const draftVersion = (tour.versions || []).find(v => v.status === 'draft');
-            const submittedVersion = (tour.versions || []).find(v => v.status === 'submitted');
-            const approvedVersion = (tour.versions || []).find(v => v.status === 'approved');
-            const latestVersion = (tour.versions || [])[0] || null;
+            const sortedVersions = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
+            const draftVersion = sortedVersions.find(v => v.status === 'draft');
+            const submittedVersion = sortedVersions.find(v => v.status === 'submitted');
+            const approvedVersion = sortedVersions.find(v => v.status === 'approved');
+            const latestVersion = sortedVersions[0] || null;
             const hasSubmittedVersion = !!submittedVersion;
-            const copySourceVersion = draftVersion || approvedVersion || latestVersion || null;
+            const latestRejectedVersion = !draftVersion && !submittedVersion && latestVersion?.status === 'rejected'
+              ? latestVersion
+              : null;
+            const approvedPublicMs = approvedVersion?.publicAt ? new Date(approvedVersion.publicAt).getTime() : null;
+            const isScheduledFuture = approvedPublicMs !== null && Number.isFinite(approvedPublicMs) && approvedPublicMs > Date.now();
+            const isReadyToPublishSync = tour.status !== 'published' && approvedVersion && approvedPublicMs !== null && approvedPublicMs <= Date.now();
+            const copySourceVersion = draftVersion || latestRejectedVersion || approvedVersion || latestVersion || null;
             const isTourBusy = busyTourId === tour.id;
             return (
               <div key={tour.id} className="card business-card" style={{ display: 'flex', flexDirection: 'column' }}>
@@ -464,12 +490,20 @@ export default function TourManager() {
                       <span className="badge-status badge-gold" style={{ whiteSpace: 'nowrap' }}>
                         Chờ duyệt (v{submittedVersion.versionNo})
                       </span>
+                    ) : latestRejectedVersion && !approvedVersion ? (
+                      <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEE2E2', color: '#B91C1C', border: '1px solid #FCA5A5' }}>
+                        Bị từ chối (v{latestRejectedVersion.versionNo})
+                      </span>
+                    ) : isScheduledFuture && tour.status !== 'published' ? (
+                      <span className="badge-status badge-gold" style={{ whiteSpace: 'nowrap' }}>
+                        Hẹn giờ công bố (v{approvedVersion.versionNo})
+                      </span>
                     ) : (
-                      <span className={`badge-status ${tour.status === 'published' ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
-                        {tour.status === 'published' ? `Đã xuất bản${approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}` : 'Bản nháp'}
+                      <span className={`badge-status ${(tour.status === 'published' || approvedVersion) ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
+                        {(tour.status === 'published' || approvedVersion) ? `Đã xuất bản${approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}` : 'Bản nháp'}
                       </span>
                     )}
-                    {draftVersion && approvedVersion && (
+                    {(draftVersion || hasSubmittedVersion || latestRejectedVersion) && approvedVersion && !isScheduledFuture && (
                       <span style={{ fontSize: '0.7rem', color: 'var(--color-charcoal-500)', whiteSpace: 'nowrap' }}>
                         Đang công khai: v{approvedVersion.versionNo}
                       </span>
@@ -481,6 +515,38 @@ export default function TourManager() {
                   <h3 style={{ fontSize: '1.125rem', fontWeight: '700', marginBottom: '8px', color: 'var(--color-charcoal-900)' }}>
                     {tour.title}
                   </h3>
+
+                  {latestRejectedVersion && (
+                    <div style={{
+                      marginBottom: '12px',
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      background: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      fontSize: '0.77rem',
+                      color: '#991B1B',
+                      lineHeight: 1.45
+                    }}>
+                      <strong>Giám tuyển từ chối v{latestRejectedVersion.versionNo}:</strong>{' '}
+                      {latestRejectedVersion.reviewNote || 'Vui lòng hiệu đính lại nội dung và trạm dừng trước khi gửi duyệt lại.'}
+                    </div>
+                  )}
+
+                  {isScheduledFuture && (
+                    <div style={{
+                      marginBottom: '12px',
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      background: '#FFFBEB',
+                      border: '1px solid #FDE68A',
+                      fontSize: '0.77rem',
+                      color: '#92400E',
+                      lineHeight: 1.45
+                    }}>
+                      <strong>Đã duyệt v{approvedVersion.versionNo} · Hẹn công bố:</strong>{' '}
+                      {formatCurationDate(approvedVersion.publicAt)}
+                    </div>
+                  )}
 
                   <p style={{
                     fontSize: '0.8125rem',
@@ -515,8 +581,14 @@ export default function TourManager() {
 
                   <div className="tour-card-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '12px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
                     <ActionGroup visible={1}>
-                      <button type="button" className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={() => openTourEditor(tour)}>
-                        Chỉnh sửa
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: 1 }}
+                        disabled={isTourBusy}
+                        onClick={() => openTourEditor(tour)}
+                      >
+                        {latestRejectedVersion ? 'Hiệu đính lại' : (hasSubmittedVersion && !draftVersion ? 'Đang chờ duyệt' : 'Chỉnh sửa')}
                       </button>
                       <button
                         type="button"
@@ -526,27 +598,29 @@ export default function TourManager() {
                       >
                         <Eye size={12} /> Lịch sử & So sánh ({(tour.versions || []).length})
                       </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        title="Tạo bản sao phiên bản mới (Bản nháp) để chỉnh sửa"
-                        disabled={isTourBusy}
-                        onClick={async () => {
-                          if (draftVersion) {
-                            openTourEditor(tour);
-                            return;
-                          }
-                          setBusyTourId(tour.id);
-                          try {
-                            await createTourVersionDraft(tour.id, copySourceVersion?.id || null);
-                          } finally {
-                            setBusyTourId(null);
-                          }
-                        }}
-                      >
-                        <Copy size={12} /> Tạo bản nháp mới
-                      </button>
+                      {!hasSubmittedVersion && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          title="Tạo bản sao phiên bản mới (Bản nháp) để chỉnh sửa"
+                          disabled={isTourBusy}
+                          onClick={async () => {
+                            if (draftVersion) {
+                              openTourEditor(tour);
+                              return;
+                            }
+                            setBusyTourId(tour.id);
+                            try {
+                              await createTourVersionDraft(tour.id, copySourceVersion?.id || null);
+                            } finally {
+                              setBusyTourId(null);
+                            }
+                          }}
+                        >
+                          <Copy size={12} /> {draftVersion ? 'Mở bản nháp' : 'Tạo bản nháp mới'}
+                        </button>
+                      )}
                       {draftVersion && (
                         <button
                           type="button"
@@ -565,7 +639,7 @@ export default function TourManager() {
                           <Send size={12} /> {isTourBusy ? 'Đang xử lý…' : 'Gửi duyệt'}
                         </button>
                       )}
-                      {tour.status !== "published" && !hasSubmittedVersion && (
+                      {isReadyToPublishSync && !hasSubmittedVersion && (
                         <button
                           type="button"
                           className="btn btn-gold btn-sm"
@@ -579,7 +653,7 @@ export default function TourManager() {
                             }
                           }}
                         >
-                          Xuất bản hành trình
+                          Đồng bộ xuất bản
                         </button>
                       )}
                       {draftVersion && (tour.versions || []).length > 1 && (
@@ -616,7 +690,7 @@ export default function TourManager() {
                             );
                             return;
                           }
-                          if (await confirmAppDialog(`Bạn có chắc chắn muốn xóa toàn bộ hành trình "${tour.title}" không? Thao tác này không thể hoàn tác.`, { title: 'Xác nhận xóa hành trình', destructive: true, confirmText: 'Xóa hành trình' })) {
+                          if (await confirmAppDialog(`Bạn có chắc chắn muốn gỡ bỏ toàn bộ hành trình "${tour.title}" không? Thao tác này không thể hoàn tác.`, { title: 'Xác nhận gỡ hành trình', destructive: true, confirmText: 'Gỡ hành trình' })) {
                             setBusyTourId(tour.id);
                             try {
                               await deleteTour(tour.id);
@@ -626,7 +700,7 @@ export default function TourManager() {
                           }
                         }}
                       >
-                        <Trash2 size={12} /> Xóa hành trình
+                        <Trash2 size={12} /> {(tour.status === 'published' || !!approvedVersion) ? 'Gỡ hành trình' : 'Xóa hành trình nháp'}
                       </button>
                     </ActionGroup>
                   </div>

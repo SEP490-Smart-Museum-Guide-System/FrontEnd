@@ -8,7 +8,6 @@ import '../../services/backend_api.dart';
 import '../../services/personalized_tour_api.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../widgets/backend_panel.dart';
-import '../../widgets/heritage_motion.dart';
 import '../../widgets/museum_ui.dart';
 import '../museum/visit_progress_screen.dart';
 import '../museum/visitor_directory_screen.dart';
@@ -70,8 +69,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   Map<String, dynamic>? _curatedRecommendation;
   String? _curatedError;
   int _activeVisitRefreshKey = 0;
-
-  bool _showAllSavedRoutes = false;
 
   String _formatSavedRouteTitle(Map<String, dynamic> p, AppLocalizations l10n) {
     final isCurated = p['_itemKind'] == 'curated_saved';
