@@ -39,7 +39,7 @@ void main() {
   });
 
   test(
-    'register and login send matching contracts, retain spaces and persist complete sessions',
+    'registration leaves the user signed out and login persists the session',
     () async {
       final service = BackendAuthService();
       addTearDown(service.dispose);
@@ -50,8 +50,10 @@ void main() {
             ' visitor@example.invalid ',
             ' TestPass1 ',
           );
+          expect(service.user, isNull);
+          expect(TokenManager.hasToken, isFalse);
+          await service.login(' visitor@example.invalid ', ' TestPass1 ');
           expect(service.user?.name, 'Ngọc An');
-          expect(TokenManager.hasToken, isTrue);
           expect(
             TokenManager.authHeaders['Authorization'],
             'Bearer fixture-token',
@@ -76,7 +78,7 @@ void main() {
           if (request.url.path.endsWith('register')) {
             expect(body['fullName'], 'Ngọc An');
             expect(body.containsKey('roles'), isFalse);
-            return authResponse(authData(), 201);
+            return authResponse({'email': 'visitor@example.invalid', 'fullName': 'Ngọc An'}, 201);
           }
           expect(request.url.path.endsWith('/auth/login'), isTrue);
           return authResponse(authData());
@@ -94,14 +96,14 @@ void main() {
         http.Response('', 429),
         http.Response('<html>error</html>', 500),
         http.Response('{}', 200),
-        authResponse({...authData(), 'accessToken': ''}, 201),
+        authResponse({...authData(), 'accessToken': ''}),
         authResponse(authData(role: 'Admin')),
         authResponse(authData(expiresIn: const Duration(seconds: -1))),
       ]) {
         final service = BackendAuthService();
         await http.runWithClient(() async {
           await expectLater(
-            service.register('Ngọc An', 'visitor@example.invalid', 'TestPass1'),
+            service.login('visitor@example.invalid', 'TestPass1'),
             throwsException,
           );
           expect(service.user, isNull);
@@ -170,7 +172,7 @@ void main() {
   });
 
   testWidgets(
-    'register form uses backend service, validates confirmation and displays duplicate error',
+    'registration validates passwords and opens email verification before login',
     (tester) async {
       await screenSize(tester, const Size(390, 844));
       final service = BackendAuthService();
@@ -201,19 +203,29 @@ void main() {
           expect(requests, 1);
           expect(find.text('Email đã được sử dụng.'), findsOneWidget);
           await tapText(tester, 'Đăng ký tài khoản');
-          expect(
-            find.text(
-              'Phiên đăng nhập từ máy chủ không hợp lệ hoặc đã hết hạn.',
-            ),
-            findsOneWidget,
-          );
+          expect(find.text('Xác thực email'), findsOneWidget);
+          await tapText(tester, 'Nhập mã từ email');
+          await tester.enterText(field('Mã 6 số'), '123456');
+          await tapText(tester, 'Xác nhận');
+          expect(find.text('Đã xác nhận. Bạn có thể đăng nhập.'), findsOneWidget);
           expect(service.user, isNull);
+          expect(TokenManager.hasToken, isFalse);
           expect(tester.takeException(), isNull);
         },
-        () => MockClient((_) async {
+        () => MockClient((request) async {
           requests++;
-          if (requests > 1) {
-            return authResponse({...authData(), 'accessToken': ''}, 201);
+          if (request.url.path.endsWith('/auth/verify-email')) {
+            expect(jsonDecode(request.body), {
+              'email': 'visitor@example.invalid',
+              'code': '123456',
+            });
+            return http.Response('{"data":true}', 200);
+          }
+          if (requests == 2) {
+            return authResponse({
+              'email': 'visitor@example.invalid',
+              'fullName': 'Ngọc An',
+            }, 201);
           }
           return http.Response(
             jsonEncode({'message': 'Email đã được sử dụng.'}),

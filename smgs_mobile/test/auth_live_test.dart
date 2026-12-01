@@ -7,7 +7,7 @@ import 'package:smgs_mobile/services/token_manager.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'real Flutter service registers, rejects duplicates/wrong password and logs in through HTTP API',
+    'real Flutter service requires email verification before login',
     () async {
       SharedPreferences.setMockInitialValues({});
       await TokenManager.init();
@@ -17,9 +17,8 @@ void main() {
           'flutter-auth-${DateTime.now().microsecondsSinceEpoch}@auth-test.invalid';
       await HttpOverrides.runWithHttpOverrides(() async {
         await service.register('Khách thử nghiệm', email, ' TestPass1 ');
-        expect(service.user?.email, email);
-        expect(TokenManager.hasToken, isTrue);
-        await service.logout();
+        expect(service.user, isNull);
+        expect(TokenManager.hasToken, isFalse);
         await expectLater(
           service.register('Khách thử nghiệm', email, ' TestPass1 '),
           throwsException,
@@ -27,11 +26,8 @@ void main() {
         expect(service.user, isNull);
         await expectLater(service.login(email, 'wrong-pass'), throwsException);
         expect(TokenManager.hasToken, isFalse);
-        await service.login(email, ' TestPass1 ');
-        expect(service.user?.name, 'Khách thử nghiệm');
-        await TokenManager.init();
-        expect(TokenManager.hasToken, isTrue);
-        await service.logout();
+        await expectLater(service.login(email, ' TestPass1 '), throwsException);
+        expect(TokenManager.hasToken, isFalse);
       }, LiveNetwork());
     },
     skip: !const bool.fromEnvironment('RUN_LIVE_AUTH'),
