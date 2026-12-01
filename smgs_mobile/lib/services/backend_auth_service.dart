@@ -52,10 +52,14 @@ class BackendAuthService extends AuthService {
       'fullName': name.trim(),
       'email': email.trim(),
       'password': password,
-    });
+    }, createSession: false);
   }
 
-  Future<void> _authenticate(String url, Map<String, String> payload) async {
+  Future<void> _authenticate(
+    String url,
+    Map<String, String> payload, {
+    bool createSession = true,
+  }) async {
     http.Response response;
     try {
       response = await http
@@ -92,7 +96,14 @@ class BackendAuthService extends AuthService {
     if (body?['data'] is! Map<String, dynamic>) {
       throw const FormatException('Phản hồi xác thực từ máy chủ không hợp lệ.');
     }
-    final session = AuthSession.fromJson(body!['data'] as Map<String, dynamic>);
+    final data = body!['data'] as Map<String, dynamic>;
+    if (!createSession) {
+      if (data['email'] is! String || data['fullName'] is! String) {
+        throw const FormatException('Phản hồi đăng ký từ máy chủ không hợp lệ.');
+      }
+      return;
+    }
+    final session = AuthSession.fromJson(data);
     if (!_isSupportedMobileRole(session.role)) {
       throw Exception(
         'Tài khoản quản trị và kiểm duyệt vui lòng đăng nhập cổng nghiệp vụ web.',

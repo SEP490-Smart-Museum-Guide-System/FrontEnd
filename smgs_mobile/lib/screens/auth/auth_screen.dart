@@ -147,18 +147,20 @@ class _AuthScreenState extends State<AuthScreen> {
         if (mounted) setState(() => _recovered = true);
       } else {
         if (_mode == 'register') {
-          final messenger = ScaffoldMessenger.of(context);
-          final isEn = AppPreferences.instance.language == 'en';
           await AppServices.auth.register(
             _name.text.trim(),
             _email.text.trim(),
             _password.text,
           );
-          if (messenger.mounted) {
-            messenger.showSnackBar(SnackBar(content: Text(isEn
-                ? 'Check your email to verify your address. Enter the code from your profile.'
-                : 'Lấy mã xác thực trong email và nhập mã từ hồ sơ.')));
+          if (mounted) {
+            _password.clear();
+            _confirm.clear();
+            setState(() {
+              _mode = 'verify';
+              _recovered = true;
+            });
           }
+          return;
         } else {
           await AppServices.auth.login(_email.text.trim(), _password.text);
         }
@@ -280,8 +282,8 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: Notice(
                       _mode == 'verify'
                           ? (isEn
-                              ? 'Check your inbox if your address still needs verification.'
-                              : 'Nếu địa chỉ chưa được xác thực, hãy kiểm tra hòm thư.')
+                              ? 'Enter the code sent to your email. If it did not arrive, request a new one.'
+                              : 'Nhập mã đã gửi đến email. Nếu chưa nhận được, hãy yêu cầu mã mới.')
                           : (isEn
                               ? 'If your account can be recovered, check your inbox for a password reset code.'
                               : 'Nếu tài khoản đủ điều kiện, bạn sẽ nhận được mã đặt lại mật khẩu qua email.'),
