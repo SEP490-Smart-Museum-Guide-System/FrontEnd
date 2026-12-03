@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,7 @@ import 'package:smgs_mobile/screens/profile/services_screen.dart';
 import 'package:smgs_mobile/services/app_services.dart';
 import 'package:smgs_mobile/services/group_key_store.dart';
 import 'support/fake_services.dart';
-import 'widget_test.dart' show host;
+import 'widget_test.dart' show host, tapText;
 
 void main() {
   setUp(() {
@@ -530,5 +531,241 @@ void main() {
         }));
       },
     );
+  });
+
+  group('Checkout Idempotency & Error Handling (ServiceCheckoutScreen)', () {
+    testWidgets('sends checkoutRequestId on admission order without voucher and reuses same ID after timeout retry', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final checkoutIds = <String>[];
+      var orderAttempt = 0;
+      final uuidPattern = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          host(
+            ServiceCheckoutScreen(
+              museumId: '1',
+              isAdmissionOrder: true,
+              admissionProductId: 21,
+              quantity: 2,
+              ticketName: 'Vé tiêu chuẩn',
+              ticketPrice: 40000,
+              visitDate: DateTime(2026, 12, 20),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tapText(tester, 'Tạo đơn và yêu cầu thanh toán');
+
+        expect(find.textContaining('Mã phiên được giữ nguyên'), findsOneWidget);
+
+        await tapText(tester, 'Thử lại tạo đơn');
+
+        expect(checkoutIds, hasLength(2));
+        expect(checkoutIds[0], matches(uuidPattern));
+        expect(checkoutIds[1], equals(checkoutIds[0]));
+        expect(find.textContaining('ứng dụng chưa kích hoạt dịch vụ'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }, () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/commerce/wallet/me')) {
+          return http.Response(jsonEncode({'data': {'balances': []}}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        }
+        if (path.endsWith('/admission-orders')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          checkoutIds.add(body['checkoutRequestId'] as String);
+          expect(body['productId'], 21);
+          expect(body['quantity'], 2);
+          orderAttempt++;
+          if (orderAttempt == 1) {
+            throw TimeoutException('Timed out');
+          }
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'id': 'order-admission-1',
+                'amount': 80000,
+                'currency': 'VND',
+                'status': 'pending',
+              },
+            }),
+            201,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path == '/api/commerce/orders/order-admission-1/payments/sepay') {
+          return http.Response(
+            jsonEncode({'data': {'status': 'pending'}}),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+    });
+
+    testWidgets('handles 409 Conflict without auto-retry and resets checkoutRequestId only on user refresh at 320px width', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final checkoutIds = <String>[];
+      var orderAttempt = 0;
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          host(
+            ServiceCheckoutScreen(
+              museumId: '1',
+              product: const {
+                'id': 12,
+                'name': 'Gói thuyết minh AI',
+                'price': 50000,
+                'seats': 1,
+                'validityHours': 24,
+              },
+              visitDate: DateTime(2026, 12, 20),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tapText(tester, 'Tạo đơn và yêu cầu thanh toán');
+
+        // Must not auto-retry with a new ID in background
+        expect(checkoutIds, hasLength(1));
+        expect(find.textContaining('Mã checkout này đã được dùng cho nội dung đơn hàng khác.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tapText(tester, 'Khởi tạo phiên đặt đơn mới');
+
+        // Reset unlocks checkout with fresh state and zero auto-submit
+        expect(checkoutIds, hasLength(1));
+        expect(find.textContaining('Mã checkout này đã được dùng'), findsNothing);
+
+        await tapText(tester, 'Tạo đơn và yêu cầu thanh toán');
+
+        expect(checkoutIds, hasLength(2));
+        expect(checkoutIds[1], isNot(equals(checkoutIds[0])));
+        expect(find.textContaining('ứng dụng chưa kích hoạt dịch vụ'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }, () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/commerce/wallet/me')) {
+          return http.Response(jsonEncode({'data': {'balances': []}}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        }
+        if (path.endsWith('/commerce/orders')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          checkoutIds.add(body['checkoutRequestId'] as String);
+          orderAttempt++;
+          if (orderAttempt == 1) {
+            return http.Response(
+              jsonEncode({'message': 'Mã checkout này đã được dùng cho nội dung đơn hàng khác.'}),
+              409,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'id': 'order-digital-2',
+                'amount': 50000,
+                'currency': 'VND',
+                'status': 'pending',
+              },
+            }),
+            201,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path == '/api/commerce/orders/order-digital-2/payments/sepay') {
+          return http.Response(
+            jsonEncode({'data': {'status': 'pending'}}),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+    });
+
+    testWidgets('rotates checkoutRequestId when visitDate is modified', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final checkoutIds = <String>[];
+      var orderAttempt = 0;
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          host(
+            ServiceCheckoutScreen(
+              museumId: '1',
+              product: const {
+                'id': 12,
+                'name': 'Gói thuyết minh AI',
+                'price': 50000,
+                'seats': 1,
+                'validityHours': 24,
+              },
+              visitDate: DateTime(2026, 12, 20),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tapText(tester, 'Tạo đơn và yêu cầu thanh toán');
+
+        expect(checkoutIds, hasLength(1));
+
+        // Change visitDate via date picker to the next day (21)
+        await tapText(tester, 'Đổi ngày');
+
+        await tester.tap(find.text('21'));
+        await tester.tap(find.text('CHỌN NGÀY'));
+        await tester.pumpAndSettle();
+
+        await tapText(tester, 'Tạo đơn và yêu cầu thanh toán');
+
+        expect(checkoutIds, hasLength(2));
+        expect(checkoutIds[1], isNot(equals(checkoutIds[0])));
+        expect(tester.takeException(), isNull);
+      }, () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/commerce/wallet/me')) {
+          return http.Response(jsonEncode({'data': {'balances': []}}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        }
+        if (path.endsWith('/commerce/orders')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          checkoutIds.add(body['checkoutRequestId'] as String);
+          orderAttempt++;
+          if (orderAttempt == 1) {
+            throw TimeoutException('Timed out');
+          }
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'id': 'order-digital-3',
+                'amount': 50000,
+                'currency': 'VND',
+                'status': 'pending',
+              },
+            }),
+            201,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path == '/api/commerce/orders/order-digital-3/payments/sepay') {
+          return http.Response(
+            jsonEncode({'data': {'status': 'pending'}}),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+    });
   });
 }

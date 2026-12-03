@@ -9,6 +9,7 @@ import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
+import '../../services/discovery_api_service.dart' show BackendResponseException;
 import '../../services/group_key_store.dart';
 import '../../services/visitor_experience_api.dart';
 import 'order_detail_screen.dart';
@@ -2077,18 +2078,33 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
   double _walletBalance = 0.0;
   bool _loadingWallet = true;
   bool _busy = false;
+  bool _checkoutRetry = false;
+  bool _checkoutConflict = false;
   String? _error;
   Map<String, dynamic>? _order, _payment;
   Map<String, dynamic>? _voucher;
-  String? _voucherCheckoutRequestId;
+  late String _checkoutRequestId;
+  String? _submittedPayloadSignature;
 
   @override
   void initState() {
     super.initState();
+    _checkoutRequestId = ScanRequest.uuid();
     if (widget.visitDate != null) {
       _visitDate = widget.visitDate!;
     }
     _loadWallet();
+  }
+
+  void _resetCheckoutSession([VoidCallback? mutate]) {
+    setState(() {
+      mutate?.call();
+      _checkoutRequestId = ScanRequest.uuid();
+      _submittedPayloadSignature = null;
+      _checkoutConflict = false;
+      _checkoutRetry = false;
+      _error = null;
+    });
   }
 
   Future<void> _loadWallet() async {
@@ -2127,7 +2143,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
   }
 
   Future<void> _proceedToPayment() async {
-    if (_busy) return;
+    if (_busy || _checkoutConflict) return;
     final user = AppServices.auth.user;
     final name = (user?.name != null && user!.name.trim().isNotEmpty) ? user.name.trim() : 'Khách tham quan';
     final email = user?.email ?? '';
@@ -2143,50 +2159,76 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
 
       if (_order != null) {
         order = _order!;
-      } else if (widget.isAdmissionOrder) {
-        // Đặt vé vào cổng / Đơn combo chung theo spec mới của BE
-        final body = {
-          'productId': widget.admissionProductId,
-          if (widget.digitalProductId != null) 'digitalProductId': widget.digitalProductId,
-          'visitDate': dateStr,
-          'quantity': widget.quantity,
-          if (_voucher != null) 'voucherId': _voucher!['id'],
-          if (_voucher != null) 'checkoutRequestId': _voucherCheckoutRequestId ??= ScanRequest.uuid(),
-          'buyerName': name,
-          'buyerDetails': {
-            'email': email,
-          },
-        };
-        final res = await BackendApi.request(
-          'commerce/museums/${widget.museumId}/admission-orders',
-          method: 'POST',
-          body: body,
-        );
-        order = Map<String, dynamic>.from(res as Map);
       } else {
-        // Đặt riêng gói số
-        final p = _effectiveProduct;
-        final rawId = p['id'];
-        final productId = rawId is int ? rawId : int.tryParse(rawId.toString()) ?? rawId;
-        final res = await BackendApi.request(
-          'commerce/orders',
-          method: 'POST',
-          body: {
+        final productId = widget.isAdmissionOrder
+            ? widget.admissionProductId
+            : (() {
+                final rawId = _effectiveProduct['id'];
+                return rawId is int ? rawId : int.tryParse(rawId.toString()) ?? rawId;
+              })();
+        final payloadSignature = [
+          widget.isAdmissionOrder ? 'admission:${widget.museumId}' : 'digital',
+          productId,
+          widget.digitalProductId,
+          widget.quantity,
+          dateStr,
+          _voucher?['id'],
+          name,
+          email,
+        ].join('|');
+        if (_submittedPayloadSignature != null &&
+            _submittedPayloadSignature != payloadSignature) {
+          _checkoutRequestId = ScanRequest.uuid();
+        }
+        _submittedPayloadSignature = payloadSignature;
+
+        if (widget.isAdmissionOrder) {
+          // Đặt vé vào cổng / Đơn combo chung theo spec mới của BE
+          final body = {
+            'checkoutRequestId': _checkoutRequestId,
             'productId': productId,
+            if (widget.digitalProductId != null) 'digitalProductId': widget.digitalProductId,
             'visitDate': dateStr,
-            'buyerName': name,
+            'quantity': widget.quantity,
             if (_voucher != null) 'voucherId': _voucher!['id'],
-            if (_voucher != null) 'checkoutRequestId': _voucherCheckoutRequestId ??= ScanRequest.uuid(),
+            'buyerName': name,
             'buyerDetails': {
               'email': email,
             },
-          },
-        );
-        order = Map<String, dynamic>.from(res as Map);
+          };
+          final res = await BackendApi.request(
+            'commerce/museums/${widget.museumId}/admission-orders',
+            method: 'POST',
+            body: body,
+          );
+          order = Map<String, dynamic>.from(res as Map);
+        } else {
+          // Đặt riêng gói số
+          final res = await BackendApi.request(
+            'commerce/orders',
+            method: 'POST',
+            body: {
+              'checkoutRequestId': _checkoutRequestId,
+              'productId': productId,
+              'visitDate': dateStr,
+              'buyerName': name,
+              if (_voucher != null) 'voucherId': _voucher!['id'],
+              'buyerDetails': {
+                'email': email,
+              },
+            },
+          );
+          order = Map<String, dynamic>.from(res as Map);
+        }
       }
 
       if (!mounted) return;
-      setState(() => _order = order);
+      setState(() {
+        _order = order;
+        _submittedPayloadSignature = null;
+        _checkoutConflict = false;
+        _checkoutRetry = false;
+      });
 
       // 2. Khởi tạo thanh toán ưu tiên ví SePay
       final paymentData = await BackendApi.request(
@@ -2236,8 +2278,22 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final rawMessage = e.toString().replaceFirst('Exception: ', '');
         setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
+          if (_order == null && e is BackendResponseException && e.statusCode == 409) {
+            _checkoutConflict = true;
+            _checkoutRetry = false;
+            _error = '$rawMessage Vui lòng khởi tạo phiên đặt đơn mới để tiếp tục.';
+          } else if (_order == null &&
+              (e is! BackendResponseException || e.statusCode >= 500)) {
+            _checkoutConflict = false;
+            _checkoutRetry = true;
+            _error = '$rawMessage (Mã phiên được giữ nguyên để tránh trùng đơn khi thử lại.)';
+          } else {
+            _checkoutConflict = false;
+            _checkoutRetry = false;
+            _error = rawMessage;
+          }
         });
       }
     } finally {
@@ -2312,22 +2368,23 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
 
               // Bộ chọn ngày tham quan
               InkWell(
-                onTap: () async {
-                  final now = DateTime.now();
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _visitDate.isBefore(now) ? now : _visitDate,
-                    firstDate: DateTime(now.year, now.month, now.day),
-                    lastDate: now.add(const Duration(days: 365)),
-                    helpText: 'CHỌN NGÀY THAM QUAN',
-                    cancelText: 'HỦY',
-                    confirmText: 'CHỌN NGÀY',
-                  );
-                  if (picked != null && mounted) {
-                    setState(() => _visitDate = picked);
-                    _voucherCheckoutRequestId = null;
-                  }
-                },
+                onTap: (_busy || _order != null)
+                    ? null
+                    : () async {
+                        final now = DateTime.now();
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _visitDate.isBefore(now) ? now : _visitDate,
+                          firstDate: DateTime(now.year, now.month, now.day),
+                          lastDate: now.add(const Duration(days: 365)),
+                          helpText: 'CHỌN NGÀY THAM QUAN',
+                          cancelText: 'HỦY',
+                          confirmText: 'CHỌN NGÀY',
+                        );
+                        if (picked != null && mounted && picked != _visitDate) {
+                          _resetCheckoutSession(() => _visitDate = picked);
+                        }
+                      },
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -2380,10 +2437,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
                   leading: const Icon(Icons.local_offer_outlined),
                   trailing: voucher == null ? null : IconButton(
                     tooltip: 'Bỏ áp dụng voucher',
-                    onPressed: _busy ? null : () => setState(() {
-                      _voucher = null;
-                      _voucherCheckoutRequestId = null;
-                    }),
+                    onPressed: _busy ? null : () => _resetCheckoutSession(() => _voucher = null),
                     icon: const Icon(Icons.close),
                   ),
                   onTap: _busy ? null : () async {
@@ -2395,10 +2449,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
                       )),
                     );
                     if (mounted && selected != null && selected['id'] != _voucher?['id']) {
-                      setState(() {
-                        _voucher = selected;
-                        _voucherCheckoutRequestId = null;
-                      });
+                      _resetCheckoutSession(() => _voucher = selected);
                     }
                   },
                   ),
@@ -2516,13 +2567,25 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
         PrimaryButton(
           label: _busy
               ? 'Đang gửi…'
-              : _walletBalance >= totalAmount
-                  ? 'Thanh toán ngay bằng ví'
-                  : _order == null
-                      ? 'Tạo đơn và yêu cầu thanh toán'
-                      : 'Thử lại yêu cầu thanh toán',
-          icon: _walletBalance >= totalAmount ? Icons.account_balance_wallet_outlined : Icons.qr_code_2,
-          onPressed: _busy ? null : _proceedToPayment,
+              : _checkoutConflict
+                  ? 'Khởi tạo phiên đặt đơn mới'
+                  : _order != null
+                      ? 'Thử lại yêu cầu thanh toán'
+                      : _checkoutRetry
+                          ? 'Thử lại tạo đơn'
+                          : _walletBalance >= totalAmount
+                              ? 'Thanh toán ngay bằng ví'
+                              : 'Tạo đơn và yêu cầu thanh toán',
+          icon: _checkoutConflict
+              ? Icons.refresh
+              : _walletBalance >= totalAmount && _order == null && !_checkoutRetry
+                  ? Icons.account_balance_wallet_outlined
+                  : Icons.qr_code_2,
+          onPressed: _busy
+              ? null
+              : _checkoutConflict
+                  ? _resetCheckoutSession
+                  : _proceedToPayment,
         ),
       ],
     );
