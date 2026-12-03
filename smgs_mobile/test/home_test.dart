@@ -10,7 +10,7 @@ import 'package:smgs_mobile/navigation/main_navigation.dart';
 import 'package:smgs_mobile/core/theme/app_theme.dart';
 import 'package:smgs_mobile/services/app_services.dart';
 import 'package:smgs_mobile/screens/home/home_screen.dart';
-import 'package:smgs_mobile/widgets/game_tutorial_overlay.dart';
+import 'package:smgs_mobile/widgets/visitor_handbook_sheet.dart';
 import 'support/fake_services.dart';
 import 'support/mock_museums.dart';
 import 'widget_test.dart' show host, screenSize;
@@ -43,9 +43,7 @@ void homeTest(
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({
-      GameTutorialOverlay.prefKeyFor('guest'): true,
-    });
+    SharedPreferences.setMockInitialValues({});
     AppServices.catalog = HomeCatalog(mockMuseums);
     AppServices.auth = MockAuthService();
   });
@@ -109,13 +107,17 @@ void main() {
     expect(find.byTooltip('Ảnh 1'), findsNothing);
   }, request: (_) async => response({}, 503));
 
-  homeTest('every first-time tutorial target still exists', (tester) async {
-    await tester.pumpWidget(host(HomeScreen(onExplore: () {})));
-    await tester.pumpAndSettle();
-    for (final step in HomeScreenTour.getSteps()) {
-      expect(step.targetKey.currentContext, isNotNull, reason: step.title);
-    }
-  });
+  homeTest(
+    'first-time home opens cleanly without blocking tutorial overlay or modal',
+    (tester) async {
+      await tester.pumpWidget(host(HomeScreen(onExplore: () {})));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Cẩm nang tham quan'), findsOneWidget);
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(VisitorHandbookSheet), findsNothing);
+    },
+  );
   for (final size in [const Size(360, 800), const Size(430, 932)]) {
     homeTest('navigation respects display cutouts and bottom inset at $size', (
       tester,
@@ -156,9 +158,8 @@ void main() {
   }
 
   homeTest(
-    'first-time home tutorial fits 320px with large text through every step',
+    'editorial handbook sheet fits 320px with large text across both sections',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
       await screenSize(tester, const Size(320, 640));
       await tester.pumpWidget(
         MaterialApp(
@@ -174,56 +175,33 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      HomeScreenTour.start(tester.element(find.byType(HomeScreen)));
-      await tester.pumpAndSettle();
-      for (var i = 0; i < HomeScreenTour.getSteps().length; i++) {
-        expect(tester.takeException(), isNull, reason: 'Tutorial step $i');
-        final button = find.text(
-          i == HomeScreenTour.getSteps().length - 1 ? 'Hoàn thành' : 'Tiếp tục',
-        );
-        await tester.ensureVisible(button);
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-      }
-      expect(find.byType(GameTutorialOverlay), findsNothing);
-    },
-  );
 
-  homeTest(
-    'tutorial has no repeating animations when reduced motion is enabled',
-    (tester) async {
-      final target = GlobalKey();
-      await screenSize(tester, const Size(390, 844));
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: Stack(
-              children: [
-                SizedBox(key: target, width: 200, height: 80),
-                GameTutorialOverlay(
-                  steps: [
-                    TutorialQuestStep(
-                      targetKey: target,
-                      questBadge: 'Cẩm nang',
-                      title: 'Tham quan',
-                      description: 'Hướng dẫn',
-                      icon: Icons.menu_book_outlined,
-                    ),
-                  ],
-                  onComplete: () {},
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      await tester.tap(find.byTooltip('Cẩm nang tham quan'));
       await tester.pumpAndSettle();
-      expect(tester.binding.transientCallbackCount, 0);
+
+      expect(find.byType(VisitorHandbookSheet), findsOneWidget);
+      expect(find.text('CẨM NANG DI SẢN'), findsOneWidget);
+      expect(find.text('Quét QR & Nhận diện AI'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Nội quy & Hỗ trợ'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Không chạm tay vào hiện vật'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final copyBtn = find.text('Sao chép số hỗ trợ');
+      await tester.dragUntilVisible(
+        copyBtn,
+        find.byType(ListView).last,
+        const Offset(0, -250),
+      );
+      await tester.ensureVisible(copyBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(copyBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Đã sao chép số 024.3825.2853'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

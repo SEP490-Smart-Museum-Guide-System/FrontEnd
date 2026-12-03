@@ -9,8 +9,6 @@ import '../../widgets/collection_cards.dart';
 import '../../widgets/heritage_shimmer.dart';
 import '../../services/app_services.dart';
 import 'museum_discovery_map_screen.dart';
-import '../../models/experience.dart';
-import '../../widgets/game_tutorial_overlay.dart';
 
 String _searchKey(String text) {
   var value = text.toLowerCase();
@@ -71,20 +69,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void initState() {
     super.initState();
     _fetchBackendMuseums();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkTour());
-  }
-
-  Future<void> _checkTour() async {
-    final user = AppServices.auth.user;
-    if (user != null && user.role == UserRole.visitor) {
-      final shouldShow = await GameTutorialOverlay.shouldShow(user.email, 'explore');
-      if (shouldShow && mounted) {
-        await Future.delayed(const Duration(milliseconds: 350));
-        if (mounted) {
-          ExploreScreenTour.start(context);
-        }
-      }
-    }
   }
 
   @override
@@ -179,16 +163,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
       eyebrow: l10n.isEn ? 'Collection' : 'Bộ sưu tập',
       subtitle: l10n.isEn ? 'Find a destination. Unlock a story.' : 'Tìm một điểm đến. Mở một câu chuyện.',
       children: [
-        Container(
-          key: ExploreScreenTour.searchBarKey,
-          child: TextField(
-            controller: _input,
-            onChanged: _onSearchChanged,
-            decoration: InputDecoration(
-              labelText: l10n.search,
-              hintText: l10n.isEn ? 'Museum or artifact name' : 'Tên bảo tàng hoặc hiện vật',
-              prefixIcon: const Icon(Icons.search_outlined),
-            ),
+        TextField(
+          controller: _input,
+          onChanged: _onSearchChanged,
+          decoration: InputDecoration(
+            labelText: l10n.search,
+            hintText: l10n.isEn ? 'Museum or artifact name' : 'Tên bảo tàng hoặc hiện vật',
+            prefixIcon: const Icon(Icons.search_outlined),
           ),
         ),
         const SizedBox(height: 20),
@@ -295,40 +276,37 @@ class _ExploreScreenState extends State<ExploreScreen> {
             label: const Text('Xóa bộ lọc và từ khóa'),
           ),
         if (widget.museumId == null) ...[
-          Container(
-            key: ExploreScreenTour.modeToggleKey,
-            child: Row(
-              children: [
-                for (final mode in [false, true])
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(right: mode ? 0 : 8),
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: _artifacts == mode
-                              ? AppColors.deepBurgundy
-                              : AppColors.card,
-                          foregroundColor: _artifacts == mode
-                              ? AppColors.antiqueIvory
-                              : AppColors.darkBrown,
-                          minimumSize: const Size(48, 52),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          side: const BorderSide(color: AppColors.border),
+          Row(
+            children: [
+              for (final mode in [false, true])
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: mode ? 0 : 8),
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: _artifacts == mode
+                            ? AppColors.deepBurgundy
+                            : AppColors.card,
+                        foregroundColor: _artifacts == mode
+                            ? AppColors.antiqueIvory
+                            : AppColors.darkBrown,
+                        minimumSize: const Size(48, 52),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        onPressed: () => setState(() {
-                          _artifacts = mode;
-                          _category = 'Tất cả';
-                          _gallery = null;
-                          _exhibition = null;
-                        }),
-                        child: Text(mode ? (l10n.isEn ? 'Artifacts' : 'Hiện vật') : (l10n.isEn ? 'Museums' : 'Bảo tàng')),
+                        side: const BorderSide(color: AppColors.border),
                       ),
+                      onPressed: () => setState(() {
+                        _artifacts = mode;
+                        _category = 'Tất cả';
+                        _gallery = null;
+                        _exhibition = null;
+                      }),
+                      child: Text(mode ? (l10n.isEn ? 'Artifacts' : 'Hiện vật') : (l10n.isEn ? 'Museums' : 'Bảo tàng')),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
           const SizedBox(height: 16),
         ],
@@ -336,7 +314,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
         // BẢN ĐỒ KHÁM PHÁ & DẪN ĐƯỜNG (MUSEUM DISCOVERY BANNER)
         if (!_artifacts) ...[
           Container(
-            key: ExploreScreenTour.resultsKey,
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(

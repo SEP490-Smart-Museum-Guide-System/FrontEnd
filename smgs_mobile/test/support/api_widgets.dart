@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart' as ft;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smgs_mobile/widgets/game_tutorial_overlay.dart';
 import 'mock_museums.dart';
 
 void apiTestWidgets(
@@ -12,17 +11,7 @@ void apiTestWidgets(
   Future<void> Function(ft.WidgetTester) callback,
 ) {
   ft.testWidgets(description, (tester) {
-    SharedPreferences.setMockInitialValues({
-      for (final email in [
-        'guest',
-        'khach@smgs.vn',
-        'nguoidung@smgs.vn',
-        'visitor@test.invalid',
-        'ngocan@example.com',
-      ])
-        for (final tour in ['home', 'explore'])
-          GameTutorialOverlay.prefKeyFor(email, tour): true,
-    });
+    SharedPreferences.setMockInitialValues({});
     return http.runWithClient(
       () => callback(tester),
       () => MockClient((request) async {

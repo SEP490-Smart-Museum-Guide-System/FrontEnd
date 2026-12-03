@@ -1,286 +1,519 @@
-import 'game_tutorial_overlay.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../core/theme/app_colors.dart';
-import '../core/theme/app_text_styles.dart';
-import '../core/theme/visitor_colors.dart';
-import 'visitor_onboarding_dialog.dart';
+import '../core/localization/app_localizations.dart';
+import '../widgets/museum_ui.dart';
 
-class VisitorHandbookSheet extends StatelessWidget {
+class VisitorHandbookSheet extends StatefulWidget {
   const VisitorHandbookSheet({super.key});
 
-  /// Mở Cẩm nang tra cứu dạng BottomSheet từ bất kỳ đâu.
+  /// Mở Sổ tay Di sản dạng BottomSheet đồng bộ với thiết kế Soft Geometry Heritage.
   static Future<void> show(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const VisitorHandbookSheet(),
+      constraints: const BoxConstraints(maxWidth: 600),
+      builder: (_) => const VisitorHandbookSheet(),
     );
   }
 
   @override
+  State<VisitorHandbookSheet> createState() => _VisitorHandbookSheetState();
+}
+
+class _VisitorHandbookSheetState extends State<VisitorHandbookSheet> {
+  int _tab = 0;
+  bool _copiedHotline = false;
+
+  @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.85,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(VisitorRadius.xxl)),
-          ),
-          child: Column(
-            children: [
-              // Thanh kéo nhỏ (Handle bar)
-              Container(
-                margin: const EdgeInsets.only(top: 12, bottom: 8),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.mutedGold.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(VisitorRadius.full),
+    final isEn = context.l10n.isEn;
+    final media = MediaQuery.of(context);
+    final sheetHeight = (media.size.height * 0.86).clamp(360.0, 760.0);
+
+    return Material(
+      color: VisitorColors.pageBackground,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: VisitorRadius.sheetTop,
+      ),
+      child: SizedBox(
+        height: sheetHeight,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 6),
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: VisitorColors.gold.withValues(alpha: 0.45),
+                    borderRadius: VisitorRadius.borderFull,
+                  ),
                 ),
               ),
-
-              // Tiêu đề Cẩm nang
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 16, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: VisitorColors.surfaceBrand,
+                      borderRadius: VisitorRadius.borderSm,
+                      border: Border.all(color: VisitorColors.border),
+                    ),
+                    child: const Icon(
+                      Icons.menu_book_outlined,
+                      color: VisitorColors.burgundy,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.deepBurgundy,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.menu_book_rounded,
-                            color: AppColors.lightText,
-                            size: 20,
-                          ),
+                        Eyebrow(
+                          isEn ? 'HERITAGE FIELD GUIDE' : 'CẨM NANG DI SẢN',
                         ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'CẨM NANG THAM QUAN',
-                              style: TextStyle(
-                                fontFamily: AppTextStyles.sansFamily,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.2,
-                                color: AppColors.mutedGold,
-                              ),
-                            ),
-                            Text(
-                              'Sổ tay hướng dẫn khách',
-                              style: AppTextStyles.titleMedium.copyWith(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: 2),
+                        Text(
+                          isEn ? 'Visitor Handbook' : 'Sổ tay khách tham quan',
+                          style: AppTextStyles.titleMedium.copyWith(
+                            fontSize: 20,
+                            color: VisitorColors.text,
+                          ),
                         ),
                       ],
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      color: AppColors.secondaryText,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: isEn ? 'Close' : 'Đóng',
+                    icon: const Icon(Icons.close_rounded),
+                    color: VisitorColors.secondaryText,
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
               ),
-
-              const Divider(color: AppColors.border, height: 1),
-
-              // Nội dung cuộn
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: VisitorColors.surface2,
+                  borderRadius: VisitorRadius.borderFull,
+                ),
+                child: Row(
                   children: [
-                    // --- PHẦN 1: 3 BƯỚC KHÁM PHÁ CÔNG NGHỆ ---
-                    _buildSectionHeader(
-                      context,
-                      icon: Icons.lightbulb_outline_rounded,
-                      title: '1. Khám phá cùng Công nghệ SMGS',
+                    _SegmentTab(
+                      label: isEn ? 'Digital Guide' : 'Trải nghiệm số',
+                      selected: _tab == 0,
+                      onTap: () => setState(() => _tab = 0),
                     ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.qr_code_scanner_rounded,
-                      title: 'Quét mã QR tại tủ kính hiện vật',
-                      content:
-                          'Chạm vào nút Quét QR trên thanh tìm kiếm để mở nhanh hồ sơ chi tiết, câu chuyện khảo cổ và mô hình 3D.',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.headphones_rounded,
-                      title: 'Thuyết minh âm thanh sống động',
-                      content:
-                          'Nên cắm tai nghe cá nhân khi tham quan. Bạn có thể tăng giảm tốc độ đọc (0.75x, 1.0x, 1.25x) phù hợp thói quen.',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.map_outlined,
-                      title: 'Định vị & Chỉ đường trong nhà',
-                      content:
-                          'Mở mục "Bản đồ trong bảo tàng", chọn vị trí bạn đang đứng để sơ đồ tự vẽ đường đi ngắn nhất tới hiện vật bạn muốn xem.',
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // --- PHẦN 2: QUY ĐỊNH & VĂN HÓA BẢO TÀNG ---
-                    _buildSectionHeader(
-                      context,
-                      icon: Icons.shield_outlined,
-                      title: '2. Văn hóa & Quy định Tham quan',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.pan_tool_outlined,
-                      title: 'Không chạm tay vào hiện vật',
-                      content:
-                          'Giữ khoảng cách tối thiểu 0.5m với tủ trưng bày. Mồ hôi và vi khuẩn tay người có thể gây oxy hóa di sản ngàn năm.',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.flash_off_rounded,
-                      title: 'Tắt đèn Flash khi chụp ảnh',
-                      content:
-                          'Được phép chụp ảnh lưu niệm nhưng vui lòng tắt đèn Flash máy ảnh để bảo tồn chất liệu màu của cổ vật.',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.volume_mute_rounded,
-                      title: 'Giữ trật tự chung',
-                      content:
-                          'Vui lòng chuyển điện thoại sang chế độ rung và nói khẽ để giữ không gian chiêm nghiệm văn hóa cho mọi người.',
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // --- PHẦN 3: TIỆN ÍCH & TRỢ GIÚP ---
-                    _buildSectionHeader(
-                      context,
-                      icon: Icons.support_agent_rounded,
-                      title: '3. Tiện ích & Hỗ trợ Khẩn cấp',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.lock_outline_rounded,
-                      title: 'Tủ gửi đồ miễn phí',
-                      content:
-                          'Quầy gửi ba lô, hành lý cồng kềnh miễn phí nằm ngay sảnh đón tiếp Tầng 1 (liên hệ quầy Lễ tân nhận thẻ tủ).',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.accessible_rounded,
-                      title: 'Hỗ trợ người khuyết tật',
-                      content:
-                          'Bảo tàng có bố trí thang máy và đường dốc hỗ trợ xe lăn tiếp cận mọi tầng và phòng trưng bày chính.',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildInfoCard(
-                      icon: Icons.phone_in_talk_rounded,
-                      title: 'Đường dây nóng hỗ trợ',
-                      content:
-                          'Khi cần trợ giúp y tế hoặc hỗ trợ an ninh khẩn cấp, vui lòng liên hệ Ban Quản lý: 024.3825.2853.',
-                    ),
-
-                    const SizedBox(height: 28),
-
-                    // Nút bật hướng dẫn tương tác chỉ tay
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        HomeScreenTour.start(context);
-                      },
-                      icon: const Icon(Icons.touch_app_rounded, size: 18),
-                      label: const Text(
-                        'Bật hướng dẫn chỉ tay tương tác',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.deepBurgundy,
-                        foregroundColor: AppColors.lightText,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(VisitorRadius.md),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    // Nút xem lại Onboarding 3 bước
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        VisitorOnboardingDialog.show(context);
-                      },
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text(
-                        'Xem lại tóm tắt cẩm nang 3 bước',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.deepBurgundy,
-                        side: BorderSide(
-                          color: AppColors.deepBurgundy.withValues(alpha: 0.5),
-                          width: 1.2,
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(VisitorRadius.md),
-                        ),
-                      ),
+                    _SegmentTab(
+                      label: isEn ? 'Etiquette & Help' : 'Nội quy & Hỗ trợ',
+                      selected: _tab == 1,
+                      onTap: () => setState(() => _tab = 1),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-        );
-      },
+            ),
+            const Divider(color: VisitorColors.border, height: 1),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  24 + media.viewPadding.bottom,
+                ),
+                children: _tab == 0
+                    ? _buildExperienceGuide(isEn)
+                    : _buildEtiquetteAndHelp(isEn),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildSectionHeader(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-  }) {
+  List<Widget> _buildExperienceGuide(bool isEn) {
+    final steps = [
+      (
+        index: '01',
+        icon: Icons.qr_code_scanner_rounded,
+        title: isEn ? 'Scan QR or AI Vision' : 'Quét QR & Nhận diện AI',
+        body: isEn
+            ? 'Point the camera at a display plaque QR or photograph an exhibit to open curated stories, archival photos, and 3D details.'
+            : 'Hướng camera vào mã QR cạnh tủ kính hoặc chụp ảnh hiện vật để mở hồ sơ khảo cổ, thư viện ảnh và mô hình 3D.',
+      ),
+      (
+        index: '02',
+        icon: Icons.headphones_outlined,
+        title: isEn ? 'Curated Audio & 3D Inspection' : 'Thuyết minh Âm thanh & 3D',
+        body: isEn
+            ? 'Plug in personal earphones for museum-approved narration (0.75x–1.25x speed) and rotate or zoom interactive 3D models.'
+            : 'Sử dụng tai nghe cá nhân để nghe thuyết minh chuẩn Giám tuyển (tùy chỉnh tốc độ 0.75x–1.25x) và xoay phóng to hiện vật 3D.',
+      ),
+      (
+        index: '03',
+        icon: Icons.route_outlined,
+        title: isEn ? 'Indoor Map & Guided Journeys' : 'Bản đồ trong nhà & Hành trình',
+        body: isEn
+            ? 'Pick a route tailored to your interests and time, then follow step-by-step indoor directions between museum galleries.'
+            : 'Chọn tuyến tham quan gợi ý theo sở thích, thời gian và theo dõi chỉ đường trong nhà từng chặng tới hiện vật kế tiếp.',
+      ),
+      (
+        index: '04',
+        icon: Icons.quiz_outlined,
+        title: isEn ? 'Grounded AI Q&A & Daily Quiz' : 'Hỏi đáp AI & Thử thách Quiz',
+        body: isEn
+            ? 'Ask questions grounded strictly in verified museum records and complete daily quizzes to earn points for your Heritage Passport.'
+            : 'Trao đổi với trợ lý AI bám sát tư liệu đã duyệt và hoàn thành Quiz hằng ngày để tích điểm vào Sổ tay Di sản cá nhân.',
+      ),
+    ];
+
+    return [
+      Text(
+        isEn
+            ? 'Four calm steps to explore the museum with your digital companion.'
+            : 'Bốn bước tinh gọn giúp bạn chủ động khám phá bảo tàng cùng trợ lý số.',
+        style: const TextStyle(
+          fontFamily: AppTextStyles.sansFamily,
+          fontSize: 13.5,
+          height: 1.5,
+          color: VisitorColors.secondaryText,
+        ),
+      ),
+      const SizedBox(height: 14),
+      for (final step in steps) ...[
+        _EditorialStepCard(
+          number: step.index,
+          icon: step.icon,
+          title: step.title,
+          body: step.body,
+        ),
+        const SizedBox(height: 12),
+      ],
+      const SizedBox(height: 4),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: VisitorColors.surfaceBrand,
+          borderRadius: VisitorRadius.borderLg,
+          border: Border.all(color: VisitorColors.border),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.confirmation_number_outlined,
+                size: 18,
+                color: VisitorColors.burgundy,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                isEn
+                    ? 'Admission tickets grant entry and free exhibits; Digital Passes or Group Keys unlock Premium audio, AI Q&A, 3D models, and quizzes.'
+                    : 'Vé vào cổng hỗ trợ qua cửa và xem hiện vật miễn phí; Gói dịch vụ số hoặc Mã nhóm mở khóa đầy đủ thuyết minh AI, âm thanh, 3D và Quiz.',
+                style: const TextStyle(
+                  fontFamily: AppTextStyles.sansFamily,
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: VisitorColors.text,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildEtiquetteAndHelp(bool isEn) {
+    return [
+      _SectionHeading(
+        icon: Icons.shield_outlined,
+        title: isEn
+            ? '1. Museum Etiquette & Preservation'
+            : '1. Văn hóa & Quy định tham quan',
+      ),
+      const SizedBox(height: 10),
+      _EditorialInfoCard(
+        icon: Icons.pan_tool_outlined,
+        title: isEn ? 'Do Not Touch Exhibits' : 'Không chạm tay vào hiện vật',
+        body: isEn
+            ? 'Keep at least 0.5m from display cases and pedestals to protect delicate materials from moisture and wear.'
+            : 'Giữ khoảng cách tối thiểu 0.5m với tủ trưng bày. Mồ hôi và tác động vật lý có thể làm hư hại bề mặt cổ vật.',
+      ),
+      const SizedBox(height: 10),
+      _EditorialInfoCard(
+        icon: Icons.flash_off_rounded,
+        title: isEn ? 'Turn Off Camera Flash' : 'Tắt đèn Flash khi chụp ảnh',
+        body: isEn
+            ? 'Souvenir photography is welcome in permitted galleries with flash disabled to preserve pigments and textiles.'
+            : 'Được phép chụp ảnh lưu niệm tại khu vực cho phép nhưng vui lòng tắt đèn Flash để bảo tồn chất liệu và sắc màu cổ vật.',
+      ),
+      const SizedBox(height: 10),
+      _EditorialInfoCard(
+        icon: Icons.volume_mute_rounded,
+        title: isEn ? 'Keep Voices Low' : 'Giữ không gian yên tĩnh',
+        body: isEn
+            ? 'Switch phones to silent mode, use earphones for audio guides, and speak softly out of respect for fellow guests.'
+            : 'Vui lòng chuyển điện thoại sang chế độ rung, dùng tai nghe khi nghe thuyết minh và trao đổi vừa đủ nghe.',
+      ),
+      const SizedBox(height: 22),
+      _SectionHeading(
+        icon: Icons.support_agent_rounded,
+        title: isEn
+            ? '2. Facilities & On-Site Assistance'
+            : '2. Tiện ích & Trợ giúp tại chỗ',
+      ),
+      const SizedBox(height: 10),
+      _EditorialInfoCard(
+        icon: Icons.luggage_outlined,
+        title: isEn ? 'Complimentary Lockers' : 'Tủ gửi đồ miễn phí',
+        body: isEn
+            ? 'Free storage for backpacks and bulky items is available at the Ground Floor reception desk.'
+            : 'Quầy giữ ba lô, hành lý cồng kềnh miễn phí bố trí tại sảnh đón tiếp Tầng 1 (liên hệ Lễ tân để nhận thẻ tủ).',
+      ),
+      const SizedBox(height: 10),
+      _EditorialInfoCard(
+        icon: Icons.accessible_rounded,
+        title: isEn ? 'Accessibility Support' : 'Hỗ trợ tiếp cận & xe lăn',
+        body: isEn
+            ? 'Elevators and ramps connect every floor and major gallery; ask any gallery staff if you need wheelchair assistance.'
+            : 'Bảo tàng bố trí thang máy và đường dốc hỗ trợ xe lăn tiếp cận mọi tầng trưng bày chính.',
+      ),
+      const SizedBox(height: 10),
+      _EditorialInfoCard(
+        icon: Icons.phone_in_talk_rounded,
+        title: isEn ? 'Museum Support Hotline' : 'Đường dây nóng hỗ trợ',
+        body: isEn
+            ? 'For medical, security, or app assistance inside the museum, call Management Desk: 024.3825.2853.'
+            : 'Khi cần hỗ trợ y tế, an ninh hoặc trợ giúp kỹ thuật trong bảo tàng, liên hệ Ban Quản lý: 024.3825.2853.',
+        action: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 38),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            foregroundColor: VisitorColors.burgundy,
+            side: const BorderSide(color: VisitorColors.border),
+            backgroundColor: _copiedHotline
+                ? VisitorColors.surfaceBrand
+                : VisitorColors.pageBackground,
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontFamily: AppTextStyles.sansFamily,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          icon: Icon(
+            _copiedHotline ? Icons.check_rounded : Icons.copy_outlined,
+            size: 15,
+          ),
+          label: Text(
+            _copiedHotline
+                ? (isEn ? 'Copied 024.3825.2853' : 'Đã sao chép số 024.3825.2853')
+                : (isEn ? 'Copy hotline' : 'Sao chép số hỗ trợ'),
+          ),
+          onPressed: () async {
+            setState(() => _copiedHotline = true);
+            try {
+              await Clipboard.setData(const ClipboardData(text: '02438252853'));
+            } catch (_) {}
+          },
+        ),
+      ),
+    ];
+  }
+}
+
+class _SegmentTab extends StatelessWidget {
+  const _SegmentTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? VisitorColors.pageBackground
+                : Colors.transparent,
+            borderRadius: VisitorRadius.borderFull,
+            border: Border.all(
+              color: selected ? VisitorColors.border : Colors.transparent,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected
+                    ? VisitorColors.burgundy
+                    : VisitorColors.secondaryText,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditorialStepCard extends StatelessWidget {
+  const _EditorialStepCard({
+    required this.number,
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
+
+  final String number;
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: VisitorColors.surface1,
+        borderRadius: VisitorRadius.borderXl,
+        border: Border.all(color: VisitorColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: VisitorColors.surfaceGold,
+                  borderRadius: VisitorRadius.borderXs,
+                  border: Border.all(
+                    color: VisitorColors.gold.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  number,
+                  style: const TextStyle(
+                    fontFamily: AppTextStyles.serifFamily,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: VisitorColors.burgundy,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Icon(icon, size: 18, color: VisitorColors.gold),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: AppTextStyles.titleMedium.copyWith(
+              fontSize: 16,
+              color: VisitorColors.text,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            body,
+            style: const TextStyle(
+              fontFamily: AppTextStyles.sansFamily,
+              fontSize: 13,
+              height: 1.48,
+              color: VisitorColors.secondaryText,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 20, color: AppColors.deepBurgundy),
+        Icon(icon, size: 18, color: VisitorColors.burgundy),
         const SizedBox(width: 8),
-        Text(
-          title,
-          style: AppTextStyles.titleMedium.copyWith(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: AppColors.deepBurgundy,
+        Expanded(
+          child: Text(
+            title,
+            style: AppTextStyles.titleMedium.copyWith(
+              fontSize: 16,
+              color: VisitorColors.burgundy,
+            ),
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildInfoCard({
-    required IconData icon,
-    required String title,
-    required String content,
-  }) {
+class _EditorialInfoCard extends StatelessWidget {
+  const _EditorialInfoCard({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: VisitorColors.surface1,
-        borderRadius: BorderRadius.circular(VisitorRadius.lg),
+        borderRadius: VisitorRadius.borderLg,
+        border: Border.all(color: VisitorColors.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,34 +522,38 @@ class VisitorHandbookSheet extends StatelessWidget {
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: VisitorColors.surface2,
-              borderRadius: BorderRadius.circular(VisitorRadius.sm),
+              borderRadius: VisitorRadius.borderSm,
             ),
-            child: Icon(icon, size: 22, color: AppColors.deepBurgundy),
+            child: Icon(icon, size: 20, color: VisitorColors.burgundy),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: AppTextStyles.sansFamily,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.darkBrown,
+                    color: VisitorColors.text,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  content,
-                  style: TextStyle(
+                  body,
+                  style: const TextStyle(
                     fontFamily: AppTextStyles.sansFamily,
                     fontSize: 13,
-                    height: 1.4,
-                    color: AppColors.secondaryText,
+                    height: 1.45,
+                    color: VisitorColors.secondaryText,
                   ),
                 ),
+                if (action != null) ...[
+                  const SizedBox(height: 10),
+                  action!,
+                ],
               ],
             ),
           ),

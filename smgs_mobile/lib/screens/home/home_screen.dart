@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/localization/app_localizations.dart';
 import '../../core/network/api_config.dart';
-import '../../models/experience.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
-import '../../widgets/game_tutorial_overlay.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/notification_bell_button.dart';
 import '../../widgets/visitor_handbook_sheet.dart';
@@ -69,17 +67,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final user = AppServices.auth.user;
-      if (user != null && user.role != UserRole.visitor) return;
-      final show = await GameTutorialOverlay.shouldShow(user?.email ?? 'guest');
-      if (show && mounted) HomeScreenTour.start(context);
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final museum = AppServices.catalog.museums.firstOrNull;
     final isEn = context.l10n.isEn;
@@ -121,7 +108,6 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             const NotificationBellButton(color: Colors.white),
             IconButton(
-              key: HomeScreenTour.handbookBtnKey,
               tooltip: isEn ? 'Handbook' : 'Cẩm nang tham quan',
               icon: const Icon(Icons.menu_book_outlined),
               onPressed: () => VisitorHandbookSheet.show(context),
@@ -265,7 +251,6 @@ class _VisitorHomeCarouselState extends State<VisitorHomeCarousel> {
                 ),
               const SizedBox(height: 12),
               TextButton.icon(
-                key: HomeScreenTour.museumSectionKey,
                 onPressed: widget.onExplore,
                 style: TextButton.styleFrom(
                   foregroundColor: Colors.white,
