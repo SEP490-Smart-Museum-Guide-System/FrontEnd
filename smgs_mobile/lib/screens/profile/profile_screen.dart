@@ -194,8 +194,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
 
         final walletData = results[4] as Map<String, dynamic>?;
-        if (walletData != null && walletData['balance'] != null) {
-          wallet = (walletData['balance'] as num).toInt();
+        if (walletData != null) {
+          final balances = walletData['balances'] as List?;
+          Map? vnd;
+          if (balances != null) {
+            for (final b in balances) {
+              if (b is Map && (b['currency']?.toString().toUpperCase() ?? '') == 'VND') {
+                vnd = b;
+                break;
+              }
+            }
+            vnd ??= balances.isNotEmpty && balances.first is Map ? balances.first as Map : null;
+          }
+          final rawBalance = vnd?['balance'] ?? vnd?['amount'] ?? walletData['balance'];
+          if (rawBalance is num) {
+            wallet = rawBalance.toInt();
+          } else if (rawBalance != null) {
+            wallet = double.tryParse(rawBalance.toString())?.toInt() ?? 0;
+          }
         }
       } catch (_) {}
     }
@@ -548,28 +564,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
             ),
-            Flexible(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFA5D6A7), width: 0.8),
-                ),
-                child: Text(
-                  l10n.isEn ? 'Auto-deduct' : 'Cấn trừ khi mua',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: AppTextStyles.sansFamily,
-                    color: Color(0xFF2E7D32),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
             const Icon(
               Icons.chevron_right_rounded,
               size: 20,

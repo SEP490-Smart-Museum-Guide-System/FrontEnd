@@ -252,10 +252,191 @@ export default function SystemOperations({ mode = 'support' }) {
     );
   }
 
+  // 3. SUPPORT & OPERATIONS CASE RENDERING [WEB-O02]
+  const handleOpenRefundForComplaint = (item, orderRef) => {
+    setPendingNotificationTarget({
+      type: 'COMPLAINT_REFUND_LOOKUP',
+      orderRef,
+      complaintId: item.id,
+      reason: `Đối soát hoàn tiền theo hồ sơ khiếu nại #${item.id}`
+    });
+    setActiveTab('refunds');
+  };
+
+  const handleCaseAction = async (id, status, note, clearNote = true) => {
+    if (busyCaseId === id) return;
+    setBusyCaseId(id);
+    try {
+      const res = await updateSystemCase(id, status, note);
+      if (res?.success && clearNote) {
+        setNotes(prev => ({ ...prev, [id]: '' }));
+      }
+    } finally {
+      setBusyCaseId(null);
+    }
+  };
+
+  const handleSendProgress = async (item) => {
+    const text = (notes[item.id] || '').trim();
+    if (text.length < 3) {
+      showToast('Vui lòng nhập nội dung phản hồi / cập nhật tiến độ cho khách hàng (tối thiểu 3 ký tự).', 'warning');
+      return;
+    }
+    await handleCaseAction(item.id, 'in_progress', text, true);
+  };
+
+  const isTerminal = st => st === 'resolved' || st === 'closed';
+
+  const renderCaseCards = (caseList, emptyText) => (
+    <div className="operations-list">
+      {caseList.map(item => {
+        const orderRef = item.orderRef || extractOrderRef(`${item.title} ${item.detail}`);
+        return (
+          <article className="card operations-case" key={item.id} style={{ marginBottom: '16px' }}>
+            <div className="operations-case-top">
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="operations-tag">{typeLabels[item.type] || 'Yêu cầu hỗ trợ'}</span>
+                {orderRef && (
+                  <span className="operations-tag" style={{ background: '#F4EAE4', color: '#6B2D2F' }}>
+                    Đơn #{orderRef.slice(0, 8)}
+                  </span>
+                )}
+              </div>
+              <span className={`badge-status ${item.status === 'resolved' ? 'badge-approved' : item.status === 'closed' ? 'badge-rejected' : 'badge-pending'}`}>
+                {statusLabels[item.status] || item.status}
+              </span>
+            </div>
+
+            <h2 style={{ fontSize: '1.05rem', margin: '6px 0', color: 'var(--color-charcoal-900)' }}>
+              {item.title}
+            </h2>
+            <button className="btn btn-secondary btn-sm" onClick={() => setSelectedCase(item.id)}>Xem hồ sơ chi tiết</button>
+            <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-700)', margin: '8px 0 10px', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+              {formatComplaintBody(item.detail)}
+            </p>
+
+            <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>
+              <span>Mã hồ sơ: <strong>#{item.id}</strong></span>
+              <span>Khách hàng: <strong>{item.visitor}</strong></span>
+              <span>Ngày gửi: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'}</span>
+            </div>
+
+            {canManageSupport && !isTerminal(item.status) && (
+              <div className="operations-actions" style={{ marginTop: '14px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  className="form-input"
+                  style={{ flex: 1, minWidth: '240px', fontSize: '0.82rem' }}
+                  value={notes[item.id] || ''}
+                  onChange={(e) => setNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
+                  placeholder="Nhập phản hồi cho khách hoặc lý do đóng/xử lý..."
+                />
+                {item.status === 'new' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={busyCaseId === item.id}
+                    onClick={() => handleCaseAction(item.id, 'in_progress', notes[item.id] || '', Boolean(notes[item.id]))}
+                  >
+                    {busyCaseId === item.id ? 'Đang xử lý…' : 'Tiếp nhận'}
+                  </button>
+                )}
+                {item.status === 'in_progress' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={busyCaseId === item.id}
+                    onClick={() => handleSendProgress(item)}
+                  >
+                    {busyCaseId === item.id ? 'Đang gửi…' : 'Cập nhật tiến độ'}
+                  </button>
+                )}
+                {orderRef && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleOpenRefundForComplaint(item, orderRef)}
+                  >
+                    <RotateCcw size={13} /> Kiểm tra / Hoàn tiền #{orderRef.slice(0, 8)}
+                  </button>
+                )}
+                {mode !== 'operations' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setActiveTab('operations')}
+                  >
+                    <Activity size={13} /> Kiểm tra AI / Sự cố
+                  </button>
+                )}
+                {item.status === 'in_progress' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={busyCaseId === item.id}
+                    onClick={() => handleCaseAction(item.id, 'resolved', notes[item.id] || 'Đã xác minh và giải quyết cho khách hàng.', true)}
+                  >
+                    {busyCaseId === item.id ? 'Đang lưu…' : 'Hoàn tất hỗ trợ'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+                  disabled={busyCaseId === item.id}
+                  onClick={() => handleCaseAction(item.id, 'closed', notes[item.id] || 'Đã đóng hồ sơ hỗ trợ.', true)}
+                >
+                  {busyCaseId === item.id ? 'Đang đóng…' : 'Đóng / Từ chối'}
+                </button>
+              </div>
+            )}
+
+            {item.status === 'resolved' && canManageSupport && (
+              <div style={{ marginTop: '12px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busyCaseId === item.id}
+                  onClick={() => handleCaseAction(item.id, 'in_progress', notes[item.id] || 'Mở lại hồ sơ để kiểm tra bổ sung.', true)}
+                >
+                  {busyCaseId === item.id ? 'Đang xử lý…' : 'Mở lại xử lý'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busyCaseId === item.id}
+                  onClick={() => handleCaseAction(item.id, 'closed', notes[item.id] || 'Xác nhận hoàn tất và đóng hồ sơ.', true)}
+                >
+                  {busyCaseId === item.id ? 'Đang đóng…' : 'Đóng hồ sơ'}
+                </button>
+              </div>
+            )}
+
+            {item.note && (
+              <div className="operations-note" style={{ marginTop: '10px', fontSize: '0.825rem' }}>
+                <strong>Biên bản xử lý:</strong> {item.note}
+              </div>
+            )}
+          </article>
+        );
+      })}
+
+      {!caseList.length && (
+        <div className="card operations-empty" style={{ padding: '40px', textAlign: 'center', color: 'var(--color-charcoal-500)' }}>
+          <Sparkles size={24} style={{ marginBottom: '8px' }} />
+          <p>{emptyText}</p>
+        </div>
+      )}
+    </div>
+  );
+
   // 2. OPERATIONS & AI QUALITY MODE [WEB-O06]
   if (mode === 'operations') {
     const logs = aiLogsData.data?.items || [];
     const totalCount = aiLogsData.data?.totalCount || 0;
+    const technicalCases = systemCases.filter(item => item.type === 'operations' || item.type === 'ai_quality');
+    const shownTechnicalCases = filter === 'all'
+      ? technicalCases
+      : technicalCases.filter(item => filter === 'open' ? !isTerminal(item.status) : item.status === filter);
 
     return (
       <div className="operations-page">
@@ -272,6 +453,33 @@ export default function SystemOperations({ mode = 'support' }) {
 
         {/* Live AI Activity Console (Terminal Stream) & Operational Incidents */}
         <AiActivityConsole />
+
+        {/* Báo cáo lỗi kỹ thuật / AI do Khách tham quan gửi */}
+        <section style={{ marginBottom: '24px' }}>
+          <div className="operations-toolbar card" style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <strong style={{ fontSize: '0.95rem' }}>Báo cáo Lỗi kỹ thuật / AI từ Khách tham quan</strong>
+              <span style={{ marginLeft: '8px', color: 'var(--color-charcoal-500)', fontSize: '0.8rem' }}>
+                ({shownTechnicalCases.length} mục)
+              </span>
+            </div>
+            <select
+              className="form-select"
+              style={{ width: '180px', height: '36px', fontSize: '0.82rem' }}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="open">Chưa hoàn tất</option>
+              <option value="new">Mới tiếp nhận</option>
+              <option value="in_progress">Đang xử lý</option>
+              <option value="resolved">Đã giải quyết</option>
+              <option value="closed">Đã đóng</option>
+              <option value="all">Tất cả</option>
+            </select>
+          </div>
+          {selectedCase && <ComplaintDetail id={selectedCase} onClose={() => setSelectedCase(null)} />}
+          {renderCaseCards(shownTechnicalCases, 'Hiện chưa có báo cáo lỗi kỹ thuật / AI nào từ Khách tham quan ở trạng thái này.')}
+        </section>
 
         {aiLogsData.error && (
           <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
@@ -354,42 +562,9 @@ export default function SystemOperations({ mode = 'support' }) {
   // 3. SUPPORT MODE [WEB-O02]
   const config = groups[mode] || groups.support;
   const cases = systemCases.filter(item => config.types.includes(item.type));
-  const isTerminal = st => st === 'resolved' || st === 'closed';
   const shown = filter === 'all'
     ? cases
     : cases.filter(item => filter === 'open' ? !isTerminal(item.status) : item.status === filter);
-
-  const handleOpenRefundForComplaint = (item, orderRef) => {
-    setPendingNotificationTarget({
-      type: 'COMPLAINT_REFUND_LOOKUP',
-      orderRef,
-      complaintId: item.id,
-      reason: `Đối soát hoàn tiền theo hồ sơ khiếu nại #${item.id}`
-    });
-    setActiveTab('refunds');
-  };
-
-  const handleCaseAction = async (id, status, note, clearNote = true) => {
-    if (busyCaseId === id) return;
-    setBusyCaseId(id);
-    try {
-      const res = await updateSystemCase(id, status, note);
-      if (res?.success && clearNote) {
-        setNotes(prev => ({ ...prev, [id]: '' }));
-      }
-    } finally {
-      setBusyCaseId(null);
-    }
-  };
-
-  const handleSendProgress = async (item) => {
-    const text = (notes[item.id] || '').trim();
-    if (text.length < 3) {
-      showToast('Vui lòng nhập nội dung phản hồi / cập nhật tiến độ cho khách hàng (tối thiểu 3 ký tự).', 'warning');
-      return;
-    }
-    await handleCaseAction(item.id, 'in_progress', text, true);
-  };
 
   return (
     <div className="operations-page">
@@ -451,145 +626,7 @@ export default function SystemOperations({ mode = 'support' }) {
       )}
 
       {selectedCase && <ComplaintDetail id={selectedCase} onClose={() => setSelectedCase(null)} />}
-      {/* Case List */}
-      <div className="operations-list">
-        {shown.map(item => {
-          const orderRef = extractOrderRef(`${item.title} ${item.detail}`);
-          return (
-            <article className="card operations-case" key={item.id} style={{ marginBottom: '16px' }}>
-              <div className="operations-case-top">
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span className="operations-tag">{typeLabels[item.type]}</span>
-                  {orderRef && (
-                    <span className="operations-tag" style={{ background: '#F4EAE4', color: '#6B2D2F' }}>
-                      Đơn #{orderRef.slice(0, 8)}
-                    </span>
-                  )}
-                </div>
-                <span className={`badge-status ${item.status === 'resolved' ? 'badge-approved' : item.status === 'closed' ? 'badge-rejected' : 'badge-pending'}`}>
-                  {statusLabels[item.status] || item.status}
-                </span>
-              </div>
-
-              <h2 style={{ fontSize: '1.05rem', margin: '6px 0', color: 'var(--color-charcoal-900)' }}>
-                {item.title}
-              </h2>
-              <button className="btn btn-secondary btn-sm" onClick={() => setSelectedCase(item.id)}>Xem hồ sơ chi tiết</button>
-              <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-700)', margin: '8px 0 10px', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                {formatComplaintBody(item.detail)}
-              </p>
-
-              <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>
-                <span>Mã hồ sơ: <strong>#{item.id}</strong></span>
-                <span>Khách hàng: <strong>{item.visitor}</strong></span>
-                <span>Ngày gửi: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'}</span>
-              </div>
-
-              {/* Actions */}
-              {canManageSupport && !isTerminal(item.status) && (
-                <div className="operations-actions" style={{ marginTop: '14px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <input
-                    className="form-input"
-                    style={{ flex: 1, minWidth: '240px', fontSize: '0.82rem' }}
-                    value={notes[item.id] || ''}
-                    onChange={(e) => setNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
-                    placeholder="Nhập phản hồi cho khách hoặc lý do đóng/xử lý..."
-                  />
-                  {item.status === 'new' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={busyCaseId === item.id}
-                      onClick={() => handleCaseAction(item.id, 'in_progress', notes[item.id] || '', Boolean(notes[item.id]))}
-                    >
-                      {busyCaseId === item.id ? 'Đang xử lý…' : 'Tiếp nhận'}
-                    </button>
-                  )}
-                  {item.status === 'in_progress' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={busyCaseId === item.id}
-                      onClick={() => handleSendProgress(item)}
-                    >
-                      {busyCaseId === item.id ? 'Đang gửi…' : 'Cập nhật tiến độ'}
-                    </button>
-                  )}
-                  {orderRef && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleOpenRefundForComplaint(item, orderRef)}
-                    >
-                      <RotateCcw size={13} /> Kiểm tra / Hoàn tiền #{orderRef.slice(0, 8)}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setActiveTab('operations')}
-                  >
-                    <Activity size={13} /> Kiểm tra AI / Sự cố
-                  </button>
-                  {item.status === 'in_progress' && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={busyCaseId === item.id}
-                      onClick={() => handleCaseAction(item.id, 'resolved', notes[item.id] || 'Đã xác minh và giải quyết cho khách hàng.', true)}
-                    >
-                      {busyCaseId === item.id ? 'Đang lưu…' : 'Hoàn tất hỗ trợ'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
-                    disabled={busyCaseId === item.id}
-                    onClick={() => handleCaseAction(item.id, 'closed', notes[item.id] || 'Đã đóng hồ sơ hỗ trợ.', true)}
-                  >
-                    {busyCaseId === item.id ? 'Đang đóng…' : 'Đóng / Từ chối'}
-                  </button>
-                </div>
-              )}
-
-              {item.status === 'resolved' && (
-                <div style={{ marginTop: '12px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={busyCaseId === item.id}
-                    onClick={() => handleCaseAction(item.id, 'in_progress', notes[item.id] || 'Mở lại hồ sơ để kiểm tra bổ sung.', true)}
-                  >
-                    {busyCaseId === item.id ? 'Đang xử lý…' : 'Mở lại xử lý'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={busyCaseId === item.id}
-                    onClick={() => handleCaseAction(item.id, 'closed', notes[item.id] || 'Xác nhận hoàn tất và đóng hồ sơ.', true)}
-                  >
-                    {busyCaseId === item.id ? 'Đang đóng…' : 'Đóng hồ sơ'}
-                  </button>
-                </div>
-              )}
-
-              {item.note && (
-                <div className="operations-note" style={{ marginTop: '10px', fontSize: '0.825rem' }}>
-                  <strong>Biên bản xử lý:</strong> {item.note}
-                </div>
-              )}
-            </article>
-          );
-        })}
-
-        {!shown.length && (
-          <div className="card operations-empty" style={{ padding: '40px', textAlign: 'center', color: 'var(--color-charcoal-500)' }}>
-            <Sparkles size={24} style={{ marginBottom: '8px' }} />
-            <p>Hiện không có công việc hoặc hồ sơ nào ở trạng thái này.</p>
-          </div>
-        )}
-      </div>
+      {renderCaseCards(shown, 'Hiện không có công việc hoặc hồ sơ nào ở trạng thái này.')}
     </div>
   );
 }

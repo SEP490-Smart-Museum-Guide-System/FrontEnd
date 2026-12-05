@@ -53,6 +53,28 @@ test('reviewView and complaintView convert raw GUIDs to user-friendly visitor la
   assert.equal(review.visitorName, 'Khách tham quan');
   const complaint = complaintView({ id: 2, subject: 'Khiếu nại', body: 'Chi tiết', visitorId: '50c0fccd-a4e3-4e27-b372-985970f78a9f', status: 'Open' });
   assert.equal(complaint.visitorName, 'Khách tham quan');
+  assert.equal(complaint.type, 'complaint');
+
+  const refundComplaint = complaintView({
+    id: 3,
+    subject: 'Yêu cầu kiểm tra & hoàn tiền đơn hàng',
+    body: '[Loại: Hoàn tiền]\n[Mã đơn: #9426bd35-1111-2222-3333-444444444444]\nKhách đổi lịch',
+    visitorId: '50c0fccd-a4e3-4e27-b372-985970f78a9f',
+    status: 'New'
+  });
+  assert.equal(refundComplaint.type, 'refund');
+  assert.equal(refundComplaint.orderRef, '9426bd35-1111-2222-3333-444444444444');
+  assert.equal(refundComplaint.detail.includes('[Loại:'), false);
+
+  const techComplaint = complaintView({
+    id: 4,
+    subject: 'Báo lỗi ứng dụng hoặc AI hướng dẫn',
+    body: '[Loại: Lỗi kỹ thuật / AI]\nTTS không phát tiếng',
+    visitorId: '50c0fccd-a4e3-4e27-b372-985970f78a9f',
+    status: 'InProgress'
+  });
+  assert.equal(techComplaint.type, 'operations');
+  assert.equal(techComplaint.detail, 'TTS không phát tiếng');
 });
 
 test('array endpoints with pagination fetch the next page while preserving filters', async t => {

@@ -5,10 +5,13 @@ import '../../widgets/backend_panel.dart';
 import '../../widgets/museum_ui.dart';
 
 String _formatComplaintBody(String text) {
-  return text.replaceAllMapped(
-    RegExp(r'\[Mã đơn(?: hàng)?:\s*#?([0-9a-fA-F]{8})-[0-9a-fA-F-]+\]'),
-    (m) => '[Mã đơn: #${m[1]}]',
-  );
+  return text
+      .replaceAll(RegExp(r'^\[Loại:[^\]]*\]\s*', multiLine: true), '')
+      .replaceAllMapped(
+        RegExp(r'\[Mã đơn(?: hàng)?:\s*#?([0-9a-fA-F]{8})-[0-9a-fA-F-]+\]'),
+        (m) => '[Mã đơn: #${m[1]}]',
+      )
+      .trim();
 }
 
 class SupportRefundScreen extends StatefulWidget {
@@ -119,8 +122,48 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
     });
   }
 
+  int? _daysBeforeVisit(Map<String, dynamic> order) {
+    final raw = order['visitDate']?.toString().trim() ?? '';
+    if (raw.isEmpty) return null;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final visit = DateTime(parsed.year, parsed.month, parsed.day);
+    return visit.difference(today).inDays;
+  }
+
+  bool _isOrderRefundCandidate(Map<String, dynamic> o) {
+    final status = (o['status']?.toString() ?? '').trim().toLowerCase();
+    if (status != 'paid' || o['cancelledAt'] != null) return false;
+    final amount = (o['amount'] as num?)?.toDouble() ?? 0;
+    final refunded = (o['refundedAmount'] as num?)?.toDouble() ?? 0;
+    return amount > 0 && refunded < amount;
+  }
+
+  bool _hasPendingRefundComplaint(String orderId, List<Map<String, dynamic>> tickets) {
+    final full = orderId.trim().toLowerCase();
+    final shortId = _shortOrderId(full).toLowerCase();
+    if (shortId.isEmpty) return false;
+    for (final t in tickets) {
+      final st = (t['status']?.toString() ?? '').trim().toLowerCase();
+      if (st == 'resolved' || st == 'closed' || st == 'completed') continue;
+      final body = (t['body']?.toString() ?? '').toLowerCase();
+      if (body.contains(full) || (body.contains('[mã đơn') && body.contains(shortId))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    if (_category == 'refund' && (_selectedOrderId == null || _selectedOrderId!.trim().isEmpty)) {
+      setState(() {
+        _error = 'Vui lòng chọn một đơn hàng hợp lệ (còn ≥ 2 ngày trước ngày tham quan) để gửi yêu cầu hoàn tiền.';
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -130,9 +173,11 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
       final orderRef = _category == 'refund' && _selectedOrderId != null
           ? _selectedOrderId!.trim()
           : '';
-      final payloadBody = orderRef.isNotEmpty
-          ? '[Mã đơn: #$orderRef]\n$rawBody'
-          : rawBody;
+      final payloadBody = switch (_category) {
+        'refund' => '[Loại: Hoàn tiền]\n[Mã đơn: #$orderRef]\n$rawBody',
+        'technical' => '[Loại: Lỗi kỹ thuật / AI]\n$rawBody',
+        _ => '[Loại: Khiếu nại dịch vụ]\n$rawBody',
+      };
       await BackendApi.request(
         'complaints',
         method: 'POST',
@@ -247,8 +292,8 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
           const SizedBox(height: 8),
           Text(
             isEn
-                ? 'Select a purchased order below if requesting a refund. Staff will verify and credit your SMGS wallet (≥ 3 days before visit: 100% · 2 days: 50% · < 2 days: reviewed by staff).'
-                : 'Chọn đơn hàng đã mua bên dưới nếu cần đối soát hoàn tiền. Nhân viên hệ thống sẽ kiểm tra và hoàn vào ví SMGS (trước ≥ 3 ngày: 100% · 2 ngày: 50% · dưới 2 ngày: xét duyệt theo hồ sơ).',
+                ? 'Select an eligible paid order below to request a refund to your SMGS wallet (≥ 3 days before visit: 100% · 2 days: 50% · < 2 days or used orders cannot be refunded).'
+                : 'Chọn đơn hàng hợp lệ bên dưới để gửi yêu cầu hoàn vào ví SMGS (trước ≥ 3 ngày: hoàn 100% · đúng 2 ngày: hoàn 50% · dưới 2 ngày hoặc đã hủy/sử dụng không hỗ trợ hoàn tiền).',
             style: AppTextStyles.caption.copyWith(
               color: AppColors.darkBrown.withValues(alpha: 0.85),
               height: 1.45,
@@ -328,56 +373,148 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                // Chọn đơn hàng thực tế từ API commerce/orders/me (chỉ hiện cho mục Hoàn tiền)
+                // Chọn đơn hàng thực tế hợp lệ (chỉ hiện cho mục Hoàn tiền, đã lọc đơn hủy/hoàn & đơn < 2 ngày)
                 if (_category == 'refund')
-                  FutureBuilder<List<Map<String, dynamic>>>(
-                    future: _orders,
+                  FutureBuilder<List<List<Map<String, dynamic>>>>(
+                    future: Future.wait([
+                      _orders,
+                      _tickets.catchError((_) => <Map<String, dynamic>>[]),
+                    ]),
                     builder: (context, snapshot) {
-                      final orders = snapshot.data ?? const [];
-                      if (orders.isEmpty) return const SizedBox.shrink();
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: LinearProgressIndicator(color: AppColors.deepBurgundy),
+                        );
+                      }
+                      final orders = snapshot.data?[0] ?? const [];
+                      final tickets = snapshot.data?[1] ?? const [];
+                      final paidOpenOrders = orders.where(_isOrderRefundCandidate).toList();
+                      final eligibleOrders = <Map<String, dynamic>>[];
+                      final tooCloseOrders = <Map<String, dynamic>>[];
+                      var pendingRefundCount = 0;
+
+                      for (final o in paidOpenOrders) {
+                        final id = o['id']?.toString() ?? '';
+                        if (_hasPendingRefundComplaint(id, tickets)) {
+                          pendingRefundCount++;
+                          continue;
+                        }
+                        final days = _daysBeforeVisit(o);
+                        if (days != null && days >= 2) {
+                          eligibleOrders.add(o);
+                        } else {
+                          tooCloseOrders.add(o);
+                        }
+                      }
+
+                      final effectiveSelected = eligibleOrders.any((o) => o['id']?.toString() == _selectedOrderId)
+                          ? _selectedOrderId
+                          : null;
+                      final selectedOrder = effectiveSelected == null
+                          ? null
+                          : eligibleOrders.firstWhere((o) => o['id']?.toString() == effectiveSelected);
+                      final selectedDays = selectedOrder != null ? _daysBeforeVisit(selectedOrder) : null;
+                      final selectedRate = selectedDays == null ? 0 : (selectedDays >= 3 ? 100 : 50);
+                      final selectedAmount = ((selectedOrder?['amount'] as num?)?.toDouble() ?? 0) * selectedRate / 100;
+
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: DropdownButtonFormField<String?>(
-                          key: ValueKey(_selectedOrderId),
-                          initialValue: _selectedOrderId,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: isEn
-                                ? 'Related order (optional)'
-                                : 'Đơn hàng liên quan (tùy chọn)',
-                          ),
-                          items: [
-                            DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text(
-                                isEn ? 'No specific order' : 'Không gắn đơn hàng',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            ...orders.map((o) {
-                              final id = o['id']?.toString() ?? '';
-                              final shortId = _shortOrderId(id);
-                              final name =
-                                  o['productName']?.toString() ?? 'Đơn hàng';
-                              final money = _formatMoney(
-                                o['amount'],
-                                o['currency'],
-                              );
-                              final st = backendStatus(o['status']);
-                              return DropdownMenuItem<String?>(
-                                value: id,
-                                child: Text(
-                                  '#$shortId • $name • $money ($st)',
-                                  overflow: TextOverflow.ellipsis,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (eligibleOrders.isNotEmpty) ...[
+                              DropdownButtonFormField<String?>(
+                                key: ValueKey('eligible_${effectiveSelected ?? 'none'}_${eligibleOrders.length}'),
+                                initialValue: effectiveSelected,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: isEn
+                                      ? 'Select eligible order for refund'
+                                      : 'Chọn đơn hàng đủ điều kiện hoàn tiền',
                                 ),
-                              );
-                            }),
+                                items: [
+                                  DropdownMenuItem<String?>(
+                                    value: null,
+                                    child: Text(
+                                      isEn ? '-- Choose an order --' : '-- Chọn đơn hàng cần hoàn --',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  ...eligibleOrders.map((o) {
+                                    final id = o['id']?.toString() ?? '';
+                                    final shortId = _shortOrderId(id);
+                                    final name = o['productName']?.toString() ?? 'Đơn hàng';
+                                    final money = _formatMoney(o['amount'], o['currency']);
+                                    final days = _daysBeforeVisit(o) ?? 0;
+                                    final rateLabel = days >= 3 ? 'Hoàn 100%' : 'Hoàn 50%';
+                                    return DropdownMenuItem<String?>(
+                                      value: id,
+                                      child: Text(
+                                        '#$shortId • $name • $money ($rateLabel)',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    );
+                                  }),
+                                ],
+                                onChanged: (value) {
+                                  setState(() {
+                                    _selectedOrderId = value;
+                                    _error = null;
+                                  });
+                                },
+                                validator: (value) => (value == null || value.trim().isEmpty)
+                                    ? (isEn ? 'Please select an eligible order' : 'Vui lòng chọn đơn hàng cần hoàn tiền')
+                                    : null,
+                              ),
+                              if (selectedOrder != null) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE8F5E9),
+                                    borderRadius: BorderRadius.circular(VisitorRadius.md),
+                                    border: Border.all(color: const Color(0xFFA5D6A7)),
+                                  ),
+                                  child: Text(
+                                    'Đủ điều kiện hoàn $selectedRate% (${_formatMoney(selectedAmount, selectedOrder['currency'])}) vào Ví SMGS (còn $selectedDays ngày tới ngày tham quan).',
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: const Color(0xFF1B5E20),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (tooCloseOrders.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Lưu ý: ${tooCloseOrders.length} đơn còn dưới 2 ngày trước ngày tham quan không đủ điều kiện hoàn tiền nên đã được ẩn.',
+                                  style: AppTextStyles.caption.copyWith(color: AppColors.secondaryText),
+                                ),
+                              ],
+                            ] else ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFF3E0),
+                                  borderRadius: BorderRadius.circular(VisitorRadius.md),
+                                  border: Border.all(color: const Color(0xFFFFCC80)),
+                                ),
+                                child: Text(
+                                  tooCloseOrders.isNotEmpty
+                                      ? 'Bạn có ${tooCloseOrders.length} đơn hàng còn dưới 2 ngày trước ngày tham quan — theo chính sách, vé dưới 2 ngày không đủ điều kiện hoàn tiền. Nếu gặp sự cố dịch vụ hoặc lỗi AI, vui lòng chọn mục Khiếu nại dịch vụ hoặc Lỗi kỹ thuật / AI.'
+                                      : (pendingRefundCount > 0
+                                            ? 'Đơn hàng đủ điều kiện của bạn đang có yêu cầu hoàn tiền chờ duyệt bên dưới.'
+                                            : 'Hiện bạn chưa có đơn hàng đã thanh toán nào đủ điều kiện hoàn tiền (chưa hủy, còn ≥ 2 ngày trước ngày tham quan).'),
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: const Color(0xFFE65100),
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                          onChanged: (value) {
-                            setState(() {
-                              _selectedOrderId = value;
-                            });
-                          },
                         ),
                       );
                     },

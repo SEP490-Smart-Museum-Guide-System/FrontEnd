@@ -118,9 +118,28 @@ export function reviewView(r, museums) {
 export function complaintView(c) {
   const isGuid = typeof c.visitorId === 'string' && /^[0-9a-f-]{36}$/i.test(c.visitorId);
   const visitorDisplay = c.visitorName || (isGuid ? 'Khách tham quan' : c.visitorId) || 'Khách tham quan';
-  return { ...c, type: 'complaint', title: c.subject, description: c.body, detail: c.body, visitor: visitorDisplay,
-    visitorName: visitorDisplay, museum: '', priority: '', note: c.resolutionNote || '',
-    status: ({ Open: 'new', New: 'new', InProgress: 'in_progress', Resolved: 'resolved', Closed: 'closed' })[c.status] || 'new' };
+  const rawBody = String(c.body || '');
+  const orderTagMatch = rawBody.match(/\[Mã đơn(?: hàng)?:\s*#?([0-9a-f]{8}(?:-[0-9a-f-]+)?)\]/i);
+  const isRefund = /\[Loại:\s*Hoàn tiền\]/i.test(rawBody) || Boolean(orderTagMatch);
+  const isTechnical = /\[Loại:\s*Lỗi kỹ thuật(?:\s*\/\s*AI)?\]/i.test(rawBody);
+  const type = isRefund ? 'refund' : isTechnical ? 'operations' : 'complaint';
+  const cleanBody = rawBody
+    .replace(/^\[Loại:[^\]]*\]\s*/gim, '')
+    .trim();
+  return {
+    ...c,
+    type,
+    orderRef: orderTagMatch ? orderTagMatch[1].toLowerCase() : '',
+    title: c.subject,
+    description: cleanBody,
+    detail: cleanBody,
+    visitor: visitorDisplay,
+    visitorName: visitorDisplay,
+    museum: '',
+    priority: '',
+    note: c.resolutionNote || '',
+    status: ({ Open: 'new', New: 'new', InProgress: 'in_progress', Resolved: 'resolved', Closed: 'closed' })[c.status] || 'new'
+  };
 }
 
 export const artifactReviewLabels = {

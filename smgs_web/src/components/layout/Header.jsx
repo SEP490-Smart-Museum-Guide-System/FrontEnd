@@ -145,7 +145,11 @@ export default function Header({ setSearchHost, accountHost }) {
       });
     }
 
-    if (type === 'CONTENT_SUBMITTED' || type === 'TOUR_SUBMITTED') {
+    if (actionUrl?.startsWith('/refunds')) {
+      setActiveTab('refunds');
+    } else if (actionUrl?.startsWith('/operations')) {
+      setActiveTab('operations');
+    } else if (type === 'CONTENT_SUBMITTED' || type === 'TOUR_SUBMITTED') {
       setActiveTab('curation_queue');
     } else if (type === 'CONTENT_APPROVED' || type === 'CONTENT_REJECTED') {
       setActiveTab(currentRole === 'curator' ? 'curation_queue' : 'submission_status');

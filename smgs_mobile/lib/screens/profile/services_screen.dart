@@ -243,7 +243,8 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
         final isAdmission = kind == 'admission' ||
             kind == 'admission_and_digital' ||
             o['visitDate'] != null;
-        if ((status == 'paid' || status == 'succeeded') && isAdmission) {
+        final isCancelledPaid = status == 'cancelled' && o['paidAt'] != null;
+        if ((status == 'paid' || status == 'succeeded' || isCancelledPaid) && isAdmission) {
           try {
             final t = await BackendApi.request('commerce/orders/$orderId/admission-ticket');
             if (t is Map) {
@@ -1238,17 +1239,22 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                 orderId: orderId,
               ));
             }
-          } else if (_isOrderGroupCapable(o)) {
+          } else if (_isOrderGroupCapable(o) ||
+              o['status'] == 'cancelled' ||
+              o['digitalCancelledAt'] != null) {
             representedOrderIds.add(orderId);
-            if (_isDigitalGroupOrderActive(o, passes)) {
+            final isCancelled =
+                o['status'] == 'cancelled' || o['digitalCancelledAt'] != null;
+            if (!isCancelled && _isDigitalGroupOrderActive(o, passes)) {
               activeDigitalGroupOrders.add(o);
             } else {
               final seats = _asInt(o['seats'], fallback: 1);
-              final isCancelled =
-                  o['status'] == 'cancelled' || o['digitalCancelledAt'] != null;
+              final refundedAmount = (o['refundedAmount'] as num?)?.toDouble() ?? 0;
               expiredEntries.add((
-                title: o['productName']?.toString() ?? 'Gói nhóm',
-                subtitle: 'Gói nhóm $seats người · ${_formatDateOnly(o['visitDate'] ?? o['createdAt'])}',
+                title: o['productName']?.toString() ?? 'Gói thuyết minh số',
+                subtitle: isCancelled && refundedAmount > 0
+                    ? '${_formatDateOnly(o['visitDate'] ?? o['createdAt'])} · Đã hoàn ${_formatPrice(refundedAmount)} đ vào ví'
+                    : 'Gói $seats người · ${_formatDateOnly(o['visitDate'] ?? o['createdAt'])}',
                 badgeLabel: isCancelled ? 'Đã hủy' : 'Hết hạn',
                 badgeBg: isCancelled
                     ? const Color(0xFFFFEBEE)
@@ -2112,10 +2118,20 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
       final res = await BackendApi.request('commerce/wallet/me');
       if (!mounted || res is! Map) return;
       final balances = res['balances'] as List?;
-      final vnd = balances?.firstWhere((b) => b['currency'] == 'VND', orElse: () => null);
-      if (vnd != null && mounted) {
+      Map? vnd;
+      if (balances != null) {
+        for (final b in balances) {
+          if (b is Map && (b['currency']?.toString().toUpperCase() ?? '') == 'VND') {
+            vnd = b;
+            break;
+          }
+        }
+        vnd ??= balances.isNotEmpty && balances.first is Map ? balances.first as Map : null;
+      }
+      final rawBal = vnd?['balance'] ?? vnd?['amount'] ?? res['balance'];
+      if (mounted) {
         setState(() {
-          _walletBalance = (vnd['amount'] as num?)?.toDouble() ?? 0.0;
+          _walletBalance = (rawBal as num?)?.toDouble() ?? 0.0;
           _loadingWallet = false;
         });
       }

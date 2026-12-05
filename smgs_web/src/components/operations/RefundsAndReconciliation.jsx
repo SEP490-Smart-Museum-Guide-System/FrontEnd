@@ -4,14 +4,12 @@ import { ErrorNotice, LoadState, useData } from '../common/BusinessUI';
 import { useApp } from '../../context/AppContext';
 import {
   Activity,
-  AlertTriangle,
   Check,
   CheckCircle2,
   CreditCard,
   Percent,
   RefreshCw,
-  RotateCcw,
-  X
+  RotateCcw
 } from 'lucide-react';
 
 const money = (value, currency = 'VND') =>
@@ -19,33 +17,44 @@ const money = (value, currency = 'VND') =>
 
 const shortOrder = id => (id ? String(id).split('-')[0] : '');
 
-function computeSuggestedPolicy(visitDateStr) {
-  if (!visitDateStr) return { rate: 0, text: 'Không có ngày tham quan' };
-  const target = new Date(`${visitDateStr}T00:00:00Z`);
-  if (Number.isNaN(target.getTime())) return { rate: 0, text: 'Ngày tham quan không hợp lệ' };
-  const vnTodayStr = new Intl.DateTimeFormat('en-CA', {
+const toVietnamDateStr = value => {
+  const date = value ? new Date(value) : new Date();
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
-  }).format(new Date());
-  const today = new Date(`${vnTodayStr}T00:00:00Z`);
-  const daysBefore = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
-  if (daysBefore >= 3) return { rate: 100, text: `Còn ${daysBefore} ngày (≥ 3 ngày: hoàn 100%)` };
-  if (daysBefore === 2) return { rate: 50, text: 'Còn đúng 2 ngày (hoàn 50%)' };
-  return { rate: 0, text: daysBefore < 0 ? 'Đã qua ngày tham quan (0%)' : `Còn ${daysBefore} ngày (< 2 ngày: 0%)` };
+  }).format(safeDate);
+};
+
+function computeSuggestedPolicy(visitDateStr, requestedAtStr) {
+  if (!visitDateStr) return { rate: 0, text: 'Không có ngày tham quan' };
+  const target = new Date(`${visitDateStr}T00:00:00Z`);
+  if (Number.isNaN(target.getTime())) return { rate: 0, text: 'Ngày tham quan không hợp lệ' };
+  const refDateStr = toVietnamDateStr(requestedAtStr);
+  const reference = new Date(`${refDateStr}T00:00:00Z`);
+  const daysBefore = Math.round((target.getTime() - reference.getTime()) / (24 * 60 * 60 * 1000));
+  const refLabel = requestedAtStr
+    ? `tính theo ngày gửi ${new Date(requestedAtStr).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`
+    : 'tính theo hôm nay';
+  if (daysBefore >= 3) return { rate: 100, text: `Còn ${daysBefore} ngày (${refLabel} · ≥ 3 ngày: hoàn 100%)` };
+  if (daysBefore === 2) return { rate: 50, text: `Còn đúng 2 ngày (${refLabel} · hoàn 50%)` };
+  return {
+    rate: 0,
+    text: daysBefore < 0
+      ? `Đã qua ngày tham quan (${refLabel} · 0%)`
+      : `Còn ${daysBefore} ngày (${refLabel} · < 2 ngày: không đủ điều kiện hoàn)`
+  };
 }
 
 export function RefundsPanel() {
   const { showToast, reload: reloadApp, setActiveTab, pendingNotificationTarget, setPendingNotificationTarget } = useApp();
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useState('requested');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
   const [orderSearch, setOrderSearch] = useState('');
-  const [pendingComplaintContext, setPendingComplaintContext] = useState(null);
   const [reasons, setReasons] = useState({});
-  const [overrides, setOverrides] = useState({});
-  const [complaintIds, setComplaintIds] = useState({});
   const [busyOrderId, setBusyOrderId] = useState(null);
 
   const refundsData = useData(
@@ -60,47 +69,15 @@ export function RefundsPanel() {
 
   useEffect(() => {
     if (pendingNotificationTarget?.type !== 'COMPLAINT_REFUND_LOOKUP') return;
-    setScope('all');
+    setScope('requested');
     setPage(1);
     if (pendingNotificationTarget.orderRef) {
       setOrderSearch(pendingNotificationTarget.orderRef);
     }
-    setPendingComplaintContext({
-      orderRef: pendingNotificationTarget.orderRef || '',
-      complaintId: pendingNotificationTarget.complaintId,
-      reason: pendingNotificationTarget.reason || ''
-    });
     if (typeof setPendingNotificationTarget === 'function') {
       setPendingNotificationTarget(null);
     }
   }, [pendingNotificationTarget, setPendingNotificationTarget]);
-
-  useEffect(() => {
-    if (!pendingComplaintContext || !rawItems.length) return;
-    const ref = pendingComplaintContext.orderRef.toLowerCase();
-    const matched = ref
-      ? rawItems.filter(x => String(x.orderId).toLowerCase().startsWith(ref))
-      : [];
-    if (!matched.length) return;
-    setComplaintIds(prev => {
-      const next = { ...prev };
-      matched.forEach(m => {
-        if (!next[m.orderId] && pendingComplaintContext.complaintId) {
-          next[m.orderId] = String(pendingComplaintContext.complaintId);
-        }
-      });
-      return next;
-    });
-    setReasons(prev => {
-      const next = { ...prev };
-      matched.forEach(m => {
-        if (!next[m.orderId] && pendingComplaintContext.reason) {
-          next[m.orderId] = pendingComplaintContext.reason;
-        }
-      });
-      return next;
-    });
-  }, [pendingComplaintContext, rawItems]);
 
   const normalizedQuery = orderSearch.trim().toLowerCase().replace(/^#/, '');
   const items = normalizedQuery
@@ -110,49 +87,32 @@ export function RefundsPanel() {
     : rawItems;
   const refundedCount = rawItems.filter(x => x.refundedAmount > 0).length;
   const cancelledCount = rawItems.filter(x => x.status === 'cancelled').length;
-  const eligibleCount = rawItems.filter(x => x.status === 'paid' && x.refundedAmount < x.originalAmount).length;
+  const pendingRequestCount = rawItems.filter(x => x.status === 'paid' && x.refundedAmount < x.originalAmount).length;
 
-  const handleProcess = async (item, approved) => {
-    const reason = (reasons[item.orderId] || '').trim();
-    if (reason.length < 3) {
-      showToast('Vui lòng nhập lý do xử lý hoàn tiền (tối thiểu 3 ký tự).', 'warning');
+  const handleApproveRefund = async (item, previewAmount) => {
+    if (previewAmount <= 0) {
+      showToast('Đơn này không đủ điều kiện hoàn tiền theo chính sách thời hạn.', 'warning');
       return;
     }
-
-    const rawOverride = overrides[item.orderId];
-    let overridePercentage = null;
-    if (approved && rawOverride !== undefined && String(rawOverride).trim() !== '') {
-      const parsed = Number(rawOverride);
-      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
-        showToast('Tỷ lệ hoàn tiền tùy chỉnh phải nằm trong khoảng 0–100%.', 'warning');
-        return;
-      }
-      overridePercentage = parsed;
+    const typedReason = (reasons[item.orderId] || '').trim();
+    if (typedReason.length > 0 && typedReason.length < 3) {
+      showToast('Ghi chú duyệt hoàn phải có tối thiểu 3 ký tự (hoặc để trống để dùng mẫu mặc định).', 'warning');
+      return;
     }
-
-    const rawComplaintId = complaintIds[item.orderId];
-    let complaintId = null;
-    if (rawComplaintId !== undefined && String(rawComplaintId).trim() !== '') {
-      const parsedId = Number(rawComplaintId);
-      if (!Number.isInteger(parsedId) || parsedId <= 0) {
-        showToast('Mã khiếu nại liên kết phải là số nguyên dương.', 'warning');
-        return;
-      }
-      complaintId = parsedId;
-    }
+    const reason = typedReason || `Đã duyệt hoàn tiền theo chính sách cho đơn #${shortOrder(item.orderId)}`;
 
     setBusyOrderId(item.orderId);
     try {
       const res = await backend(`commerce/orders/${item.orderId}/refund`, {
         method: 'POST',
         body: {
-          approved,
-          overridePercentage,
+          approved: true,
+          overridePercentage: null,
           reason,
-          complaintId
+          complaintId: item.complaintId ?? null
         }
       });
-      showToast(res?.message || (approved ? 'Đã duyệt hoàn tiền vào ví.' : 'Đã từ chối yêu cầu hoàn tiền.'));
+      showToast(res?.message || 'Đã duyệt hoàn tiền vào ví khách tham quan.');
       setReasons(prev => ({ ...prev, [item.orderId]: '' }));
       refundsData.reload();
       reloadApp();
@@ -169,9 +129,9 @@ export function RefundsPanel() {
         <div className="role-dashboard-eyebrow">NHÂN VIÊN HỆ THỐNG · TÀI CHÍNH & HOÀN TIỀN</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <RotateCcw size={28} color="var(--color-burgundy-700)" />
-          <h1 style={{ margin: 0 }}>Đối soát & Xử lý Hoàn tiền Vé & Dịch vụ</h1>
+          <h1 style={{ margin: 0 }}>Xử lý Yêu cầu Hoàn tiền Vé & Dịch vụ</h1>
         </div>
-        <p>Theo dõi các đơn đã hủy/hoàn tiền và xử lý hoàn tiền vào ví SMGS theo hồ sơ hỗ trợ hoặc quy chế thời hạn.</p>
+        <p>Tiếp nhận các yêu cầu hoàn tiền do khách gửi lên và hoàn tự động vào ví SMGS theo đúng mốc thời hạn khi khách gửi đơn.</p>
       </section>
 
       <div style={{
@@ -185,18 +145,18 @@ export function RefundsPanel() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
           <Percent size={18} color="var(--color-burgundy-700)" />
           <strong style={{ fontSize: '0.9rem', color: 'var(--color-burgundy-900)' }}>
-            QUY CHẾ TÍNH TỶ LỆ HOÀN TIỀN MẶC ĐỊNH:
+            QUY CHẾ HOÀN TIỀN CỐ ĐỊNH (TÍNH THEO NGÀY KHÁCH GỬI YÊU CẦU):
           </strong>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', fontSize: '0.82rem' }}>
           <div style={{ background: '#FFF', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--color-gold-200)' }}>
-            <span style={{ color: 'var(--color-success)', fontWeight: '700' }}>✓ HOÀN 100%:</span> Hủy trước ngày tham quan từ 3 ngày trở lên (≥ 3 ngày).
+            <span style={{ color: 'var(--color-success)', fontWeight: '700' }}>✓ HOÀN 100%:</span> Hủy trước ngày tham quan từ 3 ngày trở lên (≥ 3 ngày) → Hoàn 100% vào ví SMGS.
           </div>
           <div style={{ background: '#FFF', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--color-gold-200)' }}>
-            <span style={{ color: 'var(--color-warning)', fontWeight: '700' }}>⚠ HOÀN 50%:</span> Hủy trước ngày tham quan đúng 2 ngày.
+            <span style={{ color: 'var(--color-warning)', fontWeight: '700' }}>⚠ HOÀN 50%:</span> Gửi yêu cầu trước ngày tham quan đúng 2 ngày → Hoàn 50% vào ví SMGS.
           </div>
           <div style={{ background: '#FFF', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--color-gold-200)' }}>
-            <span style={{ color: 'var(--color-danger)', fontWeight: '700' }}>✕ HOÀN 0%:</span> Dưới 2 ngày trước ngày tham quan (trừ khi Nhân viên nhập tỷ lệ ngoại lệ).
+            <span style={{ color: 'var(--color-danger)', fontWeight: '700' }}>✕ HOÀN 0%:</span> Dưới 2 ngày trước ngày tham quan (hoặc đã dùng) → Chặn ngay trên ứng dụng Khách, không phát sinh hoàn 0%.
           </div>
         </div>
       </div>
@@ -204,27 +164,26 @@ export function RefundsPanel() {
       <div className="operations-metrics" style={{ marginBottom: '20px' }}>
         <div className="card">
           <CreditCard size={20} color="var(--color-burgundy-700)" />
-          <strong>{eligibleCount}</strong>
-          <span>Đơn đã thanh toán có thể xử lý hoàn</span>
+          <strong>{scope === 'requested' ? totalCount : pendingRequestCount}</strong>
+          <span>Yêu cầu hoàn đang chờ duyệt</span>
         </div>
         <div className="card">
           <CheckCircle2 size={20} color="var(--color-success)" />
           <strong>{refundedCount}</strong>
-          <span>Đơn đã có khoản hoàn vào ví</span>
+          <span>Đơn đã hoàn vào ví (trang hiện tại)</span>
         </div>
         <div className="card">
           <Activity size={20} color="var(--color-gold-600)" />
           <strong>{cancelledCount}</strong>
-          <span>Đơn đã hủy toàn phần</span>
+          <span>Đơn đã hủy hiệu lực vé/gói</span>
         </div>
       </div>
 
       <div className="operations-toolbar card" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {[
-            ['all', 'Tất cả đơn đối soát'],
-            ['refunded', 'Đã hủy / đã hoàn tiền'],
-            ['eligible', 'Đơn đang hoạt động (có thể hoàn)']
+            ['requested', 'Yêu cầu chờ hoàn tiền'],
+            ['refunded', 'Đã hoàn tiền']
           ].map(([id, label]) => (
             <button
               key={id}
@@ -260,20 +219,23 @@ export function RefundsPanel() {
         <div className="operations-list">
           {items.map(item => {
             const canProcess = item.status === 'paid' && item.refundedAmount < item.originalAmount;
-            const suggested = computeSuggestedPolicy(item.visitDate);
-            const overrideVal = overrides[item.orderId];
-            const effectiveRate = overrideVal !== undefined && String(overrideVal).trim() !== '' && Number.isFinite(Number(overrideVal))
-              ? Number(overrideVal)
-              : suggested.rate;
+            const suggested = computeSuggestedPolicy(item.visitDate, item.requestedAt);
             const remaining = Math.max(0, (item.originalAmount || 0) - (item.refundedAmount || 0));
-            const previewAmount = Math.min(remaining, Math.round(((item.originalAmount || 0) * effectiveRate) / 100));
+            const previewAmount = Math.min(remaining, Math.round(((item.originalAmount || 0) * suggested.rate) / 100));
 
             return (
               <article className="card operations-case" key={item.orderId} style={{ marginBottom: '16px' }}>
                 <div className="operations-case-top">
-                  <span className="operations-tag">{item.museumName}</span>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className="operations-tag">{item.museumName}</span>
+                    {item.complaintId && (
+                      <span className="operations-tag" style={{ background: '#F4EAE4', color: '#6B2D2F' }}>
+                        Yêu cầu #{item.complaintId}
+                      </span>
+                    )}
+                  </div>
                   <span className={`badge-status ${item.status === 'cancelled' ? 'badge-rejected' : item.refundedAmount > 0 ? 'badge-pending' : 'badge-approved'}`}>
-                    {item.status === 'cancelled' ? 'Đã hủy' : item.refundedAmount > 0 ? 'Đã hoàn một phần' : 'Đã thanh toán'}
+                    {item.status === 'cancelled' ? 'Đã hoàn & hủy vé' : item.refundedAmount > 0 ? 'Đã hoàn một phần' : 'Chờ duyệt hoàn'}
                   </span>
                 </div>
 
@@ -284,9 +246,18 @@ export function RefundsPanel() {
                 <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-600)' }}>
                   <span>Mã đơn: <code title={item.orderId}>#{shortOrder(item.orderId)}</code></span>
                   <span>Ngày tham quan: <strong>{item.visitDate}</strong></span>
+                  {item.requestedAt && (
+                    <span>Ngày gửi yêu cầu: <strong>{new Date(item.requestedAt).toLocaleString('vi-VN')}</strong></span>
+                  )}
                   <span>Giá trị đơn: <strong>{money(item.originalAmount, item.currency)}</strong></span>
                   <span>Đã hoàn: <strong style={{ color: 'var(--color-burgundy-700)' }}>{money(item.refundedAmount, item.currency)}</strong></span>
                 </div>
+
+                {item.requestReason && (
+                  <p style={{ margin: '8px 0 0', fontSize: '0.82rem', color: 'var(--color-charcoal-800)', background: '#FFFDF8', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--color-paper-border)' }}>
+                    <strong>Lý do khách gửi:</strong> {item.requestReason}
+                  </p>
+                )}
 
                 {item.latestReason && (
                   <p style={{ margin: '8px 0 0', fontSize: '0.82rem', color: 'var(--color-charcoal-700)', background: 'var(--color-paper-light)', padding: '8px 12px', borderRadius: '6px' }}>
@@ -297,50 +268,23 @@ export function RefundsPanel() {
                 {canProcess && (
                   <div style={{ marginTop: '12px', padding: '12px', background: 'var(--color-paper-card)', borderRadius: '8px', border: '1px solid var(--color-paper-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ fontSize: '0.8rem', color: 'var(--color-charcoal-600)' }}>
-                      Chính sách mặc định: <strong>{suggested.text}</strong> · Dự kiến hoàn: <strong>{money(previewAmount, item.currency)}</strong>
+                      Chính sách áp dụng: <strong>{suggested.text}</strong> · Mức hoàn vào ví: <strong>{money(previewAmount, item.currency)}</strong>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                       <input
                         className="form-input"
+                        style={{ flex: 1, minWidth: '240px' }}
                         type="text"
-                        placeholder="Lý do duyệt / từ chối hoàn tiền (bắt buộc)..."
+                        placeholder="Ghi chú duyệt hoàn gửi khách (không bắt buộc)..."
                         value={reasons[item.orderId] || ''}
                         onChange={e => setReasons(prev => ({ ...prev, [item.orderId]: e.target.value }))}
                       />
-                      <input
-                        className="form-input"
-                        type="number"
-                        min="0"
-                        max="100"
-                        placeholder={`Tỷ lệ % tùy chỉnh (mặc định ${suggested.rate}%)`}
-                        value={overrides[item.orderId] ?? ''}
-                        onChange={e => setOverrides(prev => ({ ...prev, [item.orderId]: e.target.value }))}
-                      />
-                      <input
-                        className="form-input"
-                        type="number"
-                        min="1"
-                        placeholder="Mã khiếu nại liên kết (nếu có)"
-                        value={complaintIds[item.orderId] ?? ''}
-                        onChange={e => setComplaintIds(prev => ({ ...prev, [item.orderId]: e.target.value }))}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
-                        disabled={busyOrderId === item.orderId}
-                        onClick={() => handleProcess(item, false)}
-                      >
-                        <X size={14} /> Từ chối hoàn
-                      </button>
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
                         style={{ background: 'var(--color-success)', borderColor: 'var(--color-success)' }}
-                        disabled={busyOrderId === item.orderId}
-                        onClick={() => handleProcess(item, true)}
+                        disabled={busyOrderId === item.orderId || previewAmount <= 0}
+                        onClick={() => handleApproveRefund(item, previewAmount)}
                       >
                         <Check size={14} /> {busyOrderId === item.orderId ? 'Đang xử lý...' : `Duyệt hoàn ${money(previewAmount, item.currency)}`}
                       </button>
@@ -361,7 +305,11 @@ export function RefundsPanel() {
                   </button>
                 </>
               ) : (
-                <p>Chưa có đơn hàng nào trong danh mục này.</p>
+                <p>
+                  {scope === 'requested'
+                    ? 'Hiện chưa có yêu cầu hoàn tiền nào từ khách tham quan đang chờ duyệt.'
+                    : 'Chưa có đơn hàng nào đã hoàn tiền.'}
+                </p>
               )}
             </div>
           )}
