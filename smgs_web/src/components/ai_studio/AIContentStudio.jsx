@@ -32,6 +32,14 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const submissionAttempt = useRef(null);
   const submitLock = useRef(false);
   const contentWarnings = mode === 'quiz' ? findContentWarnings(title, output) : [];
+  let currentQuizDrafts = [];
+  if (mode === 'quiz' && output.trim()) {
+    try {
+      const parsed = JSON.parse(output);
+      if (Array.isArray(parsed)) currentQuizDrafts = parsed.filter(item => typeof item?.question === 'string' && item.question.trim());
+    } catch { /* Invalid edited JSON will be handled when opening the question bank. */ }
+  }
+  const canContinueQuiz = currentQuizDrafts.length > 0 && currentQuizDrafts.length < count;
   useEffect(() => () => activeRequest.current?.abort(), []);
   const allowed = ['administrator', 'museumStaff'].includes(currentRole);
 
@@ -40,25 +48,39 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   async function generate() {
     if (!artifact || busy || !allowed) return;
     const controller = new AbortController(); activeRequest.current = controller;
-    invalidate(); setBusy(true); setCurrentStep(1);
-    const drafts = [];
+    const targetCount = mode === 'quiz' ? count : 1;
+    const previousDrafts = mode === 'quiz' && output.trim() && currentQuizDrafts.length < targetCount
+      ? currentQuizDrafts
+      : [];
+    const continuingQuiz = previousDrafts.length > 0;
+    if (continuingQuiz) {
+      setError('');
+      setProgress('');
+    } else {
+      invalidate();
+    }
+    setBusy(true); setCurrentStep(continuingQuiz ? 3 : 1);
+    const drafts = [...previousDrafts];
     let lastItemError;
     try {
-      const targetCount = mode === 'quiz' ? count : 1;
       if (mode === 'quiz' && targetCount > 1) {
         setCurrentStep(3);
-        setProgress(`Đang tạo cả bộ ${targetCount} câu hỏi trong một lượt AI…`);
+        const remainingCount = targetCount - drafts.length;
+        setProgress(continuingQuiz
+          ? `Đang tạo tiếp ${remainingCount} câu còn thiếu (${drafts.length}/${targetCount} đã có)…`
+          : `Đang tạo cả bộ ${targetCount} câu hỏi trong một lượt AI…`);
         const response = await generateStaffDraft(artifact.id, {
-          mode, count: targetCount, languageCode, sourceText, audience: 'general', tone: 'vivid', difficulty, excludeQuestions: [],
+          mode, count: remainingCount, languageCode, sourceText, audience: 'general', tone: 'vivid', difficulty,
+          excludeQuestions: drafts.map(draft => draft.question),
         }, controller.signal);
         if (controller.signal.aborted) return;
         const set = response.draft;
         drafts.push(...set.questions);
         setSource(response.source);
-        setEvidence(set.questions.map(question => question.evidenceQuote));
+        setEvidence(previous => [...previous, ...set.questions.map(question => question.evidenceQuote)]);
         setTitle(`Câu hỏi về ${artifact.name}`);
-        setOutput(JSON.stringify(set.questions.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2));
-        if (!set.complete) lastItemError = new Error(set.warnings?.[0] || `AI mới tạo ${set.generatedCount}/${set.requestedCount} câu từ lượt batch này.`);
+        setOutput(JSON.stringify(drafts.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2));
+        if (!set.complete) lastItemError = new Error('AI chưa tạo đủ câu trong lượt này.');
       } else {
         let attempts = 0;
         let busyRetries = 0;
@@ -121,7 +143,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         setCurrentStep(4);
         showToast(mode === 'quiz' ? `Đã tạo ${drafts.length}/${targetCount} câu hỏi nháp. Cần kiểm tra trước khi lưu.` : 'Đã tạo bản nháp AI.');
         if (drafts.length < targetCount) {
-          setError(`Mới tạo ${drafts.length}/${targetCount} câu hỏi. Bộ câu hỏi chưa hoàn tất. ${lastItemError?.message || 'Hãy kiểm tra kết nối, hạn mức AI và tư liệu rồi thử lại.'}`);
+          setError(`Mới tạo ${drafts.length}/${targetCount} câu hỏi. Bộ câu hỏi chưa hoàn tất. Bấm “Tạo tiếp ${targetCount - drafts.length} câu hỏi” để AI bổ sung phần còn thiếu.${lastItemError ? ` ${lastItemError.message}` : ''}`);
         }
       } else {
         throw new Error('Chưa thể tạo câu hỏi nào từ tư liệu này. Hãy bổ sung tư liệu cụ thể hơn.');
@@ -219,7 +241,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         {studioLayout && <span className="studio-mode-label">Loại nội dung</span>}
         <div className="business-actions studio-modes" style={{ marginBottom: 16 }}>{[{ id: 'narration', label: 'Thuyết minh âm thanh', Icon: Volume2 }, { id: 'quiz', label: 'Bộ câu hỏi trắc nghiệm', Icon: HelpCircle }].map(({ id, label, Icon }) => <button key={id} className={`btn ${mode === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={mode === id} disabled={busy || saving} onClick={() => { setMode(id); invalidate(); }}><Icon size={16} />{label}</button>)}</div>
         {mode === 'quiz' && <>
-          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số lượng câu hỏi</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>Model tạo từng câu; nếu tư liệu ít hoặc trùng câu hỏi, hệ thống giữ các câu đã tạo để bạn kiểm tra.</small></div>
+          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số lượng câu hỏi</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>Nếu AI tạo chưa đủ, hệ thống giữ các câu đã có để kiểm tra và cho phép tạo tiếp số câu còn thiếu.</small></div>
           <div className="form-group"><label className="form-label" htmlFor="studio-difficulty">Độ khó</label><select id="studio-difficulty" className="form-select" value={difficulty} disabled={busy || saving} onChange={e => { setDifficulty(e.target.value); invalidate(); }}><option value="easy">Dễ</option><option value="medium">Trung bình</option><option value="hard">Thử thách</option></select></div>
         </>}
         <div className="form-group">
@@ -233,7 +255,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <button className="btn btn-gold" disabled={busy || saving || !artifact} onClick={generate}>
             {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
-            {busy ? 'Đang tạo bản nháp…' : 'Sinh nội dung bằng AI'}
+            {busy ? (canContinueQuiz ? `Đang tạo tiếp (${currentQuizDrafts.length}/${count})…` : 'Đang tạo bản nháp…') : canContinueQuiz ? `Tạo tiếp ${count - currentQuizDrafts.length} câu hỏi` : mode === 'quiz' && currentQuizDrafts.length >= count ? 'Tạo lại bộ câu hỏi bằng AI' : 'Sinh nội dung bằng AI'}
           </button>
           {busy && (
             <button
