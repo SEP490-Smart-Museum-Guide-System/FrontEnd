@@ -3,6 +3,7 @@ import '../../core/localization/app_localizations.dart';
 import '../../services/app_preferences.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
+import '../../widgets/tour_pass_gate.dart';
 import '../../services/backend_api.dart';
 import '../../services/app_services.dart';
 import '../../services/personalized_tour_api.dart';
@@ -33,8 +34,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
   bool _isRecommending = false;
   Map<String, dynamic>? _recommendationResult;
   String? _recommendError;
-  bool _savingCurated = false;
-  int? _savedTourVersionId;
+  int _passRefreshToken = 0;
 
   String _resolveArtifactImageUrl(List<dynamic>? artifactIds) {
     if (artifactIds == null || artifactIds.isEmpty) return '';
@@ -94,6 +94,14 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
   }
 
   Future<void> _onRecommend() async {
+    final unlocked = await TourPassGate.ensureUnlocked(
+      context,
+      museumId: widget.museumId,
+      onPassActivated: () {
+        if (mounted) setState(() => _passRefreshToken++);
+      },
+    );
+    if (!unlocked || !mounted) return;
     setState(() {
       _isRecommending = true;
       _recommendError = null;
@@ -119,6 +127,14 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
   }
 
   Future<void> _startRecommendedVisit(int tourId, {int? tourVersionId}) async {
+    final unlocked = await TourPassGate.ensureUnlocked(
+      context,
+      museumId: widget.museumId,
+      onPassActivated: () {
+        if (mounted) setState(() => _passRefreshToken++);
+      },
+    );
+    if (!unlocked || !mounted) return;
     setState(() {
       _isRecommending = true;
       _recommendError = null;
@@ -137,9 +153,6 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
             availableMinutes: _availableMinutes,
             topicIds: _selectedTopicIds.toList(),
           );
-          if (mounted) {
-            setState(() => _savedTourVersionId = resolvedVersionId);
-          }
         }
       } catch (_) {}
 
@@ -162,38 +175,6 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
       }
     } finally {
       if (mounted) setState(() => _isRecommending = false);
-    }
-  }
-
-  Future<void> _saveRecommendedRoute(int tourVersionId, int minutes, List<int>? topicIds) async {
-    setState(() => _savingCurated = true);
-    try {
-      await VisitorExperienceApi.saveRoute(
-        tourVersionId: tourVersionId,
-        availableMinutes: minutes,
-        topicIds: topicIds,
-      );
-      if (mounted) {
-        final isEn = AppPreferences.instance.language == 'en';
-        setState(() => _savedTourVersionId = tourVersionId);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isEn
-                ? 'Route saved to your personal list!'
-                : 'Đã lưu lộ trình này vào danh sách của bạn!'),
-            backgroundColor: AppColors.deepBurgundy,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        final isEn = AppPreferences.instance.language == 'en';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(isEn ? 'Failed to save route: $e' : 'Lỗi khi lưu lộ trình: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _savingCurated = false);
     }
   }
 
@@ -349,7 +330,6 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
 
   Widget _buildRecommendationResultView(BuildContext context, AppLocalizations l10n) {
     final recs = (_recommendationResult!['recommendations'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final fallbackCode = _recommendationResult!['fallbackCode'] as String?;
     final fallbackExplanation = _recommendationResult!['fallbackExplanation'] as String?;
     final fallbackSuggestion = _recommendationResult!['fallbackSuggestion'] as Map<String, dynamic>?;
 
@@ -361,7 +341,6 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
       final matchPercent = (totalScore * 100).toInt().clamp(0, 100);
       final explanation = (rec['explanation'] ?? '').toString();
       final artifactCount = (rec['artifactIds'] as List?)?.length ?? 0;
-      final isSaved = _savedTourVersionId == tourVersionId;
 
       return Container(
         padding: const EdgeInsets.all(16),
@@ -673,6 +652,14 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
           ),
         ],
         const SizedBox(height: 14),
+        TourPassStatusBanner(
+          museumId: widget.museumId,
+          museumName: museumName,
+          refreshToken: _passRefreshToken,
+          onPassChanged: () {
+            if (mounted) setState(() => _passRefreshToken++);
+          },
+        ),
 
         // Tabs: Tất cả tuyến vs Gợi ý thông minh (WF-02) vs Lộ trình đã lưu (F05)
         Row(
@@ -951,6 +938,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   String? _error;
   bool _isDescriptionExpanded = false;
   int? _matchingActiveVisitId;
+  int _passRefreshToken = 0;
 
   @override
   void initState() {
@@ -993,11 +981,20 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
       if (mounted) _checkActiveVisit();
       return;
     }
+    final museumId = tour['museumId'] as int;
+    final unlocked = await TourPassGate.ensureUnlocked(
+      context,
+      museumId: museumId,
+      museumName: AppServices.catalog.museumName('$museumId'),
+      onPassActivated: () {
+        if (mounted) setState(() => _passRefreshToken++);
+      },
+    );
+    if (!unlocked || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
     });
-    final museumId = tour['museumId'] as int;
     try {
       final savedRouteId = widget.savedRoute?['id'] as int?;
       final Map<String, dynamic> visit;
@@ -1306,6 +1303,14 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  TourPassStatusBanner(
+                    museumId: tour['museumId'] as int,
+                    museumName: museumName,
+                    refreshToken: _passRefreshToken,
+                    onPassChanged: () {
+                      if (mounted) setState(() => _passRefreshToken++);
+                    },
+                  ),
                   if (_error != null) ...[
                     Notice(_error!),
                     const SizedBox(height: 12),

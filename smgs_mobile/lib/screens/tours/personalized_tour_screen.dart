@@ -9,6 +9,7 @@ import '../../services/personalized_tour_api.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../widgets/backend_panel.dart';
 import '../../widgets/museum_ui.dart';
+import '../../widgets/tour_pass_gate.dart';
 import '../museum/visit_progress_screen.dart';
 import '../museum/visitor_directory_screen.dart';
 import '../artifact/artifact_detail_screen.dart';
@@ -69,6 +70,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   Map<String, dynamic>? _curatedRecommendation;
   String? _curatedError;
   int _activeVisitRefreshKey = 0;
+  int _passRefreshToken = 0;
 
   String _formatSavedRouteTitle(Map<String, dynamic> p, AppLocalizations l10n) {
     final isCurated = p['_itemKind'] == 'curated_saved';
@@ -241,6 +243,14 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
 
   Future<void> _onRecommendCurated(int museumId, AppLocalizations l10n) async {
     if (!_validateInputs(l10n)) return;
+    final unlocked = await TourPassGate.ensureUnlocked(
+      context,
+      museumId: museumId,
+      onPassActivated: () {
+        if (mounted) setState(() => _passRefreshToken++);
+      },
+    );
+    if (!unlocked || !mounted) return;
     setState(() {
       _isRecommendingCurated = true;
       _curatedError = null;
@@ -268,6 +278,14 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
 
   Future<void> _onGenerateAITour(int museumId, AppLocalizations l10n) async {
     if (!_validateInputs(l10n)) return;
+    final unlocked = await TourPassGate.ensureUnlocked(
+      context,
+      museumId: museumId,
+      onPassActivated: () {
+        if (mounted) setState(() => _passRefreshToken++);
+      },
+    );
+    if (!unlocked || !mounted) return;
     await _run(() async {
       final result = await PersonalizedTourApi.recommend(
         museumId,
@@ -292,6 +310,14 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     int tourId, {
     int? tourVersionId,
   }) async {
+    final unlocked = await TourPassGate.ensureUnlocked(
+      context,
+      museumId: museumId,
+      onPassActivated: () {
+        if (mounted) setState(() => _passRefreshToken++);
+      },
+    );
+    if (!unlocked || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -336,6 +362,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           setState(() {
             _saved = nextSaved;
             _activeVisitRefreshKey++;
+            _passRefreshToken++;
           });
         }
       }
@@ -603,6 +630,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           setState(() {
             _saved = nextSaved;
             _activeVisitRefreshKey++;
+            _passRefreshToken++;
           });
         }
       }
@@ -657,6 +685,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           setState(() {
             _saved = nextSaved;
             _activeVisitRefreshKey++;
+            _passRefreshToken++;
           });
         }
       }
@@ -1175,8 +1204,17 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                 ? 'No museum selected. Please reload catalog or contact staff.'
                 : 'Chưa có bảo tàng. Hãy tải lại danh mục hoặc liên hệ nhân viên.',
           ),
+        ] else ...[
+          const SizedBox(height: 12),
+          TourPassStatusBanner(
+            museumId: id,
+            refreshToken: _passRefreshToken,
+            onPassChanged: () {
+              if (mounted) setState(() => _passRefreshToken++);
+            },
+          ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 6),
 
         // TẦNG 1: TOUR HIỆN CÓ CỦA BẢO TÀNG
         if (id != null) _buildOfficialToursCarousel(context, l10n, id, isPreviewForNextVisit: false),
@@ -1402,10 +1440,20 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                     final fallbackKind = artKinds[index % artKinds.length];
 
                     return InkWell(
-                      onTap: () => openPage(
-                        context,
-                        PublishedTourDetailScreen(tourId: tourId),
-                      ),
+                      onTap: () async {
+                        await _pushTourPage(
+                          context,
+                          PublishedTourDetailScreen(tourId: tourId),
+                        );
+                        if (mounted) {
+                          final nextSaved = _loadSaved();
+                          setState(() {
+                            _saved = nextSaved;
+                            _activeVisitRefreshKey++;
+                            _passRefreshToken++;
+                          });
+                        }
+                      },
                       borderRadius: BorderRadius.circular(VisitorRadius.xl),
                       child: Container(
                         width: 248,
@@ -3130,6 +3178,18 @@ class _PersonalizedTourDetailScreenState
     final planId = (_plan['id'] ?? '').toString();
     if (planId.isEmpty) return;
 
+    if (_plan['isSaved'] != true) {
+      final planMuseumId = _plan['museumId'] as int?;
+      if (planMuseumId != null) {
+        final unlocked = await TourPassGate.ensureUnlocked(
+          context,
+          museumId: planMuseumId,
+          museumName: _plan['museumName'] as String?,
+        );
+        if (!unlocked || !mounted) return;
+      }
+    }
+
     setState(() {
       _busy = true;
       _error = null;
@@ -3175,6 +3235,17 @@ class _PersonalizedTourDetailScreenState
   }
 
   Future<void> _act({bool start = false}) async {
+    if (!(start && _matchingActiveVisitId != null)) {
+      final planMuseumId = _plan['museumId'] as int?;
+      if (planMuseumId != null) {
+        final unlocked = await TourPassGate.ensureUnlocked(
+          context,
+          museumId: planMuseumId,
+          museumName: _plan['museumName'] as String?,
+        );
+        if (!unlocked || !mounted) return;
+      }
+    }
     setState(() {
       _busy = true;
       _error = null;
