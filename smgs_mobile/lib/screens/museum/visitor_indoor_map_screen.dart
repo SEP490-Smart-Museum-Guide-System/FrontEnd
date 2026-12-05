@@ -1574,8 +1574,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                       painter: _IndoorMapPainter(
                                         map: _map!,
                                         routeNodeIds: _routeNodeIds,
-                                        startNodeId: _fromNodeId,
-                                        destinationMarker: _selectedDestination,
+                                        transformController:
+                                            _transformController,
                                       ),
                                     ),
                                   ),
@@ -1832,52 +1832,67 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }
 }
 
-/// CustomPainter to render edges and Dijkstra path line
+/// Draws the visitor's route above the floor plan.
 class _IndoorMapPainter extends CustomPainter {
   final PublishedIndoorMap map;
   final List<String> routeNodeIds;
-  final String? startNodeId;
-  final IndoorMarker? destinationMarker;
+  final TransformationController transformController;
 
   _IndoorMapPainter({
     required this.map,
     required this.routeNodeIds,
-    this.startNodeId,
-    this.destinationMarker,
-  });
+    required this.transformController,
+  }) : super(repaint: transformController);
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (routeNodeIds.length < 2) return;
     final nodeMap = {for (final n in map.nodes) n.id: n};
-
-    if (routeNodeIds.length > 1) {
-      final routePaint = Paint()
-        ..color = const Color(0xFF227C64)
-        ..strokeWidth = 5.0
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke;
-
-      final path = Path();
-      for (int i = 0; i < routeNodeIds.length; i++) {
-        final node = nodeMap[routeNodeIds[i]];
-        if (node == null) continue;
-        final pt = Offset(node.x * map.imageWidth, node.y * map.imageHeight);
-        if (i == 0) {
-          path.moveTo(pt.dx, pt.dy);
-        } else {
-          path.lineTo(pt.dx, pt.dy);
-        }
-      }
-      canvas.drawPath(path, routePaint);
+    final points = <Offset>[];
+    for (final id in routeNodeIds) {
+      final node = nodeMap[id];
+      if (node == null) continue;
+      final point = Offset(node.x * map.imageWidth, node.y * map.imageHeight);
+      if (points.isEmpty || point != points.last) points.add(point);
     }
+    if (points.length < 2) return;
+
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    final cornerLimit = math.min(size.width, size.height) * .006;
+    for (var i = 1; i < points.length - 1; i++) {
+      final corner = points[i];
+      final incoming = points[i - 1] - corner;
+      final outgoing = points[i + 1] - corner;
+      final trim = math.min(
+        cornerLimit,
+        math.min(incoming.distance, outgoing.distance) * .2,
+      );
+      final before = corner + incoming * (trim / incoming.distance);
+      final after = corner + outgoing * (trim / outgoing.distance);
+      path.lineTo(before.dx, before.dy);
+      path.quadraticBezierTo(corner.dx, corner.dy, after.dx, after.dy);
+    }
+    path.lineTo(points.last.dx, points.last.dy);
+
+    // The map scales with zoom, but the route should stay legible on screen.
+    final mapScale = transformController.value.entry(0, 0);
+    final routePaint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 11 / mapScale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawPath(path, routePaint);
+    routePaint
+      ..color = const Color(0xFF006B56)
+      ..strokeWidth = 7 / mapScale;
+    canvas.drawPath(path, routePaint);
   }
 
   @override
   bool shouldRepaint(covariant _IndoorMapPainter oldDelegate) {
     return oldDelegate.map != map ||
         oldDelegate.routeNodeIds != routeNodeIds ||
-        oldDelegate.startNodeId != startNodeId ||
-        oldDelegate.destinationMarker != destinationMarker;
+        oldDelegate.transformController != transformController;
   }
 }

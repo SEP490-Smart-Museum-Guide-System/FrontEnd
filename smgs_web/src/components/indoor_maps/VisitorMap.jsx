@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { indoorApi } from '../../services/indoorMapApi';
 import { markerTypes } from './indoorGraph';
-import { visitorRoute } from './visitorRoute';
+import { visitorRoute, visitorRoutePath } from './visitorRoute';
 import './visitorMap.css';
 
 export default function VisitorMap() {
@@ -33,6 +33,7 @@ export default function VisitorMap() {
   const markers = map?.markers.filter(m => m.isActive) || [];
   const target = markers.find(m => m.id === selected);
   const path = navigate && target ? visitorRoute(map, from, target.nodeId, accessible) : null;
+  const routeDrawing = path ? visitorRoutePath(path, map) : '';
   const start = map?.nodes.find(n => n.id === from);
   function choose(marker) { setSelected(marker.id); setNavigate(false); }
   return <div className="visitor-page">
@@ -51,7 +52,10 @@ export default function VisitorMap() {
           <div className="visitor-map-heading"><strong>{map.floorId ? 'Sơ đồ tầng đang xem' : 'Mặt bằng bảo tàng'}</strong><div><button onClick={() => setZoom(z => Math.max(1, z - .25))} aria-label="Thu nhỏ">−</button><button onClick={() => setZoom(1)}>Vừa khung</button><button onClick={() => setZoom(z => Math.min(3, z + .25))} aria-label="Phóng to">+</button></div></div>
           <div className="visitor-map-scroll"><svg style={{ width: `${zoom * 100}%` }} viewBox={`0 0 ${map.imageWidth} ${map.imageHeight}`} aria-label="Chọn điểm đánh dấu trên sơ đồ">
             {image && <image href={image} width={map.imageWidth} height={map.imageHeight} />}
-            {path && <polyline points={path.map(n => `${n.x*map.imageWidth},${n.y*map.imageHeight}`).join(' ')} fill="none" stroke="#227c64" strokeWidth={map.imageWidth/160} strokeLinejoin="round" strokeLinecap="round" />}
+            {routeDrawing && <g fill="none" strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" aria-hidden="true">
+              <path d={routeDrawing} stroke="white" strokeWidth="11" vectorEffect="non-scaling-stroke" />
+              <path d={routeDrawing} stroke="#006b56" strokeWidth="7" vectorEffect="non-scaling-stroke" />
+            </g>}
             {markers.map(m => <g key={m.id} role="button" tabIndex={0} aria-label={m.label} aria-pressed={selected === m.id} onClick={() => choose(m)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(m); } }} className="visitor-pin"><circle cx={m.x*map.imageWidth} cy={m.y*map.imageHeight} r={map.imageWidth/65} fill={selected === m.id ? '#227c64' : '#873c32'} stroke="white" strokeWidth={map.imageWidth/300}/><text x={m.x*map.imageWidth} y={m.y*map.imageHeight+map.imageWidth/200} textAnchor="middle" fill="white" fontSize={map.imageWidth/60}>◈</text><title>{m.label}</title></g>)}
             {start && <g><circle cx={start.x*map.imageWidth} cy={start.y*map.imageHeight} r={map.imageWidth/90} fill="#2563eb" stroke="white" strokeWidth={map.imageWidth/300}/><text x={start.x*map.imageWidth} y={start.y*map.imageHeight+map.imageWidth/30} textAnchor="middle" fontSize={map.imageWidth/65} fill="#1e40af">Bạn ở đây</text></g>}
           </svg></div>

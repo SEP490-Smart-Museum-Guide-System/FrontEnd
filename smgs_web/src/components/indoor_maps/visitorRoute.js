@@ -1,3 +1,23 @@
+export function visitorRoutePath(nodes, { imageWidth, imageHeight }) {
+  const points = nodes.map(({ x, y }) => [x * imageWidth, y * imageHeight])
+    .filter(([x, y], index, all) => index === 0 || x !== all[index - 1][0] || y !== all[index - 1][1]);
+  if (points.length < 2) return '';
+
+  const cornerLimit = Math.min(imageWidth, imageHeight) * .006;
+  let path = `M ${points[0].join(' ')}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x, y] = points[i];
+    const [beforeX, beforeY] = points[i - 1];
+    const [afterX, afterY] = points[i + 1];
+    const incoming = Math.hypot(beforeX - x, beforeY - y);
+    const outgoing = Math.hypot(afterX - x, afterY - y);
+    const trim = Math.min(cornerLimit, incoming * .2, outgoing * .2);
+    path += ` L ${x + (beforeX - x) / incoming * trim} ${y + (beforeY - y) / incoming * trim}`;
+    path += ` Q ${x} ${y} ${x + (afterX - x) / outgoing * trim} ${y + (afterY - y) / outgoing * trim}`;
+  }
+  return `${path} L ${points.at(-1).join(' ')}`;
+}
+
 export function visitorRoute(map, from, to, accessible) {
   const nodes = new Map(map.nodes.map(n => [n.id, n]));
   if (!nodes.has(from) || !nodes.has(to)) return null;
