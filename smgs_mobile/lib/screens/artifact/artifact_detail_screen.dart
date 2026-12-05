@@ -39,7 +39,6 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
   bool _skipQuiz = false;
   Map<String, dynamic>? _publishedContent;
   String? _contentError;
-  bool _isPremiumLocked = false;
   Artifact? _detail;
   bool _photoError = false;
   bool _loadingPhotos = false;
@@ -131,21 +130,14 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
         if (mounted) {
           setState(() {
             _publishedContent = content;
-            _isPremiumLocked = false;
+            _contentError = null;
           });
         }
       } catch (e) {
         if (mounted) {
-          final errStr = e.toString().toLowerCase();
-          final isPremium =
-              errStr.contains('403') ||
-              errStr.contains('premium') ||
-              errStr.contains('pass');
           setState(() {
-            _isPremiumLocked = isPremium;
-            _contentError = isPremium
-                ? 'Hiện vật thuộc danh mục Premium. Cần kích hoạt Vé tham quan (Pass) còn hiệu lực để mở khóa toàn bộ thuyết minh đa ngôn ngữ và âm thanh AI.'
-                : 'Chưa tải được nội dung thuyết minh. Vui lòng thử lại.';
+            _contentError =
+                'Chưa tải được nội dung thuyết minh. Vui lòng thử lại.';
           });
         }
       }
@@ -167,8 +159,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
         : a;
     final modelUrl = modelArtifact.modelUrl?.trim() ?? '';
     final uri = Uri.tryParse(modelUrl);
-    final hasModel =
-        modelUrl.startsWith('assets/models/') ||
+    final hasModel = modelUrl.startsWith('assets/models/') ||
         (uri != null &&
             {'https', 'http'}.contains(uri.scheme) &&
             uri.host.isNotEmpty);
@@ -201,7 +192,8 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
       paragraphs.add('Niên đại: ${a.period.trim()}');
     }
     final storyText = paragraphs.join('\n').trim();
-    final hasNarration = audio.isNotEmpty || script.trim().isNotEmpty;
+    final hasNarration = audio.isNotEmpty ||
+        (a.accessLevel == 'free' && script.trim().isNotEmpty);
     final activeVisitId = widget.visitId ?? (VisitorSession.activeVisit?['id'] as int?);
     final isCurrentMuseum = VisitorSession.activeVisit == null ||
         VisitorSession.activeVisit?['museumId'] == null ||
@@ -284,49 +276,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
         ),
       ],
       const SizedBox(height: 20),
-      if (_isPremiumLocked) ...[
-        Container(
-          padding: const EdgeInsets.all(14),
-          margin: const EdgeInsets.only(bottom: 16),
-          decoration: BoxDecoration(
-            color: AppColors.mutedGold.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.mutedGold),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.workspace_premium,
-                    color: AppColors.deepBurgundy,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    l10n.isEn
-                        ? 'Premium Collection Artifact'
-                        : 'Bảo vật danh mục Premium',
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.deepBurgundy,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _contentError ?? '',
-                style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.darkBrown,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ] else if (_contentError != null) ...[
+      if (_contentError != null) ...[
         Notice(_contentError!),
         TextButton(
           onPressed: () {

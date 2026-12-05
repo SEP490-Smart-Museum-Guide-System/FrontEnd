@@ -19,6 +19,7 @@ class Artifact {
     this.modelUrl,
     this.imageUrls = const [],
     this.languageCode,
+    this.accessLevel = 'free',
   });
 
   final String id;
@@ -45,6 +46,7 @@ class Artifact {
   final String exhibition;
   final String? modelUrl;
   final String? languageCode;
+  final String accessLevel;
 
   factory Artifact.fromBackendJson(Map<String, dynamic> json) {
     final media =
@@ -101,6 +103,7 @@ class Artifact {
           ? null
           : ApiConfig.mediaUrl(json['model3D']?['modelUrl'] as String?),
       languageCode: effectiveLang,
+      accessLevel: (json['accessLevel'] as String? ?? 'free').toLowerCase(),
     );
   }
 }
