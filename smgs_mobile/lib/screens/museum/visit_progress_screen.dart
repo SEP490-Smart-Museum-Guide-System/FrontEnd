@@ -641,7 +641,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                 method: 'POST',
                                 body: {},
                               );
-                              if (mounted) showExplorationRewards(context, rewards);
+                              if (context.mounted) showExplorationRewards(context, rewards);
                               if (VisitorSession.activeVisit?['id'] == widget.visitId) {
                                 VisitorSession.clear();
                               }
@@ -693,7 +693,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                             });
                             try {
                               await VisitorExperienceApi.abandonVisit(widget.visitId);
-                              if (mounted) {
+                              if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     backgroundColor: AppColors.deepBurgundy,

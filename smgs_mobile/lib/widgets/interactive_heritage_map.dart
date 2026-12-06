@@ -122,8 +122,9 @@ class _InteractiveHeritageMapState extends State<InteractiveHeritageMap> {
       _located = false;
       _panned = false;
     }
-    if (oldWidget.polylinePoints != widget.polylinePoints)
+    if (oldWidget.polylinePoints != widget.polylinePoints) {
       _line = _coordinates();
+    }
     if (!_located &&
         !_panned &&
         _initialGps != null &&
@@ -318,7 +319,7 @@ class _InteractiveHeritageMapState extends State<InteractiveHeritageMap> {
             child: Container(
               margin: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.92),
+                color: Colors.white.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(VisitorRadius.xs),
               ),
               child: InkWell(

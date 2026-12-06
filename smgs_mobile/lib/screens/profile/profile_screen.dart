@@ -7,8 +7,6 @@ import 'voucher_screen.dart';
 import '../../services/discovery_api_service.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/network/api_config.dart';
-import '../../services/token_manager.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/account_code_dialog.dart';
 import '../../widgets/collection_cards.dart';
@@ -132,7 +130,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _museumsCount = 0;
   int _deferredQuizCount = 0;
   int _walletBalance = 0;
-  List<String> _thumbnailUrls = [];
 
   @override
   void initState() {
@@ -149,7 +146,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     var museums = 1;
     var deferred = 0;
     var wallet = 0;
-    var thumbs = <String>[];
 
     if (user != null) {
       try {
@@ -172,13 +168,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             artifacts = (collData['totalCollected'] as num).toInt();
           } else if (collData['totalCount'] != null) {
             artifacts = (collData['totalCount'] as num).toInt();
-          }
-          final items = (collData['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-          for (final it in items) {
-            final url = it['imageUrl']?.toString();
-            if (url != null && url.isNotEmpty) {
-              thumbs.add(url);
-            }
           }
         }
 
@@ -216,13 +205,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       } catch (_) {}
     }
 
-    if (thumbs.isEmpty) {
-      thumbs = AppServices.catalog.artifacts
-          .where((a) => a.imageUrl.isNotEmpty)
-          .take(3)
-          .map((a) => a.imageUrl)
-          .toList();
-    }
 
     if (mounted) {
       setState(() {
@@ -231,7 +213,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _museumsCount = museums;
         _deferredQuizCount = deferred;
         _walletBalance = wallet;
-        _thumbnailUrls = thumbs;
       });
     }
   }
@@ -242,7 +223,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       listenable: Listenable.merge([VisitStore.instance, AppServices.auth, AppPreferences.instance]),
       builder: (context, _) {
         final l10n = context.l10n;
-        final store = VisitStore.instance;
         final userName = AppServices.auth.user?.name ?? (l10n.isEn ? 'Heritage Explorer' : 'Người dùng SMGS');
 
         return MuseumPage(
@@ -1500,7 +1480,7 @@ class SettingsScreen extends StatelessWidget {
                       horizontal: 16,
                       vertical: 6,
                     ),
-                    activeColor: AppColors.deepBurgundy,
+                    activeThumbColor: AppColors.deepBurgundy,
                     activeTrackColor: AppColors.mutedGold.withValues(alpha: 0.4),
                     title: Text(
                       l10n.prefLargeText,
@@ -1586,7 +1566,7 @@ class SettingsScreen extends StatelessWidget {
                   horizontal: 16,
                   vertical: 6,
                 ),
-                activeColor: AppColors.deepBurgundy,
+                activeThumbColor: AppColors.deepBurgundy,
                 activeTrackColor: AppColors.mutedGold.withValues(alpha: 0.4),
                 title: Text(
                   l10n.prefReducedMotion,

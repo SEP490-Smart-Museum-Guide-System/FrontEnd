@@ -394,8 +394,9 @@ void main() {
         () => MockClient((request) async {
           requests.add(request.url);
           if (request.url.path.endsWith('/cities')) return dataResponse([]);
-          if (request.url.path.endsWith('/museums'))
+          if (request.url.path.endsWith('/museums')) {
             return museumPage(ids: [8]);
+          }
           return http.Response('', 404);
         }),
       );

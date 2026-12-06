@@ -67,7 +67,14 @@ test('folder excludes atlas, keeps image filenames and chooses calibrated benchm
   assert.equal(data.images.length, 5); assert.equal(data.mode, 'benchmark');
   assert.equal(prepareScanDataset(photos).mode, 'photos');
   assert.equal(prepareScanDataset([...photos, file('source.obj')], 'photos').mode, 'photos');
-  assert.throws(() => prepareScanDataset([...photos, file('source.obj')]), /metadata/);
+  for (const reference of [file('source.obj'), file('metadata.json')]) {
+    const files = [...photos, reference];
+    const fallback = prepareScanDataset(files);
+    assert.equal(fallback.mode, 'photos');
+    assert.equal(fallback.metadata, null);
+    assert.equal(fallback.referenceObj, null);
+    assert.throws(() => prepareScanDataset(files, 'benchmark'), /Thiếu/);
+  }
   assert.throws(() => prepareScanDataset(photos, 'benchmark'), /Thiếu/);
 });
 test('reject mixed datasets and invalid upload sizes', () => {

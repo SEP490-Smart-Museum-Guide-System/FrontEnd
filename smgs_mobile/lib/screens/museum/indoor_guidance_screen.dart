@@ -31,7 +31,7 @@ class IndoorGuidanceScreen extends StatelessWidget {
         Text(
           'Hướng dẫn di chuyển từ vị trí hiện tại đến hiện vật kế tiếp trong tuyến hành trình của bạn.',
           style: AppTextStyles.bodyMedium.copyWith(
-            color: AppColors.darkBrown.withOpacity(0.75),
+            color: AppColors.darkBrown.withValues(alpha: 0.75),
           ),
         ),
         const SizedBox(height: 20),
@@ -71,7 +71,7 @@ class IndoorGuidanceScreen extends StatelessWidget {
                             'VỊ TRÍ HIỆN TẠI',
                             style: AppTextStyles.caption.copyWith(
                               fontWeight: FontWeight.w700,
-                              color: AppColors.darkBrown.withOpacity(0.6),
+                              color: AppColors.darkBrown.withValues(alpha: 0.6),
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -89,7 +89,7 @@ class IndoorGuidanceScreen extends StatelessWidget {
                                 Icon(
                                   Icons.room_outlined,
                                   size: 14,
-                                  color: AppColors.darkBrown.withOpacity(0.5),
+                                  color: AppColors.darkBrown.withValues(alpha: 0.5),
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
@@ -97,7 +97,7 @@ class IndoorGuidanceScreen extends StatelessWidget {
                                     currentArtifact.location,
                                     style: AppTextStyles.caption.copyWith(
                                       color:
-                                          AppColors.darkBrown.withOpacity(0.8),
+                                          AppColors.darkBrown.withValues(alpha: 0.8),
                                     ),
                                   ),
                                 ),
@@ -121,7 +121,7 @@ class IndoorGuidanceScreen extends StatelessWidget {
                       height: 36,
                       width: 2,
                       decoration: BoxDecoration(
-                        color: AppColors.mutedGold.withOpacity(0.5),
+                        color: AppColors.mutedGold.withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(1),
                       ),
                     ),
@@ -258,7 +258,7 @@ class IndoorGuidanceScreen extends StatelessWidget {
                           child: Image.network(
                             nextArtifact.imageUrl,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Icon(
+                            errorBuilder: (_, _, _) => const Icon(
                               Icons.museum_outlined,
                               size: 28,
                               color: AppColors.deepBurgundy,

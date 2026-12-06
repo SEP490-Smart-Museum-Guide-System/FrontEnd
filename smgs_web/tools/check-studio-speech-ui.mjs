@@ -18,8 +18,8 @@ try {
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   if (!(await loginPromise).ok()) throw new Error('Real seed account login failed.');
   await page.locator('.sidebar-item').filter({ hasText: 'Xưởng nội dung AI' }).click();
-  await page.getByLabel('Nội dung bản nháp', { exact: true }).waitFor();
-  const output = page.getByLabel('Nội dung bản nháp', { exact: true });
+  await page.getByLabel('Nội dung tiếng Việt', { exact: true }).waitFor();
+  const output = page.getByLabel('Nội dung tiếng Việt', { exact: true });
   const script = 'Máy nén khí có công suất bảy phẩy năm mã lực, do Xí nghiệp thiết bị lạnh sản xuất. Thân kim loại sơn màu xanh, phía bên phải có bánh đai.';
   await output.fill(script);
   const panel = page.getByRole('region', { name: 'Nghe bản thuyết minh', exact: true });

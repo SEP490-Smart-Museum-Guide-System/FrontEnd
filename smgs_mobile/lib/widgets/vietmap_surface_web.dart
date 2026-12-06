@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:html' as html;
+import 'dart:js_interop';
+import 'package:web/web.dart' as web;
 import 'package:flutter/widgets.dart';
 
 class VietMapSurface extends StatefulWidget {
@@ -19,14 +20,14 @@ class VietMapSurface extends StatefulWidget {
 }
 
 class _SurfaceState extends State<VietMapSurface> {
-  html.IFrameElement? frame;
-  StreamSubscription<html.MessageEvent>? messages;
+  web.HTMLIFrameElement? frame;
+  StreamSubscription<web.MessageEvent>? messages;
   void sync({bool routeChanged = false, bool pinsChanged = false}) =>
       frame?.contentWindow?.postMessage([
         ...widget.camera,
         routeChanged ? widget.route : null,
         if (pinsChanged) widget.pins,
-      ], Uri.base.origin);
+      ].jsify(), Uri.base.origin.toJS);
   @override
   void didUpdateWidget(VietMapSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -46,20 +47,21 @@ class _SurfaceState extends State<VietMapSurface> {
   Widget build(BuildContext context) => HtmlElementView.fromTagName(
     tagName: 'iframe',
     onElementCreated: (element) {
-      final iframe = element as html.IFrameElement;
+      final iframe = element as web.HTMLIFrameElement;
       frame = iframe;
       iframe.style
         ..border = '0'
         ..width = '100%'
         ..height = '100%'
         ..pointerEvents = 'none';
-      messages = html.window.onMessage.listen((e) {
+      messages = web.window.onMessage.listen((e) {
         if (mounted &&
             e.source == iframe.contentWindow &&
             e.origin == Uri.base.origin &&
-            e.data is String &&
-            (e.data as String).startsWith('vietmap:'))
-          widget.status((e.data as String).substring(8));
+            e.data.isA<JSString>() &&
+            (e.data as JSString).toDart.startsWith('vietmap:')) {
+          widget.status((e.data as JSString).toDart.substring(8));
+        }
       });
       iframe.onLoad.first.then((_) {
         if (mounted) sync(routeChanged: true, pinsChanged: true);

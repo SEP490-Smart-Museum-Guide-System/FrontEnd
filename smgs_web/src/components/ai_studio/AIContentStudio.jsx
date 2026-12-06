@@ -14,6 +14,77 @@ const DRAFT_LANGUAGES = [
   { code: 'en', label: 'English', shortLabel: 'EN' },
 ];
 
+async function sendNarration({ artifact, languageCode, title, output, narrationAudio, submissionAttempt, submitToCuration, isAiGenerated }) {
+  const fingerprint = JSON.stringify([artifact.id, languageCode, title.trim(), output]);
+  if (submissionAttempt.current[languageCode]?.fingerprint !== fingerprint || submissionAttempt.current[languageCode]?.audioBlob !== narrationAudio) {
+    submissionAttempt.current[languageCode] = { fingerprint, audioBlob: narrationAudio, id: crypto.randomUUID(), audio: null };
+  }
+  const attempt = submissionAttempt.current[languageCode];
+  let uploadedAudio = attempt.audio;
+  if (narrationAudio && !uploadedAudio) {
+    const form = new FormData();
+    form.append('file', narrationAudio, `artifact-${artifact.id}-narration-${languageCode}.wav`);
+    form.append('title', title.trim());
+    form.append('mediaType', 'audio');
+    form.append('languageCode', languageCode);
+    form.append('sortOrder', '0');
+    uploadedAudio = await uploadMedia(`artifacts/${artifact.id}/media`, form);
+    if (!uploadedAudio?.fileUrl) throw new Error('Đã tải audio nhưng máy chủ không trả về đường dẫn tệp.');
+    attempt.audio = uploadedAudio;
+  }
+  const result = await submitToCuration({ targetArtifactId: artifact.id, title: title.trim(), proposedContent: output, narrationText: output, audioUrl: uploadedAudio?.fileUrl, languageCode, submissionId: attempt.id, isAiGenerated }, { notifyError: false });
+  if (result.success) return;
+  // A lost response may follow a successful commit. Never delete its audio blindly.
+  if (uploadedAudio?.id && !result.outcomeUnknown) {
+    await mediaApi(`artifacts/${artifact.id}/media/${uploadedAudio.id}`, { method: 'DELETE' }).catch(() => {});
+    delete submissionAttempt.current[languageCode];
+  }
+  throw new Error(result.error);
+}
+
+function ManualNarration({ artifact, languageCode, submitToCuration }) {
+  const language = languageCode === 'en' ? 'tiếng Anh' : 'tiếng Việt';
+  const [title, setTitle] = useState('');
+  const [output, setOutput] = useState('');
+  const [audio, setAudio] = useState(null);
+  const [status, setStatus] = useState('editing');
+  const [error, setError] = useState('');
+  const submissionAttempt = useRef({});
+  const saving = status === 'saving';
+
+  async function submit() {
+    if (!artifact || saving || status === 'sent' || !title.trim() || !output.trim()) return;
+    setStatus('saving');
+    setError('');
+    try {
+      await sendNarration({ artifact, languageCode, title, output, narrationAudio: audio,
+        submissionAttempt, submitToCuration, isAiGenerated: false });
+      setStatus('sent');
+    } catch (err) {
+      setError(err.message || 'Không gửi được bản thuyết minh.');
+      setStatus('editing');
+    }
+  }
+
+  return <section className="studio-manual-form" aria-label={`Bản thuyết minh ${language}`}>
+    <label className="form-label" htmlFor={`manual-title-${languageCode}`}>Tiêu đề {language}</label>
+    <input id={`manual-title-${languageCode}`} lang={languageCode} className="form-input" maxLength={200} value={title} disabled={saving}
+      onChange={e => { setTitle(e.target.value); setStatus('editing'); setError(''); }} />
+    <label className="form-label" htmlFor={`manual-text-${languageCode}`}>Nội dung {language}</label>
+    <textarea id={`manual-text-${languageCode}`} lang={languageCode} className="form-input" rows={5} value={output} disabled={saving}
+      onChange={e => { setOutput(e.target.value); setAudio(null); setStatus('editing'); setError(''); }} />
+    {output.trim() && artifact && <NarrationPreview key={output} artifactId={artifact.id} languageCode={languageCode} text={output}
+      audioBlob={audio} disabled={saving} onAudioGenerated={blob => { setAudio(blob); setStatus('editing'); }} />}
+    {error && <p role="alert">{error}</p>}
+    <div className="business-actions">
+      <button type="button" className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép</button>
+      <button type="button" onClick={submit} className="btn btn-primary" disabled={saving || status === 'sent' || !artifact || !title.trim() || !output.trim()}>
+        <Send size={16} />{saving ? 'Đang gửi…' : status === 'sent' ? 'Đã gửi chờ thẩm định' : `Gửi bản ${language} để kiểm duyệt`}
+      </button>
+    </div>
+  </section>;
+}
+
 export default function AIContentStudio(props) {
   const app = useApp();
   return <Studio key={`${app.currentMuseum?.id}:${props.initialArtifact?.id || ''}:${props.initialMode || 'narration'}`} app={app} {...props} />;
@@ -213,35 +284,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     }
     submitLock.current = true;
     setSaving(true); setError('');
-    const fingerprint = JSON.stringify([artifact.id, activeLanguage, title.trim(), output]);
-    if (submissionAttempt.current[activeLanguage]?.fingerprint !== fingerprint || submissionAttempt.current[activeLanguage]?.audioBlob !== narrationAudio) {
-      submissionAttempt.current[activeLanguage] = { fingerprint, audioBlob: narrationAudio, id: crypto.randomUUID(), audio: null };
-    }
-    const attempt = submissionAttempt.current[activeLanguage];
-    let uploadedAudio;
     try {
-      uploadedAudio = attempt.audio;
-      if (narrationAudio && !uploadedAudio) {
-        const form = new FormData();
-        form.append('file', narrationAudio, `artifact-${artifact.id}-narration-${activeLanguage}.wav`);
-        form.append('title', title.trim());
-        form.append('mediaType', 'audio');
-        form.append('languageCode', activeLanguage);
-        form.append('sortOrder', '0');
-        uploadedAudio = await uploadMedia(`artifacts/${artifact.id}/media`, form);
-        if (!uploadedAudio?.fileUrl) throw new Error('Đã tải audio nhưng máy chủ không trả về đường dẫn tệp.');
-        attempt.audio = uploadedAudio;
-      }
-      const result = await submitToCuration({ targetArtifactId: artifact.id, title: title.trim(), proposedContent: output, narrationText: output, audioUrl: uploadedAudio?.fileUrl, languageCode: activeLanguage, submissionId: attempt.id, isAiGenerated: true }, { notifyError: false });
-      if (result.success) setSubmittedLanguages(previous => [...new Set([...previous, activeLanguage])]);
-      else {
-        // A lost response may follow a successful commit. Never delete its audio blindly.
-        if (uploadedAudio?.id && !result.outcomeUnknown) {
-          await mediaApi(`artifacts/${artifact.id}/media/${uploadedAudio.id}`, { method: 'DELETE' }).catch(() => {});
-          delete submissionAttempt.current[activeLanguage];
-        }
-        setError(result.error);
-      }
+      await sendNarration({ artifact, languageCode: activeLanguage, title, output, narrationAudio, submissionAttempt, submitToCuration, isAiGenerated: true });
+      setSubmittedLanguages(previous => [...new Set([...previous, activeLanguage])]);
     } catch (e) {
       // Preserve uploads when the outcome is unknown; a saved version may reference them.
       setError(e.message || 'Không gửi được bản nháp.');
@@ -255,14 +300,19 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     <h1 style={{ fontFamily: 'var(--font-heading)', color: 'var(--color-burgundy-900)', fontSize: '1.75rem' }}>{!studioLayout && <Sparkles size={25} />} Xưởng nội dung AI</h1>
     <p>{studioLayout ? 'Soạn thuyết minh và bộ câu hỏi từ tư liệu bảo tàng. Kết quả luôn là bản nháp cần thẩm định.' : 'Soạn thuyết minh và bộ câu hỏi tiếng Việt hoặc tiếng Anh từ tư liệu bảo tàng. Bộ câu hỏi mặc định gồm 5 câu; kết quả luôn là bản nháp cần thẩm định.'}</p>
     {currentRole === 'administrator' && <div className="studio-museum"><Landmark size={14} /><span>{currentMuseum?.name || 'Chọn bảo tàng'}</span><ChevronDown size={12} /><select id="studio-museum" aria-label="Bảo tàng" className="form-select" value={currentMuseum?.id || ''} disabled={busy || saving} onChange={e => setSelectedMuseumId(Number(e.target.value))}>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
-    {!available.length ? <div className="card business-card">Bảo tàng chưa có hiện vật đã lưu. Hãy tạo hiện vật và bổ sung tư liệu trước.</div> : <div className="business-grid" style={{ alignItems: 'start' }}>
-      <section className="card business-card">
-        <h2>Cấu hình bản nháp</h2>
-        <div className="form-group"><span className="form-label">Ngôn ngữ bản nháp</span><p style={{ margin: 0 }}>Mỗi lần bấm, AI tự soạn cả Tiếng Việt và English. Bạn xem, chỉnh sửa và gửi duyệt từng bản ở khung bên phải.</p></div>
+    {!available.length ? <div className="card business-card">Bảo tàng chưa có hiện vật đã lưu. Hãy tạo hiện vật và bổ sung tư liệu trước.</div> : <>
         <div className="form-group"><label className="form-label" htmlFor="studio-artifact">Hiện vật</label>{studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
           <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving} onChange={e => { setArtifactId(e.target.value); setSourceText(''); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-        {!studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
-
+    <div className="business-grid" style={{ alignItems: 'start' }}>
+      <section className="card business-card">
+        <h2>Soạn nội dung thủ công</h2>
+        <p>Nhân viên nhập thuyết minh và gửi từng bản ngôn ngữ để kiểm duyệt.</p>
+        {['vi', 'en'].map(code => <ManualNarration key={`${artifactId}:${code}`} artifact={artifact} languageCode={code} submitToCuration={submitToCuration} />)}
+      </section>
+      <section className="card business-card">
+        <div className="studio-ai-config">
+          <h2>Tạo bản nháp bằng AI</h2>
+          <p>AI dùng tư liệu để soạn bản tiếng Việt và tiếng Anh. Bạn có thể chỉnh sửa và gửi duyệt từng bản.</p>
         {studioLayout && <span className="studio-mode-label">Loại nội dung</span>}
         <div className="business-actions studio-modes" style={{ marginBottom: 16 }}>{[{ id: 'narration', label: 'Thuyết minh âm thanh', Icon: Volume2 }, { id: 'quiz', label: 'Bộ câu hỏi trắc nghiệm', Icon: HelpCircle }].map(({ id, label, Icon }) => <button key={id} className={`btn ${mode === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={mode === id} disabled={busy || saving} onClick={() => { setMode(id); invalidate(); }}><Icon size={16} />{label}</button>)}</div>
         {mode === 'quiz' && <>
@@ -280,7 +330,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <button className="btn btn-gold" disabled={busy || saving || !artifact} onClick={generate}>
             {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
-            {busy ? (progress.includes('audio') ? progress : resume ? 'Đang tạo tiếp phần còn thiếu…' : 'Đang tạo bản song ngữ…') : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => mode === 'quiz' ? `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu` : `${shortLabel}${outputs[code].trim() ? ' audio' : ''}`).join(' + ')}` : hasAnyOutput ? 'Tạo lại cả hai bản' : 'Sinh nội dung song ngữ bằng AI'}
+            {busy ? (progress.includes('audio') ? progress : canContinue ? 'Đang tạo tiếp phần còn thiếu…' : 'Đang tạo bản song ngữ…') : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => mode === 'quiz' ? `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu` : `${shortLabel}${outputs[code].trim() ? ' audio' : ''}`).join(' + ')}` : hasAnyOutput ? 'Tạo lại cả hai bản' : 'Sinh nội dung song ngữ bằng AI'}
           </button>
           {busy && (
             <button
@@ -294,8 +344,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           )}
         </div>
         {busy && <p role="status" style={{ fontSize: '0.85rem', color: 'var(--color-burgundy-900)', marginTop: 8 }}>{progress}</p>}
-      </section>
-      <section className="card business-card"><h2>Bản nháp để kiểm tra</h2>
+        </div>
         {error && <p role="alert" style={{ color: 'var(--color-burgundy-700)' }}>{error}</p>}
         {!busy && hasAnyOutput && <div className="business-actions studio-language-options" role="group" aria-label="Chọn bản ngôn ngữ để xem và chỉnh sửa">
           {DRAFT_LANGUAGES.map(({ code, label, shortLabel }) => {
@@ -404,11 +453,11 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               )}
             </div>
           </div>
-        ) : !output && mode === 'quiz' && !hasAnyOutput ? (
+        ) : !hasAnyOutput ? null : !output && mode === 'quiz' ? (
           <p>Chọn hiện vật, kiểm tra tư liệu rồi bấm “Sinh nội dung song ngữ bằng AI”. AI sẽ tạo bộ câu hỏi tiếng Việt và English để bạn kiểm tra.</p>
         ) : (
           <>
-            {!output && <p>Bản {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} chưa được tạo. Bấm nút bên trái để tạo hoặc tiếp tục tạo song ngữ.</p>}
+            {!output && <p>Bản {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} chưa được tạo. Bấm nút tạo tiếp để tạo hoặc tiếp tục tạo song ngữ.</p>}
             {mode === 'narration' && <div className="form-group"><label className="form-label" htmlFor="studio-title">Tiêu đề bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><input id="studio-title" className="form-input" maxLength={200} value={title} disabled={busy || saving} onChange={e => { setTitles(previous => ({ ...previous, [activeLanguage]: e.target.value })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} /></div>}
             <label className="form-label" htmlFor="studio-output">Nội dung bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><textarea id="studio-output" className="form-input" rows={studioLayout ? 7 : 17} value={output} disabled={busy || saving} onChange={e => { setOutputs(previous => ({ ...previous, [activeLanguage]: e.target.value })); setNarrationAudioByLanguage(previous => ({ ...previous, [activeLanguage]: null })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} style={{ fontFamily: mode === 'quiz' ? 'monospace' : 'inherit', lineHeight: 1.65 }} />
             {contentWarnings.length > 0 && <div role="alert" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: '1px solid #F0B44D', background: '#FFF8E8', color: '#7A3E00', fontSize: '.84rem' }}><strong>Phát hiện nội dung cần chỉnh sửa:</strong><ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{contentWarnings.map(warning => <li key={warning}>{warning}</li>)}</ul><div style={{ marginTop: 6 }}>{inappropriateContentWarning}</div></div>}
@@ -419,6 +468,6 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           </>
         )}
       </section>
-    </div>}
+    </div></>}
   </div>;
 }

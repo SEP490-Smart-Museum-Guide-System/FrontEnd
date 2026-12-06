@@ -350,7 +350,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
           border: Border.all(color: AppColors.mutedGold, width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: AppColors.deepBurgundy.withOpacity(0.06),
+              color: AppColors.deepBurgundy.withValues(alpha: 0.06),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -402,7 +402,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
               const SizedBox(height: 4),
               Text(
                 rec['description'],
-                style: AppTextStyles.bodySmall.copyWith(color: AppColors.darkBrown.withOpacity(0.8)),
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.darkBrown.withValues(alpha: 0.8)),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -415,7 +415,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.schedule_rounded, size: 14, color: AppColors.darkBrown.withOpacity(0.6)),
+                    Icon(Icons.schedule_rounded, size: 14, color: AppColors.darkBrown.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text(
                       l10n.isEn ? '${rec['estimatedMinutes']} mins' : '${rec['estimatedMinutes']} phút',
@@ -426,7 +426,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.flag_outlined, size: 14, color: AppColors.darkBrown.withOpacity(0.6)),
+                    Icon(Icons.flag_outlined, size: 14, color: AppColors.darkBrown.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text(
                       l10n.isEn ? '$artifactCount stops' : '$artifactCount điểm dừng',
@@ -492,9 +492,9 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.deepBurgundy.withOpacity(0.06),
+        color: AppColors.deepBurgundy.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(VisitorRadius.xl),
-        border: Border.all(color: AppColors.deepBurgundy.withOpacity(0.2)),
+        border: Border.all(color: AppColors.deepBurgundy.withValues(alpha: 0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -879,7 +879,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                                         Text(
                                           l10n.isEn ? '${(item['artifactIds'] as List?)?.length ?? 0} stops' : '${(item['artifactIds'] as List?)?.length ?? 0} trạm dừng',
                                           style: AppTextStyles.caption.copyWith(
-                                            color: AppColors.darkBrown.withOpacity(0.7),
+                                            color: AppColors.darkBrown.withValues(alpha: 0.7),
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
@@ -1033,7 +1033,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
           tourId: widget.tourId,
         );
       }
-      if (context.mounted) {
+      if (mounted) {
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => VisitProgressScreen(
@@ -1331,7 +1331,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                   borderRadius: BorderRadius.circular(VisitorRadius.xl),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
+                      color: Colors.black.withValues(alpha: 0.08),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -1433,7 +1433,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                             Text(
                               museumName,
                               style: AppTextStyles.caption.copyWith(
-                                color: AppColors.antiqueIvory.withOpacity(0.8),
+                                color: AppColors.antiqueIvory.withValues(alpha: 0.8),
                               ),
                             ),
                           ],
@@ -1450,7 +1450,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                       ? TextOverflow.visible
                                       : TextOverflow.ellipsis,
                                   style: AppTextStyles.bodyMedium.copyWith(
-                                    color: AppColors.antiqueIvory.withOpacity(0.9),
+                                    color: AppColors.antiqueIvory.withValues(alpha: 0.9),
                                     height: 1.4,
                                   ),
                                 ),

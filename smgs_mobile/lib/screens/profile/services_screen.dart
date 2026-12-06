@@ -6,7 +6,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../models/experience.dart';
 import '../../models/museum.dart';
 import '../../widgets/museum_ui.dart';
-import '../../widgets/backend_panel.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
 import '../../services/discovery_api_service.dart' show BackendResponseException;
@@ -67,7 +66,7 @@ class ServicesHubScreen extends StatefulWidget {
 }
 
 class _ServicesHubScreenState extends State<ServicesHubScreen> {
-  late int _activeTab = widget.initialTab;
+  late final int _activeTab = widget.initialTab;
   String? _museumId;
   List<Museum> _museums = [];
   bool _loadingMuseums = true;
@@ -130,15 +129,6 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     });
   }
 
-  void _selectTab(int tab) {
-    if (tab == _activeTab) return;
-    setState(() => _activeTab = tab);
-    if (tab == 0 && _products == null) {
-      _initCatalogAndProducts();
-    } else if (tab == 1 && _passesOrdersData == null) {
-      _refreshPassesAndOrders();
-    }
-  }
 
   void _onSelectMuseum(String? id) {
     if (id == null || id == _museumId) return;
@@ -351,7 +341,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
-          value: safeValue,
+          initialValue: safeValue,
           isExpanded: true,
           decoration: const InputDecoration(
             labelText: 'Chọn bảo tàng tham quan',
@@ -496,7 +486,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                 const Text('Loại vé:', style: TextStyle(fontSize: 12, color: AppColors.secondaryText)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<int>(
-                  value: _selectedAdmissionOffer?['id'] as int?,
+                  initialValue: _selectedAdmissionOffer?['id'] as int?,
                   isExpanded: true,
                   decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
                   items: effectiveOffers.map((o) {
@@ -720,7 +710,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                   const SizedBox(height: 10),
                   if (digitalProducts.length > 1) ...[
                     DropdownButtonFormField<int>(
-                      value: _selectedDigitalProduct?['id'] as int?,
+                      initialValue: _selectedDigitalProduct?['id'] as int?,
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'Chọn gói thuyết minh & AI',
@@ -2082,7 +2072,6 @@ class ServiceCheckoutScreen extends StatefulWidget {
 class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
   DateTime _visitDate = DateTime.now();
   double _walletBalance = 0.0;
-  bool _loadingWallet = true;
   bool _busy = false;
   bool _checkoutRetry = false;
   bool _checkoutConflict = false;
@@ -2132,11 +2121,9 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
       if (mounted) {
         setState(() {
           _walletBalance = (rawBal as num?)?.toDouble() ?? 0.0;
-          _loadingWallet = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _loadingWallet = false);
     }
   }
 
@@ -2656,7 +2643,6 @@ class _VietQRPaymentScreenState extends State<VietQRPaymentScreen> {
   Timer? _pollTimer;
   int _remainingSeconds = 900; // 15 phút đếm ngược
   bool _checking = false;
-  String? _statusNotice;
 
   @override
   void initState() {
@@ -2726,7 +2712,6 @@ class _VietQRPaymentScreenState extends State<VietQRPaymentScreen> {
       if (mounted && !silent) {
         setState(() {
           _checking = false;
-          _statusNotice = 'Chưa ghi nhận biến động số dư. Đang tiếp tục kiểm tra…';
         });
       }
     }

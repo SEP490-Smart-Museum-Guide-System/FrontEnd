@@ -313,7 +313,7 @@ class _AiGuideScreenState extends State<AiGuideScreen> {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.03),
+                            color: Colors.black.withValues(alpha: 0.03),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
@@ -364,7 +364,7 @@ class _AiGuideScreenState extends State<AiGuideScreen> {
                               margin: const EdgeInsets.only(top: 12),
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: AppColors.antiqueIvory.withOpacity(0.6),
+                                color: AppColors.antiqueIvory.withValues(alpha: 0.6),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(color: AppColors.border),
                               ),
@@ -511,7 +511,7 @@ class _AiGuideScreenState extends State<AiGuideScreen> {
                     decoration: InputDecoration(
                       hintText: 'Hỏi về hiện vật này…',
                       hintStyle: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.darkBrown.withOpacity(0.4),
+                        color: AppColors.darkBrown.withValues(alpha: 0.4),
                       ),
                       counterText: '',
                       contentPadding: const EdgeInsets.symmetric(

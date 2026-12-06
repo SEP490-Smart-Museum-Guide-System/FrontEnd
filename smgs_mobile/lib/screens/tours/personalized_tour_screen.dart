@@ -2313,6 +2313,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                                 final aiId = (p['id'] ?? '').toString();
                                                 await PersonalizedTourApi.unsave(aiId);
                                               }
+                                              if (!context.mounted) return;
                                               setSheetState(() {
                                                 rows.remove(p);
                                               });

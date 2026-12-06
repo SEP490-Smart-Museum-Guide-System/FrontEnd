@@ -36,7 +36,7 @@ const formatAudioTime = (sec) => {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 };
 
-export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio, onEdit, readOnly = false }) {
+export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio, readOnly = false }) {
   const { artifactReviewStatus, downloadArtifactQr, regenerateArtifactQr, currentRole, showToast } = useApp();
   const [activeTab, setActiveTab] = useState('overview'); // overview | 3d | qr | multilingual | quizzes
   const [has3DModel, setHas3DModel] = useState(!!artifact?.has3DModel);
@@ -60,7 +60,11 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
   const [ttsCurrentTime, setTtsCurrentTime] = useState('00:00');
   const [ttsSpeed, setTtsSpeed] = useState(1.0);
   const [ttsError, setTtsError] = useState(null);
-  const storedAudioUrl = publishedContent?.audioUrl || artifact?.audioUrl || '';
+  // Audio belongs to the selected published content version. Do not fall back
+  // to an artifact-level media URL when that version explicitly has no audio.
+  const storedAudioUrl = publishedContent
+    ? (publishedContent.audioUrl || '')
+    : (artifact?.audioUrl || '');
   const [isClearingReferences, setIsClearingReferences] = useState(false);
 
   useEffect(() => {
@@ -107,7 +111,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
     };
     audio.onerror = () => {
       setIsPlayingAudio(false);
-      setTtsError('Không tải được tệp audio đã lưu của phiên bản đã xuất bản.');
+      setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
     };
     audio.src = storedAudioUrl;
     audioRef.current = audio;
@@ -137,7 +141,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
     }
 
     if (!storedAudioUrl) {
-      setTtsError('Phiên bản đã xuất bản chưa có tệp audio lưu trữ.');
+      setTtsError('Phiên bản đã xuất bản chưa có audio thuyết minh.');
       return;
     }
 
@@ -169,7 +173,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
 
       audio.onerror = () => {
         setIsPlayingAudio(false);
-        setTtsError('Không tải được tệp audio đã lưu của phiên bản đã xuất bản.');
+        setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
       };
 
       await audio.play();
@@ -345,7 +349,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                 </span>
               </div>
               <p style={{ fontSize: '0.8125rem', color: 'var(--color-charcoal-500)', marginTop: '2px' }}>
-                Mã: <strong>{artifact.code}</strong> • {artifact.museumName} • {artifact.galleryName}
+                Mã: <strong>{artifact.code}</strong>{[artifact.museumName, artifact.galleryName].filter(Boolean).map((name, i) => <React.Fragment key={i}> · {name}</React.Fragment>)}
               </p>
             </div>
           </div>
@@ -448,10 +452,14 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Volume2 size={16} color="var(--color-burgundy-700)" />
-                      <span style={{ fontSize: '0.8125rem', fontWeight: '600' }}>Audio thuyết minh đã lưu</span>
+                      <span style={{ fontSize: '0.8125rem', fontWeight: '600' }}>
+                        {storedAudioUrl ? 'Audio thuyết minh đã lưu' : 'Chưa có audio thuyết minh'}
+                      </span>
                     </div>
                   </div>
 
+                  {storedAudioUrl ? (
+                    <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <button
                       type="button"
@@ -523,6 +531,12 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                       Đang mở audio đã lưu...
                     </p>
                   )}
+                    </>
+                  ) : (
+                    <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-charcoal-500)' }}>
+                      Phiên bản đã xuất bản chưa có tệp audio thuyết minh.
+                    </p>
+                  )}
 
                   {ttsError && (
                     <div style={{ marginTop: '8px', padding: '6px 8px', background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '4px', fontSize: '0.7rem', color: '#991B1B' }}>
@@ -531,31 +545,15 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                   )}
                 </div>
 
-                {/* Key Spec Grid */}
-                <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Niên đại:</span>
-                    <span style={{ fontWeight: '600' }}>{artifact.period}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Chất liệu:</span>
-                    <span style={{ fontWeight: '600' }}>{artifact.material}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Chủ đề:</span>
-                    <span style={{ fontWeight: '600' }}>{artifact.theme}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Lượt quét QR:</span>
-                    <span style={{ fontWeight: '600', color: 'var(--color-burgundy-700)' }}>{artifact.scansCount == null ? 'Chưa có dữ liệu' : `${artifact.scansCount.toLocaleString()} lượt`}</span>
-                  </div>
-                </div>
+                <section style={{ marginTop: 16 }}>
+                  <h4>Chủ đề</h4>
+                  <p>{artifact.category || 'Chưa gán chủ đề.'}</p>
+                </section>
               </div>
-
               {/* Right Column: Descriptions & Details */}
               <div>
                 {['administrator', 'museumStaff', 'curator'].includes(currentRole) ? (
-                  <ArtifactContentManager artifactId={artifact.backendId || artifact.id} />
+                  <ArtifactContentManager artifactId={artifact.backendId || artifact.id} canEdit={!readOnly} />
                 ) : (
                   <section>
                     <h4>Nội dung thuyết minh</h4>
@@ -577,16 +575,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                   >
                     <Sparkles size={16} /> Tạo thêm thuyết minh / câu hỏi bằng AI
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onEdit(artifact);
-                    }}
-                    className="btn btn-secondary"
-                  >
-                    Chỉnh sửa thông số
-                  </button>
+
                 </div>}
 
 
