@@ -74,10 +74,24 @@ jobs:
         run: flutter test
 
       - name: Build universal release-mode demo APK
-        run: >-
-          flutter build apk --release
-          --build-number="$GITHUB_RUN_NUMBER"
-          --dart-define-from-file="$RUNNER_TEMP/smgs-apk-config.json"
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/apk-build.log"
+          for delay in 30 90 0; do
+            if flutter build apk --release \
+              --build-number="$GITHUB_RUN_NUMBER" \
+              --dart-define-from-file="$RUNNER_TEMP/smgs-apk-config.json" 2>&1 | tee "$log"; then
+              break
+            else
+              codes=("${PIPESTATUS[@]}")
+              (( codes[1] == 0 )) || exit "${codes[1]}"
+            fi
+            if (( delay == 0 )) || ! grep -Eiq 'status code 429|429 Too Many Requests' "$log"; then
+              exit "${codes[0]}"
+            fi
+            echo "::warning::Dependency download rate-limited. Retrying APK build in ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Name APK and calculate checksum
         run: |
