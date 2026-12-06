@@ -5,7 +5,7 @@ import { createSpeechPreview } from '../../services/speechPreviewApi.js';
 const WAVE_DELAYS = [0.1, 0.35, 0.2, 0.5, 0.15, 0.4, 0.25, 0.6, 0.3, 0.45, 0.2, 0.55, 0.1, 0.35, 0.5, 0.25];
 
 // Parent remounts this player when the edited script/artifact changes.
-export default function NarrationPreview({ artifactId, text, languageCode = 'vi', disabled = false, active = true, onAudioGenerated }) {
+export default function NarrationPreview({ artifactId, text, languageCode = 'vi', audioBlob = null, externalError = '', disabled = false, active = true, onAudioGenerated }) {
   const voiceLabel = languageCode === 'en' ? 'tiếng Anh' : 'tiếng Việt';
   const [url, setUrl] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
@@ -17,8 +17,20 @@ export default function NarrationPreview({ artifactId, text, languageCode = 'vi'
   useEffect(() => () => {
     request.current?.abort();
     audio.current?.pause();
-    if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
   }, []);
+  useEffect(() => {
+    if (!audioBlob) {
+      setUrl('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(audioBlob);
+    blobUrl.current = url;
+    setUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+      if (blobUrl.current === url) blobUrl.current = '';
+    };
+  }, [audioBlob]);
   useEffect(() => {
     if (!active && audio.current && !audio.current.paused) {
       audio.current.pause();
@@ -34,7 +46,6 @@ export default function NarrationPreview({ artifactId, text, languageCode = 'vi'
       const blob = await createSpeechPreview(artifactId, text, controller.signal, languageCode);
       if (controller.signal.aborted) return;
       onAudioGenerated?.(blob);
-      blobUrl.current = URL.createObjectURL(blob); setUrl(blobUrl.current);
     } catch (e) {
       if (!controller.signal.aborted) setError(e.name === 'TimeoutError' ? 'Tạo giọng đọc quá lâu. Vui lòng thử lại.' : e.message);
     } finally { if (!controller.signal.aborted) setBusy(false); }
@@ -63,7 +74,7 @@ export default function NarrationPreview({ artifactId, text, languageCode = 'vi'
       
       {!url && !busy && (
         <button type="button" className="btn btn-secondary" disabled={disabled || !text.trim()} onClick={generate}>
-          <Volume2 size={16} /> Tạo giọng đọc
+          <Volume2 size={16} /> {externalError || error ? 'Tạo lại audio' : 'Tạo giọng đọc'}
         </button>
       )}
 
@@ -129,12 +140,12 @@ export default function NarrationPreview({ artifactId, text, languageCode = 'vi'
           <div className="business-actions" style={{ marginTop: 10 }}>
             <button type="button" className="btn btn-primary" onClick={toggle}>{playing ? <Pause size={16} /> : <Play size={16} />}{playing ? 'Tạm dừng bản đọc' : 'Phát bản đọc'}</button>
             <label>Tốc độ đọc <select aria-label="Tốc độ nghe bản nháp" className="form-select" style={{ width: 'auto', display: 'inline-block' }} value={speed} onChange={e => { const value = Number(e.target.value); setSpeed(value); if (audio.current) audio.current.playbackRate = value; }}><option value={0.75}>0,75×</option><option value={1}>1×</option><option value={1.25}>1,25×</option></select></label>
-            {error && <button className="btn btn-secondary" type="button" onClick={() => { audio.current?.pause(); if (blobUrl.current) URL.revokeObjectURL(blobUrl.current); blobUrl.current = ''; setUrl(''); setError(''); }}>Tạo lại bản đọc</button>}
+            {error && <button className="btn btn-secondary" type="button" onClick={generate}>Tạo lại bản đọc</button>}
           </div>
         </>
       )}
 
-      {error && <p role="alert" style={{ marginTop: 8 }}>{error}</p>}
+      {(error || externalError) && <p role="alert" style={{ marginTop: 8 }}>{error || externalError}</p>}
     </section>
   );
 }

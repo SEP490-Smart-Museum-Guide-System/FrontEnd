@@ -5,6 +5,7 @@ import { parseQuestionDrafts } from '../../services/questionDrafts';
 import { generateStaffDraft, staffDraftRetry } from '../../services/staffAiApi';
 import ArtifactThumbnail from '../artifacts/ArtifactThumbnail';
 import { mediaApi, uploadMedia } from '../../services/mediaApi';
+import { createSpeechPreview } from '../../services/speechPreviewApi.js';
 import { findContentWarnings, inappropriateContentWarning } from '../../utils/contentModeration';
 import NarrationPreview from './NarrationPreview';
 
@@ -32,6 +33,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [sources, setSources] = useState({ vi: null, en: null });
   const [evidenceByLanguage, setEvidenceByLanguage] = useState({ vi: [], en: [] });
   const [narrationAudioByLanguage, setNarrationAudioByLanguage] = useState({ vi: null, en: null });
+  const [speechErrorsByLanguage, setSpeechErrorsByLanguage] = useState({ vi: '', en: '' });
   const [submittedLanguages, setSubmittedLanguages] = useState([]);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState('');
@@ -52,7 +54,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   }));
   const incompleteLanguages = DRAFT_LANGUAGES.filter(({ code }) => mode === 'quiz'
     ? currentQuizDraftsByLanguage[code].length < count
-    : !outputs[code].trim());
+    : !outputs[code].trim() || !narrationAudioByLanguage[code]);
   const hasAnyOutput = DRAFT_LANGUAGES.some(({ code }) => outputs[code].trim());
   const canContinue = hasAnyOutput && incompleteLanguages.length > 0;
   const submitted = submittedLanguages.includes(activeLanguage);
@@ -65,6 +67,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   function invalidate() {
     setOutputs({ vi: '', en: '' }); setTitles({ vi: '', en: '' }); setSources({ vi: null, en: null });
     setEvidenceByLanguage({ vi: [], en: [] }); setNarrationAudioByLanguage({ vi: null, en: null });
+    setSpeechErrorsByLanguage({ vi: '', en: '' });
     setError(''); setSubmittedLanguages([]); setProgress(''); setCurrentStep(1);
   }
 
@@ -105,6 +108,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     const controller = new AbortController(); activeRequest.current = controller;
     const resume = canContinue;
     const startingOutputs = resume ? outputs : { vi: '', en: '' };
+    const generatedOutputs = { ...startingOutputs };
+    const startingAudio = resume ? narrationAudioByLanguage : { vi: null, en: null };
     const startingQuizDrafts = resume ? currentQuizDraftsByLanguage : { vi: [], en: [] };
     if (resume) {
       setError('');
@@ -114,6 +119,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     }
     setBusy(true); setCurrentStep(resume ? 3 : 1);
     const failures = [];
+    const speechFailures = [];
     try {
       for (const { code, label, shortLabel } of DRAFT_LANGUAGES) {
         if (controller.signal.aborted) return;
@@ -147,6 +153,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               mode, languageCode: code, sourceText, audience: 'general', tone: 'vivid', difficulty, excludeQuestions: [],
             }, controller.signal, label);
             if (controller.signal.aborted) return;
+            generatedOutputs[code] = response.draft.narrationText;
             setOutputs(previous => ({ ...previous, [code]: response.draft.narrationText }));
             setTitles(previous => ({ ...previous, [code]: response.draft.title || artifact.name }));
             setSources(previous => ({ ...previous, [code]: response.source }));
@@ -158,10 +165,30 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         }
       }
 
+      if (mode === 'narration') {
+        for (const { code, label, shortLabel } of DRAFT_LANGUAGES) {
+          if (controller.signal.aborted) return;
+          const text = generatedOutputs[code]?.trim();
+          if (!text || startingAudio[code]) continue;
+          setProgress(`Đang tạo audio ${label}…`);
+          try {
+            const audioBlob = await createSpeechPreview(artifact.id, text, controller.signal, code);
+            if (controller.signal.aborted) return;
+            setNarrationAudioByLanguage(previous => ({ ...previous, [code]: audioBlob }));
+            setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' }));
+          } catch (speechError) {
+            if (controller.signal.aborted) return;
+            speechFailures.push(`${shortLabel}: ${speechError.message}`);
+            setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: speechError.message || 'Chưa tạo được audio.' }));
+          }
+        }
+      }
+
       setCurrentStep(4);
-      if (failures.length) setError(`Chưa tạo đủ hai ngôn ngữ. ${failures.join(' ')} Nội dung đã tạo được giữ lại; bấm “Tạo tiếp” để thử phần còn thiếu.`);
+      if (failures.length) setError(`Chưa tạo đủ nội dung hai ngôn ngữ. ${failures.join(' ')} Nội dung đã tạo được giữ lại; bấm “Tạo tiếp” để thử phần còn thiếu.`);
+      else if (speechFailures.length) setError(`Đã có bản thuyết minh nhưng chưa tạo đủ audio. ${speechFailures.join(' ')} Hãy bấm “Tạo lại audio” ở bản bị lỗi hoặc nút tiếp tục để thử lại.`);
       else if (mode === 'quiz') showToast(`Đã tạo ${count} câu hỏi tiếng Việt và ${count} câu hỏi English. Hãy kiểm tra trước khi lưu.`);
-      else showToast('Đã tạo bản thuyết minh tiếng Việt và English. Hãy kiểm tra từng bản trước khi gửi.');
+      else showToast('Đã tạo bản thuyết minh và audio tiếng Việt, English. Hãy kiểm tra từng bản trước khi gửi.');
     } catch (e) {
       if (!controller.signal.aborted) setError(e.message);
     } finally {
@@ -253,7 +280,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <button className="btn btn-gold" disabled={busy || saving || !artifact} onClick={generate}>
             {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
-            {busy ? (resume ? 'Đang tạo tiếp phần còn thiếu…' : 'Đang tạo bản song ngữ…') : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => mode === 'quiz' ? `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu` : shortLabel).join(' + ')}` : hasAnyOutput ? 'Tạo lại cả hai bản' : 'Sinh nội dung song ngữ bằng AI'}
+            {busy ? (progress.includes('audio') ? progress : resume ? 'Đang tạo tiếp phần còn thiếu…' : 'Đang tạo bản song ngữ…') : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => mode === 'quiz' ? `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu` : `${shortLabel}${outputs[code].trim() ? ' audio' : ''}`).join(' + ')}` : hasAnyOutput ? 'Tạo lại cả hai bản' : 'Sinh nội dung song ngữ bằng AI'}
           </button>
           {busy && (
             <button
@@ -274,8 +301,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           {DRAFT_LANGUAGES.map(({ code, label, shortLabel }) => {
             const ready = mode === 'quiz' ? currentQuizDraftsByLanguage[code].length > 0 : Boolean(outputs[code].trim());
             const sent = submittedLanguages.includes(code);
+            const audioReady = Boolean(narrationAudioByLanguage[code]);
             return <button key={code} type="button" className={`btn ${activeLanguage === code ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={activeLanguage === code} onClick={() => setActiveLanguage(code)}>
-              {shortLabel} · {label}{ready ? mode === 'quiz' ? ` (${currentQuizDraftsByLanguage[code].length}/${count})` : ' · Đã tạo' : ' · Chưa tạo'}{sent ? ' · Đã gửi' : ''}
+              {shortLabel} · {label}{ready ? mode === 'quiz' ? ` (${currentQuizDraftsByLanguage[code].length}/${count})` : ` · Đã tạo${audioReady ? ' · Có audio' : ' · Chưa có audio'}` : ' · Chưa tạo'}{sent ? ' · Đã gửi' : ''}
             </button>;
           })}
         </div>}
@@ -385,7 +413,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             <label className="form-label" htmlFor="studio-output">Nội dung bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><textarea id="studio-output" className="form-input" rows={studioLayout ? 7 : 17} value={output} disabled={busy || saving} onChange={e => { setOutputs(previous => ({ ...previous, [activeLanguage]: e.target.value })); setNarrationAudioByLanguage(previous => ({ ...previous, [activeLanguage]: null })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} style={{ fontFamily: mode === 'quiz' ? 'monospace' : 'inherit', lineHeight: 1.65 }} />
             {contentWarnings.length > 0 && <div role="alert" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: '1px solid #F0B44D', background: '#FFF8E8', color: '#7A3E00', fontSize: '.84rem' }}><strong>Phát hiện nội dung cần chỉnh sửa:</strong><ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{contentWarnings.map(warning => <li key={warning}>{warning}</li>)}</ul><div style={{ marginTop: 6 }}>{inappropriateContentWarning}</div></div>}
             <p className="studio-warning">{studioLayout && <ShieldCheck size={16} />} AI có thể diễn giải sai. Hãy đối chiếu tên, niên đại, chất liệu và đáp án trước khi gửi.</p>
-            {mode === 'narration' && DRAFT_LANGUAGES.map(({ code }) => <div key={`preview-${code}`} hidden={activeLanguage !== code}><NarrationPreview key={`${artifactId}:${code}:${outputs[code]}`} languageCode={code} artifactId={artifact.id} text={outputs[code]} disabled={busy || saving} active={activeLanguage === code} onAudioGenerated={blob => setNarrationAudioByLanguage(previous => ({ ...previous, [code]: blob }))} /></div>)}
+            {mode === 'narration' && DRAFT_LANGUAGES.map(({ code }) => <div key={`preview-${code}`} hidden={activeLanguage !== code}><NarrationPreview key={`${artifactId}:${code}:${outputs[code]}`} languageCode={code} artifactId={artifact.id} text={outputs[code]} audioBlob={narrationAudioByLanguage[code]} externalError={speechErrorsByLanguage[code]} disabled={busy || saving} active={activeLanguage === code} onAudioGenerated={blob => { setNarrationAudioByLanguage(previous => ({ ...previous, [code]: blob })); setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' })); }} /></div>)}
             {(!studioLayout || source?.text || evidence.length > 0) && <details><summary>Tư liệu và đoạn trích AI tham khảo</summary>{source?.contentVersionId && <p>Nội dung đã xuất bản · Phiên bản {source.versionNo}</p>}<p style={{ whiteSpace: 'pre-wrap' }}>{source?.text}</p>{[...new Set(evidence)].map((q, i) => <blockquote key={i}>{q}</blockquote>)}</details>}
             <div className="business-actions" style={{ marginTop: 16 }}><button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép bản này</button><button className="btn btn-primary" disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim())) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button></div>
           </>
