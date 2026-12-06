@@ -10,6 +10,7 @@ import '../../services/personalized_tour_api.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../widgets/backend_panel.dart';
 import '../../widgets/museum_ui.dart';
+import '../../widgets/tour_duration_selector.dart';
 import '../../widgets/tour_pass_gate.dart';
 import '../museum/visit_progress_screen.dart';
 import '../museum/visitor_directory_screen.dart';
@@ -1668,80 +1669,13 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   }
 
   Widget _buildTimeSelector(AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text.rich(
-          TextSpan(
-            text: l10n.isEn ? 'Available Time' : 'Thời gian tham quan',
-            style: AppTextStyles.cardTitle,
-            children: const [
-              TextSpan(
-                text: ' *',
-                style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [15, 30, 45, 60, 90, 120].map((v) {
-            final isSelected = _minutes == v;
-            return InkWell(
-              onTap: _busy || _isRecommendingCurated
-                  ? null
-                  : () => setState(() {
-                        _minutes = v;
-                        _validationError = null;
-                      }),
-              borderRadius: BorderRadius.circular(VisitorRadius.full),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.deepBurgundy : VisitorColors.surface2,
-                  borderRadius: BorderRadius.circular(VisitorRadius.full),
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.deepBurgundy
-                        : AppColors.mutedGold.withValues(alpha: 0.35),
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: AppColors.deepBurgundy.withValues(alpha: 0.25),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.timer_outlined,
-                      size: 13,
-                      color: isSelected ? AppColors.antiqueIvory : AppColors.darkBrown.withValues(alpha: 0.7),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      l10n.isEn ? '$v mins' : '$v phút',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: isSelected ? AppColors.antiqueIvory : AppColors.darkBrown,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
+    return TourDurationSelector(
+      minutes: _minutes,
+      enabled: !(_busy || _isRecommendingCurated),
+      onChanged: (v) => setState(() {
+        _minutes = v;
+        _validationError = null;
+      }),
     );
   }
 

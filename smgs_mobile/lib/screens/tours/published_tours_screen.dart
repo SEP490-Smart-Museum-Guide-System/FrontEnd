@@ -3,6 +3,7 @@ import '../../core/localization/app_localizations.dart';
 import '../../services/app_preferences.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
+import '../../widgets/tour_duration_selector.dart';
 import '../../widgets/tour_pass_gate.dart';
 import '../../services/backend_api.dart';
 import '../../services/app_services.dart';
@@ -244,29 +245,12 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Text(
-          l10n.isEn ? 'How much time do you have?' : 'Bạn có bao nhiêu thời gian?',
-          style: AppTextStyles.cardTitle,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [30, 45, 60, 90, 120].map((v) {
-            final isSel = _availableMinutes == v;
-            return ChoiceChip(
-              label: Text(l10n.isEn ? '$v mins' : '$v phút'),
-              labelStyle: AppTextStyles.bodySmall.copyWith(
-                color: isSel ? AppColors.antiqueIvory : AppColors.darkBrown,
-                fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-              ),
-              checkmarkColor: AppColors.antiqueIvory,
-              selected: isSel,
-              selectedColor: AppColors.deepBurgundy,
-              backgroundColor: VisitorColors.surface2,
-              onSelected: _isRecommending ? null : (_) => setState(() => _availableMinutes = v),
-            );
-          }).toList(),
+        TourDurationSelector(
+          title: l10n.isEn ? 'How much time do you have?' : 'Bạn có bao nhiêu thời gian?',
+          requiredField: false,
+          minutes: _availableMinutes,
+          enabled: !_isRecommending,
+          onChanged: (v) => setState(() => _availableMinutes = v),
         ),
         if (_loadingTopics) ...[
           const SizedBox(height: 14),
