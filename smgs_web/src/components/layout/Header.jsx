@@ -65,6 +65,7 @@ export default function Header({ setSearchHost, accountHost }) {
     selectedMuseumId,
     setSelectedMuseumId,
     setPendingNotificationTarget,
+    systemCases,
     logout
   } = useApp();
 
@@ -156,7 +157,16 @@ export default function Header({ setSearchHost, accountHost }) {
     } else if (type === 'TOUR_APPROVED' || type === 'TOUR_REJECTED') {
       setActiveTab(currentRole === 'curator' ? 'curation_queue' : 'tours');
     } else if (type === 'COMPLAINT_CREATED' || type === 'COMPLAINT_STATUS_UPDATED') {
-      setActiveTab('support');
+      const matchedCase = referenceId != null
+        ? systemCases.find(c => String(c.id) === String(referenceId))
+        : null;
+      if (matchedCase?.type === 'operations' || matchedCase?.type === 'ai_quality') {
+        setActiveTab('operations');
+      } else if (matchedCase?.type === 'refund') {
+        setActiveTab('refunds');
+      } else {
+        setActiveTab('support');
+      }
     } else if (type === 'PAYMENT_SUCCEEDED') {
       setActiveTab('transactions');
     } else if (type === 'FEEDBACK_RESPONDED') {

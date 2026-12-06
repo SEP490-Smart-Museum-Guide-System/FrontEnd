@@ -979,10 +979,11 @@ class ComplaintDetailScreen extends StatelessWidget {
         resourceKey: 'complaint:$id',
         load: () => BackendApi.request('complaints/me/$id'),
         builder: (data, reload) {
+          final stLower = (data['status']?.toString() ?? '').trim().toLowerCase();
           final isResolved =
-              data['status'] == 'Resolved' ||
-              data['status'] == 'Closed' ||
-              data['status'] == 'completed';
+              stLower == 'resolved' ||
+              stLower == 'closed' ||
+              stLower == 'completed';
           final rawHistories = data['statusHistories'];
           final histories = rawHistories is List
               ? rawHistories.whereType<Map>().toList()

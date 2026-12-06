@@ -1272,8 +1272,8 @@ export default function TourManager() {
                     </strong>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <select
-                        className="form-select"
-                        style={{ width: 'auto', padding: '4px 10px', fontSize: '0.8rem', height: '32px' }}
+                        className="form-select form-select-sm"
+                        style={{ width: 'auto' }}
                         value={compareFromId}
                         onChange={(e) => {
                           const nextFrom = e.target.value;
@@ -1292,8 +1292,8 @@ export default function TourManager() {
                       </select>
                       <span style={{ fontWeight: '700', color: 'var(--color-charcoal-500)' }}>→</span>
                       <select
-                        className="form-select"
-                        style={{ width: 'auto', padding: '4px 10px', fontSize: '0.8rem', height: '32px' }}
+                        className="form-select form-select-sm"
+                        style={{ width: 'auto' }}
                         value={compareToId}
                         onChange={(e) => {
                           const nextTo = e.target.value;

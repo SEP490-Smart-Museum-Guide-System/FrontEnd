@@ -453,7 +453,7 @@ export default function CurationCenter() {
           <input
             type="text"
             className="form-input"
-            style={{ paddingLeft: '32px', height: '36px', fontSize: '0.85rem' }}
+            style={{ paddingLeft: '32px', paddingTop: '7px', paddingBottom: '7px', minHeight: '38px', fontSize: '0.85rem' }}
             placeholder="Tìm hiện vật, tiêu đề, người nộp..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -987,7 +987,7 @@ export default function CurationCenter() {
                           <input
                             type="datetime-local"
                             className="form-input"
-                            style={{ width: 'auto', height: '34px', fontSize: '0.82rem', padding: '4px 10px' }}
+                            style={{ width: 'auto', minHeight: '38px', fontSize: '0.82rem', padding: '6px 12px' }}
                             value={scheduledPublicAt}
                             onChange={(e) => setScheduledPublicAt(e.target.value)}
                           />

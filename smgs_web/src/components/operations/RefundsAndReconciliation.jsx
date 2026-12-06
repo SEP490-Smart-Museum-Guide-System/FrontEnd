@@ -222,7 +222,7 @@ export function RefundsPanel() {
           <input
             type="text"
             className="form-input"
-            style={{ width: '210px', height: '36px', fontSize: '0.8rem' }}
+            style={{ width: '210px', minHeight: '38px', padding: '6px 12px', fontSize: '0.8rem' }}
             placeholder="Tìm mã đơn (vd: 7fc845ba), khách..."
             value={orderSearch}
             onChange={e => setOrderSearch(e.target.value)}

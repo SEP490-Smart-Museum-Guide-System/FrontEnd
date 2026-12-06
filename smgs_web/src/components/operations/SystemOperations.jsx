@@ -231,7 +231,7 @@ export default function SystemOperations({ mode = 'support' }) {
             <input
               type="text"
               className="form-input"
-              style={{ width: '260px', height: '34px', fontSize: '0.8rem' }}
+              style={{ width: '260px', minHeight: '38px', padding: '6px 12px', fontSize: '0.8rem' }}
               placeholder="Tìm theo tên khách, nội dung..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -270,7 +270,7 @@ export default function SystemOperations({ mode = 'support' }) {
                   <input
                     type="text"
                     className="form-input"
-                    style={{ minWidth: '220px', maxWidth: '300px', height: '32px', fontSize: '0.78rem' }}
+                    style={{ minWidth: '220px', maxWidth: '300px', minHeight: '38px', padding: '6px 12px', fontSize: '0.8rem' }}
                     placeholder={item.hidden ? 'Ghi chú khôi phục (tùy chọn)...' : 'Lý do ẩn phản hồi (bắt buộc)...'}
                     value={modNotes[item.id] || ''}
                     onChange={e => setModNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
@@ -553,8 +553,8 @@ export default function SystemOperations({ mode = 'support' }) {
               </span>
             </div>
             <select
-              className="form-select"
-              style={{ width: '180px', height: '36px', fontSize: '0.82rem' }}
+              className="form-select form-select-sm"
+              style={{ width: '190px' }}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
@@ -643,6 +643,31 @@ export default function SystemOperations({ mode = 'support' }) {
               </div>
             )}
           </div>
+          {totalCount > 20 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 20px', borderTop: '1px solid var(--color-paper-border)', flexWrap: 'wrap' }}>
+              <small style={{ color: 'var(--color-charcoal-500)' }}>
+                Trang {logPage}/{Math.max(1, Math.ceil(totalCount / 20))} · Tổng {totalCount} câu hỏi
+              </small>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={logPage <= 1}
+                  onClick={() => setLogPage(p => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={logPage >= Math.max(1, Math.ceil(totalCount / 20))}
+                  onClick={() => setLogPage(p => p + 1)}
+                >
+                  Trang sau
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -694,8 +719,8 @@ export default function SystemOperations({ mode = 'support' }) {
           </span>
         </div>
         <select
-          className="form-select"
-          style={{ width: '180px', height: '36px', fontSize: '0.82rem' }}
+          className="form-select form-select-sm"
+          style={{ width: '190px' }}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         >

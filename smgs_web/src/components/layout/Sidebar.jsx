@@ -58,6 +58,8 @@ export default function Sidebar({ searchHost, setAccountHost }) {
           items: [
             { id: 'users', label: 'Người dùng & Phân quyền', icon: Users },
             { id: 'transactions', label: 'Dịch vụ số & giao dịch', icon: CreditCard },
+            { id: 'support', label: 'Hỗ trợ & khiếu nại', icon: LifeBuoy },
+            { id: 'operations', label: 'Lỗi vận hành & chất lượng AI', icon: Activity },
             { id: 'audit', label: 'Nhật ký hệ thống', icon: ShieldAlert },
           ]
         }
@@ -118,7 +120,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
 
   const original = getNavSections().flatMap(section => section.items);
   const groups = currentRole === 'administrator' ? [
-    ['Tổng quan & quản trị', ['overview', 'museums', 'users', 'audit']],
+    ['Tổng quan & quản trị', ['overview', 'museums', 'users', 'support', 'operations', 'audit']],
     ['Nội dung & trải nghiệm', ['artifacts', 'indoor_maps', 'topics', 'ai_studio', 'question_bank', 'badges']],
     ['Kinh doanh & giao dịch', ['transactions']],
   ] : currentRole === 'museumStaff' ? [

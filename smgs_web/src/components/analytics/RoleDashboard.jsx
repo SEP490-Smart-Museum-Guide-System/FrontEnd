@@ -27,7 +27,7 @@ export default function RoleDashboard({ onNavigate }) {
   const currencyTotals = new Map();
   for (const row of revenueData.data) currencyTotals.set(row.currency, (currencyTotals.get(row.currency) || 0) + row.revenue);
   const fallbackRevenueText = revenueData.busy ? '…' : revenueData.error ? 'Chưa tải được' : !currencyTotals.size ? 'Chưa phát sinh' : [...currencyTotals].map(([currency, value]) => `${formatNumber(value)} ${currency}`).join(' · ');
-  const openCases = systemCases.filter(item => item.status !== 'resolved');
+  const openCases = systemCases.filter(item => item.status !== 'resolved' && item.status !== 'closed');
 
   // Connect to the Backend 25/11 Dashboard APIs
   const dashboardEndpoint = currentRole === 'administrator'
