@@ -2,6 +2,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smgs_mobile/models/auth_session.dart';
 import 'package:smgs_mobile/services/token_manager.dart';
 import 'package:flutter/material.dart';
+import 'package:smgs_mobile/models/artifact.dart';
+import 'package:smgs_mobile/screens/artifact/artifact_detail_screen.dart';
 import 'package:smgs_mobile/screens/artifact/artifact_qr_scanner.dart';
 import 'package:smgs_mobile/screens/scan/scan_screen.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -143,4 +145,167 @@ void main() {
       ),
     );
   });
+
+  testWidgets(
+    'unpaid premium artifact displays photos and description while hiding audio, 3D, and quiz',
+    (tester) async {
+      final artifact = Artifact.fromBackendJson({
+        'id': 6,
+        'museumId': 3,
+        'code': 'HV006',
+        'name': 'Tượng sư tử',
+        'museumName': 'Bảo tàng Thành phố Hồ Chí Minh',
+        'accessLevel': 'premium',
+        'model3D': null,
+        'media': [
+          {
+            'id': 11,
+            'artifactId': 6,
+            'mediaType': 'image',
+            'fileUrl': '/api/artifacts/6/media/11/file',
+            'sortOrder': 0,
+          },
+        ],
+        'contents': [
+          {
+            'languageCode': 'vi',
+            'title': 'Tượng sư tử',
+            'description': 'Tượng sư tử được làm bằng gỗ thế kỷ 20.',
+            'audioUrl': null,
+          },
+        ],
+      });
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: ArtifactDetailScreen(
+                artifact: artifact,
+                museumName: 'Bảo tàng Thành phố Hồ Chí Minh',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Tượng sư tử'), findsWidgets);
+          expect(
+            find.textContaining('Tượng sư tử được làm bằng gỗ thế kỷ 20.'),
+            findsOneWidget,
+          );
+          expect(find.text('Nghe thuyết minh'), findsNothing);
+          expect(find.text('3D'), findsNothing);
+          expect(
+            find.text('Chưa tải được nội dung thuyết minh. Vui lòng thử lại.'),
+            findsNothing,
+          );
+
+          await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Bản xem trước hiện vật Premium'), findsOneWidget);
+          expect(find.text('Làm Quiz ngay'), findsNothing);
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/api/artifacts/6/contents/published') {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 6,
+                  'artifactId': 6,
+                  'languageCode': 'vi',
+                  'title': 'Tượng sư tử',
+                  'description': 'Tượng sư tử được làm bằng gỗ thế kỷ 20.',
+                  'audioUrl': null,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (request.url.path == '/api/artifacts/6') {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 6,
+                  'museumId': 3,
+                  'name': 'Tượng sư tử',
+                  'accessLevel': 'premium',
+                  'model3D': null,
+                  'media': [
+                    {
+                      'id': 11,
+                      'artifactId': 6,
+                      'mediaType': 'image',
+                      'fileUrl': '/api/artifacts/6/media/11/file',
+                    },
+                  ],
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(jsonEncode({'data': []}), 200);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'keeps scanned description visible when published-content refresh returns 403',
+    (tester) async {
+      final artifact = Artifact.fromBackendJson({
+        'id': 6,
+        'museumId': 3,
+        'code': 'HV006',
+        'name': 'Tượng sư tử',
+        'accessLevel': 'premium',
+        'media': [],
+        'contents': [
+          {
+            'languageCode': 'vi',
+            'title': 'Tượng sư tử',
+            'description': 'Mô tả gỗ thế kỷ 20 từ QR scan.',
+          },
+        ],
+      });
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: ArtifactDetailScreen(
+                artifact: artifact,
+                museumName: 'Bảo tàng Thành phố Hồ Chí Minh',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.textContaining('Mô tả gỗ thế kỷ 20 từ QR scan.'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Chưa tải được nội dung thuyết minh. Vui lòng thử lại.'),
+            findsNothing,
+          );
+          expect(find.text('Bản xem trước hiện vật Premium'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/api/artifacts/6/contents/published') {
+            return http.Response(
+              jsonEncode({
+                'message': 'Cần pass còn hiệu lực cho nội dung premium này.',
+              }),
+              403,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(jsonEncode({'data': {}}), 200);
+        }),
+      );
+    },
+  );
 }

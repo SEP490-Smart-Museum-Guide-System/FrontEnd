@@ -301,7 +301,7 @@ class DiscoveryApiService {
           Uri.parse(ApiConfig.artifactDetailUrl(id)),
           headers: TokenManager.authHeaders,
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 20));
     return decodeResponse(response)['data'] as Map<String, dynamic>;
   }
 
@@ -316,7 +316,7 @@ class DiscoveryApiService {
           ),
           headers: TokenManager.authHeaders,
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 20));
     return decodeResponse(response)['data'] as Map<String, dynamic>;
   }
 }

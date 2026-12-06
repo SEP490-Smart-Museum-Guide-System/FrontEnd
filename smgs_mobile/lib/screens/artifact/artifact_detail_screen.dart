@@ -7,12 +7,15 @@ import '../../core/network/api_config.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/artifact_gallery.dart';
 import '../../models/artifact.dart';
+import '../../services/app_services.dart';
+import '../../services/backend_api.dart';
 import '../../services/discovery_api_service.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../data/visit_store.dart';
 import '../ai_guide/ai_guide_screen.dart';
 import 'artifact_listening_screen.dart';
 import '../profile/profile_screen.dart';
+import '../profile/services_screen.dart';
 import 'artifact_3d_screen.dart';
 import 'daily_quiz_screen.dart';
 import 'artifact_qr_scanner.dart';
@@ -39,6 +42,8 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
   bool _skipQuiz = false;
   Map<String, dynamic>? _publishedContent;
   String? _contentError;
+  bool _isContent403 = false;
+  bool? _hasDigitalPass;
   Artifact? _detail;
   bool _photoError = false;
   bool _loadingPhotos = false;
@@ -98,11 +103,62 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
     });
     _loadPublishedContent();
     _loadPhotos();
+    _loadPassStatus();
+  }
+
+  Future<void> _loadPassStatus() async {
+    if (widget.artifact.accessLevel != 'premium') return;
+    if (AppServices.auth.user == null) {
+      if (mounted) setState(() => _hasDigitalPass = false);
+      return;
+    }
+    try {
+      final passes = await BackendApi.list('commerce/passes/me');
+      final now = DateTime.now().toUtc();
+      final museumId = widget.artifact.museumId;
+      final active = passes.any((p) {
+        final sameMuseum =
+            museumId.isEmpty || p['museumId']?.toString() == museumId;
+        if (!sameMuseum) return false;
+        if (p['isActive'] == true) return true;
+        final revoked = DateTime.tryParse(p['revokedAt']?.toString() ?? '');
+        return revoked != null && revoked.toUtc().isAfter(now);
+      });
+      if (mounted) setState(() => _hasDigitalPass = active);
+    } catch (_) {
+      // Keep unknown if pass lookup fails so valid visitors are not wrongly blocked.
+    }
+  }
+
+  Future<void> _openServices() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ServicesScreen(
+          museumName: widget.museumName,
+          museumId: widget.artifact.museumId.isEmpty
+              ? null
+              : widget.artifact.museumId,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await Future.wait([
+      _loadPublishedContent(),
+      _loadPhotos(),
+      _loadPassStatus(),
+    ]);
   }
 
   Future<void> _loadPhotos() async {
     final id = int.tryParse(widget.artifact.id);
     if (id == null) return;
+    if (_photoError) {
+      for (final url in (_detail?.photos ?? widget.artifact.photos)) {
+        if (Uri.tryParse(url)?.hasScheme == true) {
+          PaintingBinding.instance.imageCache.evict(NetworkImage(url));
+        }
+      }
+    }
     setState(() {
       _loadingPhotos = true;
       _photoError = false;
@@ -131,13 +187,24 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           setState(() {
             _publishedContent = content;
             _contentError = null;
+            _isContent403 = false;
           });
         }
       } catch (e) {
         if (mounted) {
+          final msg = e.toString().toLowerCase();
+          final is403 =
+              (e is BackendResponseException && e.statusCode == 403) ||
+              msg.contains('403') ||
+              msg.contains('premium') ||
+              msg.contains('pass');
           setState(() {
+            _isContent403 = is403;
+            if (is403) _hasDigitalPass = false;
             _contentError =
-                'Chưa tải được nội dung thuyết minh. Vui lòng thử lại.';
+                is403 || widget.artifact.story.trim().isNotEmpty
+                    ? null
+                    : 'Chưa tải được nội dung thuyết minh. Vui lòng thử lại.';
           });
         }
       }
@@ -194,6 +261,11 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
     final storyText = paragraphs.join('\n').trim();
     final hasNarration = audio.isNotEmpty ||
         (a.accessLevel == 'free' && script.trim().isNotEmpty);
+    final isPremiumPreviewOnly =
+        a.accessLevel == 'premium' &&
+        audio.isEmpty &&
+        !hasModel &&
+        (_isContent403 || _hasDigitalPass == false);
     final activeVisitId = widget.visitId ?? (VisitorSession.activeVisit?['id'] as int?);
     final isCurrentMuseum = VisitorSession.activeVisit == null ||
         VisitorSession.activeVisit?['museumId'] == null ||
@@ -276,7 +348,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
         ),
       ],
       const SizedBox(height: 20),
-      if (_contentError != null) ...[
+      if (_contentError != null && story.trim().isEmpty) ...[
         Notice(_contentError!),
         TextButton(
           onPressed: () {
@@ -405,7 +477,66 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           ),
           const SizedBox(height: 18),
         ],
-        if (!_skipQuiz)
+        if (isPremiumPreviewOnly) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 18),
+            decoration: BoxDecoration(
+              color: VisitorColors.surface1,
+              borderRadius: VisitorRadius.borderLg,
+              border: Border.all(
+                color: AppColors.mutedGold.withValues(alpha: 0.55),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.workspace_premium_outlined,
+                      size: 19,
+                      color: AppColors.deepBurgundy,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.isEn
+                            ? 'Premium Exhibit Preview'
+                            : 'Bản xem trước hiện vật Premium',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.deepBurgundy,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.isEn
+                      ? 'You can view the exhibit photos and description. Activate a Digital Guide Pass or Group Key to unlock AI audio narration, 3D model, and quiz.'
+                      : 'Bạn đang xem hình ảnh và mô tả. Đăng ký Gói dịch vụ số hoặc nhập Mã nhóm để mở khóa thuyết minh âm thanh, mô hình 3D và Quiz.',
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.darkBrown,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: _openServices,
+                  icon: const Icon(Icons.card_membership_outlined, size: 17),
+                  label: Text(
+                    l10n.isEn
+                        ? 'Buy / Activate Digital Pass'
+                        : 'Mua hoặc kích hoạt Gói dịch vụ số',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (!_skipQuiz && !isPremiumPreviewOnly)
           Panel(
             gold: true,
             child: Column(

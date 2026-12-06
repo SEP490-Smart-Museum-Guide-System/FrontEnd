@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../core/network/api_config.dart';
 import '../core/theme/app_colors.dart';
+import '../services/token_manager.dart';
 
 /// Photos from the artifact API, ordered by the museum. No generated images.
 class ArtifactGallery extends StatefulWidget {
@@ -99,6 +101,30 @@ class ArtifactGallery extends StatefulWidget {
 class _ArtifactGalleryState extends State<ArtifactGallery> {
   late final PageController _controller;
   late int _index;
+  final Map<int, int> _retryCounts = {};
+
+  Map<String, String>? _headersFor(String url) {
+    final uri = Uri.tryParse(url);
+    final apiUri = Uri.tryParse(ApiConfig.baseUrl);
+    if (uri != null &&
+        apiUri != null &&
+        uri.host.isNotEmpty &&
+        uri.host == apiUri.host &&
+        TokenManager.authHeaders.isNotEmpty) {
+      return TokenManager.authHeaders;
+    }
+    return null;
+  }
+
+  void _retryImage(String url, int index) {
+    PaintingBinding.instance.imageCache.evict(
+      NetworkImage(url, headers: _headersFor(url)),
+    );
+    setState(() {
+      _retryCounts[index] = (_retryCounts[index] ?? 0) + 1;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -113,6 +139,7 @@ class _ArtifactGalleryState extends State<ArtifactGallery> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.photos.join('|') != widget.photos.join('|')) {
       _index = 0;
+      _retryCounts.clear();
       if (_controller.hasClients) _controller.jumpToPage(0);
     }
   }
@@ -144,20 +171,33 @@ class _ArtifactGalleryState extends State<ArtifactGallery> {
   Widget _image(String url, int index) {
     final label =
         '${widget.name}, ảnh ${index + 1} trên ${widget.photos.length}';
+    final headers = _headersFor(url);
+    final attempt = _retryCounts[index] ?? 0;
     Widget error(BuildContext context, Object error, StackTrace? stack) =>
-        const Center(
+        Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.broken_image_outlined, color: Colors.grey),
-              SizedBox(height: 8),
-              Text('Chưa tải được ảnh', style: TextStyle(color: Colors.grey)),
+              const Icon(Icons.broken_image_outlined, color: Colors.grey),
+              const SizedBox(height: 8),
+              const Text(
+                'Chưa tải được ảnh',
+                style: TextStyle(color: Colors.grey),
+              ),
+              const SizedBox(height: 4),
+              TextButton.icon(
+                onPressed: () => _retryImage(url, index),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Thử lại'),
+              ),
             ],
           ),
         );
     final image = Uri.tryParse(url)?.hasScheme == true
         ? Image.network(
             url,
+            key: ValueKey('$url#$attempt'),
+            headers: headers,
             fit: widget.cover ? BoxFit.cover : BoxFit.contain,
             width: double.infinity,
             semanticLabel: label,

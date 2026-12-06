@@ -37,7 +37,7 @@ class ArtifactScanService {
           ),
           headers: TokenManager.authHeaders,
         )
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 20));
     return DiscoveryApiService.decodeResponse(response)['data']
         as Map<String, dynamic>;
   }
