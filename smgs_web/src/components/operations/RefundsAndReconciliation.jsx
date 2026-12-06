@@ -10,7 +10,8 @@ import {
   CreditCard,
   Percent,
   RefreshCw,
-  RotateCcw
+  RotateCcw,
+  X
 } from 'lucide-react';
 
 const money = (value, currency = 'VND') =>
@@ -90,6 +91,29 @@ export function RefundsPanel() {
   const cancelledCount = rawItems.filter(x => x.status === 'cancelled').length;
   const pendingRequestCount = rawItems.filter(x => x.status === 'paid' && x.refundedAmount < x.originalAmount).length;
 
+  const submitRefundDecision = async (item, { approved, reason, fallbackSuccessMessage }) => {
+    setBusyOrderId(item.orderId);
+    try {
+      const res = await backend(`commerce/orders/${item.orderId}/refund`, {
+        method: 'POST',
+        body: {
+          approved,
+          overridePercentage: null,
+          reason,
+          complaintId: item.complaintId ?? null
+        }
+      });
+      showToast(res?.message || fallbackSuccessMessage);
+      setReasons(prev => ({ ...prev, [item.orderId]: '' }));
+      refundsData.reload();
+      reloadApp();
+    } catch (err) {
+      showToast(err.message || 'Không thể xử lý yêu cầu hoàn tiền.', 'warning');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
   const handleApproveRefund = async (item, previewAmount) => {
     if (previewAmount <= 0) {
       showToast('Đơn này không đủ điều kiện hoàn tiền theo chính sách thời hạn.', 'warning');
@@ -101,27 +125,25 @@ export function RefundsPanel() {
       return;
     }
     const reason = typedReason || `Đã duyệt hoàn tiền theo chính sách cho đơn #${shortOrder(item.orderId)}`;
+    await submitRefundDecision(item, {
+      approved: true,
+      reason,
+      fallbackSuccessMessage: 'Đã duyệt hoàn tiền vào ví khách tham quan.'
+    });
+  };
 
-    setBusyOrderId(item.orderId);
-    try {
-      const res = await backend(`commerce/orders/${item.orderId}/refund`, {
-        method: 'POST',
-        body: {
-          approved: true,
-          overridePercentage: null,
-          reason,
-          complaintId: item.complaintId ?? null
-        }
-      });
-      showToast(res?.message || 'Đã duyệt hoàn tiền vào ví khách tham quan.');
-      setReasons(prev => ({ ...prev, [item.orderId]: '' }));
-      refundsData.reload();
-      reloadApp();
-    } catch (err) {
-      showToast(err.message || 'Không thể xử lý hoàn tiền.', 'warning');
-    } finally {
-      setBusyOrderId(null);
+  const handleCloseIneligibleRefund = async item => {
+    const typedReason = (reasons[item.orderId] || '').trim();
+    if (typedReason.length > 0 && typedReason.length < 3) {
+      showToast('Lý do đóng yêu cầu phải có tối thiểu 3 ký tự (hoặc để trống để dùng mẫu mặc định).', 'warning');
+      return;
     }
+    const reason = typedReason || `Đơn #${shortOrder(item.orderId)} đã quá hạn hoặc không đủ điều kiện hoàn tiền theo quy chế.`;
+    await submitRefundDecision(item, {
+      approved: false,
+      reason,
+      fallbackSuccessMessage: 'Đã đóng yêu cầu hoàn tiền không đủ điều kiện.'
+    });
   };
 
   return (
@@ -219,10 +241,12 @@ export function RefundsPanel() {
       <LoadState resource={refundsData}>
         <div className="operations-list">
           {items.map(item => {
-            const canProcess = item.status === 'paid' && item.refundedAmount < item.originalAmount;
             const suggested = computeSuggestedPolicy(item.visitDate, item.requestedAt);
             const remaining = Math.max(0, (item.originalAmount || 0) - (item.refundedAmount || 0));
             const previewAmount = Math.min(remaining, Math.round(((item.originalAmount || 0) * suggested.rate) / 100));
+            const isPaidOpen = item.status === 'paid' && item.refundedAmount < item.originalAmount;
+            const canApprove = isPaidOpen && previewAmount > 0;
+            const canCloseIneligible = scope === 'requested' && !canApprove && Boolean(item.complaintId);
 
             return (
               <article className="card operations-case" key={item.orderId} style={{ marginBottom: '16px' }}>
@@ -266,29 +290,45 @@ export function RefundsPanel() {
                   </p>
                 )}
 
-                {canProcess && (
+                {(canApprove || canCloseIneligible) && (
                   <div style={{ marginTop: '12px', padding: '12px', background: 'var(--color-paper-card)', borderRadius: '8px', border: '1px solid var(--color-paper-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ fontSize: '0.8rem', color: 'var(--color-charcoal-600)' }}>
-                      Chính sách áp dụng: <strong>{suggested.text}</strong> · Mức hoàn vào ví: <strong>{money(previewAmount, item.currency)}</strong>
+                      {canApprove
+                        ? <>Chính sách áp dụng: <strong>{suggested.text}</strong> · Mức hoàn vào ví: <strong>{money(previewAmount, item.currency)}</strong></>
+                        : <>Đơn không đủ điều kiện hoàn tiền (<strong>{item.status === 'cancelled' || item.refundedAmount >= item.originalAmount ? 'Đã hủy/hoàn trước đó' : suggested.text}</strong>) — có thể đóng yêu cầu tồn đọng này.</>}
                     </div>
                     <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                       <input
                         className="form-input"
                         style={{ flex: 1, minWidth: '240px' }}
                         type="text"
-                        placeholder="Ghi chú duyệt hoàn gửi khách (không bắt buộc)..."
+                        placeholder={canApprove
+                          ? 'Ghi chú duyệt hoàn gửi khách (không bắt buộc)...'
+                          : 'Lý do đóng yêu cầu gửi khách (không bắt buộc)...'}
                         value={reasons[item.orderId] || ''}
                         onChange={e => setReasons(prev => ({ ...prev, [item.orderId]: e.target.value }))}
                       />
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ background: 'var(--color-success)', borderColor: 'var(--color-success)' }}
-                        disabled={busyOrderId === item.orderId || previewAmount <= 0}
-                        onClick={() => handleApproveRefund(item, previewAmount)}
-                      >
-                        <Check size={14} /> {busyOrderId === item.orderId ? 'Đang xử lý...' : `Duyệt hoàn ${money(previewAmount, item.currency)}`}
-                      </button>
+                      {canApprove ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          style={{ background: 'var(--color-success)', borderColor: 'var(--color-success)' }}
+                          disabled={busyOrderId === item.orderId}
+                          onClick={() => handleApproveRefund(item, previewAmount)}
+                        >
+                          <Check size={14} /> {busyOrderId === item.orderId ? 'Đang xử lý...' : `Duyệt hoàn ${money(previewAmount, item.currency)}`}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+                          disabled={busyOrderId === item.orderId}
+                          onClick={() => handleCloseIneligibleRefund(item)}
+                        >
+                          <X size={14} /> {busyOrderId === item.orderId ? 'Đang đóng...' : 'Đóng yêu cầu không đủ điều kiện'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

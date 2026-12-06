@@ -240,4 +240,73 @@ void main() {
       return http.Response(jsonEncode({'data': []}), 200);
     }));
   });
+
+  testWidgets('SupportRefundScreen ignores expired or digitalCancelled orders when counting pending refunds', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(host(const SupportRefundScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DropdownButtonFormField<String?>), findsNothing);
+      expect(
+        find.text('Đơn hàng đủ điều kiện của bạn đang có yêu cầu hoàn tiền chờ duyệt bên dưới.'),
+        findsNothing,
+      );
+      expect(find.textContaining('còn dưới 2 ngày'), findsNothing);
+      expect(
+        find.textContaining('Hiện bạn chưa có đơn hàng đã thanh toán nào đủ điều kiện hoàn tiền'),
+        findsOneWidget,
+      );
+    }, () => MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/commerce/orders/me')) {
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {
+                'id': '9426bd35-0438-460d-ba7f-e1d1e7d4b384',
+                'productName': 'Đơn cũ quá hạn',
+                'amount': 90000,
+                'refundedAmount': 0,
+                'currency': 'VND',
+                'status': 'paid',
+                'visitDate': _isoDate(-1),
+              },
+              {
+                'id': 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+                'productName': 'Gói số đã hủy phần số',
+                'amount': 70000,
+                'refundedAmount': 0,
+                'digitalCancelledAt': '2026-12-05T10:00:00Z',
+                'currency': 'VND',
+                'status': 'paid',
+                'visitDate': _isoDate(5),
+              },
+            ]
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (path.endsWith('/complaints/me')) {
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {
+                'id': 3,
+                'subject': 'aaaa',
+                'body': '[Mã đơn: #9426bd35-0438-460d-ba7f-e1d1e7d4b384]\naaaa',
+                'status': 'New',
+              },
+            ]
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return http.Response(jsonEncode({'data': []}), 200);
+    }));
+  });
 }

@@ -135,7 +135,9 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
 
   bool _isOrderRefundCandidate(Map<String, dynamic> o) {
     final status = (o['status']?.toString() ?? '').trim().toLowerCase();
-    if (status != 'paid' || o['cancelledAt'] != null) return false;
+    if (status != 'paid' || o['cancelledAt'] != null || o['digitalCancelledAt'] != null) {
+      return false;
+    }
     final amount = (o['amount'] as num?)?.toDouble() ?? 0;
     final refunded = (o['refundedAmount'] as num?)?.toDouble() ?? 0;
     return amount > 0 && refunded < amount;
@@ -395,17 +397,19 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
                       var pendingRefundCount = 0;
 
                       for (final o in paidOpenOrders) {
+                        final days = _daysBeforeVisit(o);
+                        if (days == null || days < 2) {
+                          if (days != null && days >= 0 && days < 2) {
+                            tooCloseOrders.add(o);
+                          }
+                          continue;
+                        }
                         final id = o['id']?.toString() ?? '';
                         if (_hasPendingRefundComplaint(id, tickets)) {
                           pendingRefundCount++;
                           continue;
                         }
-                        final days = _daysBeforeVisit(o);
-                        if (days != null && days >= 2) {
-                          eligibleOrders.add(o);
-                        } else {
-                          tooCloseOrders.add(o);
-                        }
+                        eligibleOrders.add(o);
                       }
 
                       final effectiveSelected = eligibleOrders.any((o) => o['id']?.toString() == _selectedOrderId)
