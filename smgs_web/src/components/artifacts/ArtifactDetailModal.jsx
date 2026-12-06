@@ -60,7 +60,11 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
   const [ttsCurrentTime, setTtsCurrentTime] = useState('00:00');
   const [ttsSpeed, setTtsSpeed] = useState(1.0);
   const [ttsError, setTtsError] = useState(null);
-  const storedAudioUrl = publishedContent?.audioUrl || artifact?.audioUrl || '';
+  // Audio belongs to the selected published content version. Do not fall back
+  // to an artifact-level media URL when that version explicitly has no audio.
+  const storedAudioUrl = publishedContent
+    ? (publishedContent.audioUrl || '')
+    : (artifact?.audioUrl || '');
   const [isClearingReferences, setIsClearingReferences] = useState(false);
 
   useEffect(() => {
@@ -107,7 +111,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
     };
     audio.onerror = () => {
       setIsPlayingAudio(false);
-      setTtsError('Không tải được tệp audio đã lưu của phiên bản đã xuất bản.');
+      setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
     };
     audio.src = storedAudioUrl;
     audioRef.current = audio;
@@ -137,7 +141,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
     }
 
     if (!storedAudioUrl) {
-      setTtsError('Phiên bản đã xuất bản chưa có tệp audio lưu trữ.');
+      setTtsError('Phiên bản đã xuất bản chưa có audio thuyết minh.');
       return;
     }
 
@@ -169,7 +173,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
 
       audio.onerror = () => {
         setIsPlayingAudio(false);
-        setTtsError('Không tải được tệp audio đã lưu của phiên bản đã xuất bản.');
+        setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
       };
 
       await audio.play();
@@ -448,10 +452,14 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Volume2 size={16} color="var(--color-burgundy-700)" />
-                      <span style={{ fontSize: '0.8125rem', fontWeight: '600' }}>Audio thuyết minh đã lưu</span>
+                      <span style={{ fontSize: '0.8125rem', fontWeight: '600' }}>
+                        {storedAudioUrl ? 'Audio thuyết minh đã lưu' : 'Chưa có audio thuyết minh'}
+                      </span>
                     </div>
                   </div>
 
+                  {storedAudioUrl ? (
+                    <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <button
                       type="button"
@@ -521,6 +529,12 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                   {ttsLoading && (
                     <p style={{ fontSize: '0.7rem', color: 'var(--color-burgundy-700)', marginTop: '6px', fontStyle: 'italic' }}>
                       Đang mở audio đã lưu...
+                    </p>
+                  )}
+                    </>
+                  ) : (
+                    <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-charcoal-500)' }}>
+                      Phiên bản đã xuất bản chưa có tệp audio thuyết minh.
                     </p>
                   )}
 
