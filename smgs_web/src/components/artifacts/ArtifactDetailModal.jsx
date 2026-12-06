@@ -36,7 +36,7 @@ const formatAudioTime = (sec) => {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 };
 
-export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio, onEdit, readOnly = false }) {
+export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio, readOnly = false }) {
   const { artifactReviewStatus, downloadArtifactQr, regenerateArtifactQr, currentRole, showToast } = useApp();
   const [activeTab, setActiveTab] = useState('overview'); // overview | 3d | qr | multilingual | quizzes
   const [has3DModel, setHas3DModel] = useState(!!artifact?.has3DModel);
@@ -345,7 +345,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                 </span>
               </div>
               <p style={{ fontSize: '0.8125rem', color: 'var(--color-charcoal-500)', marginTop: '2px' }}>
-                Mã: <strong>{artifact.code}</strong> • {artifact.museumName} • {artifact.galleryName}
+                Mã: <strong>{artifact.code}</strong>{[artifact.museumName, artifact.galleryName].filter(Boolean).map((name, i) => <React.Fragment key={i}> · {name}</React.Fragment>)}
               </p>
             </div>
           </div>
@@ -531,31 +531,15 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                   )}
                 </div>
 
-                {/* Key Spec Grid */}
-                <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Niên đại:</span>
-                    <span style={{ fontWeight: '600' }}>{artifact.period}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Chất liệu:</span>
-                    <span style={{ fontWeight: '600' }}>{artifact.material}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Chủ đề:</span>
-                    <span style={{ fontWeight: '600' }}>{artifact.theme}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                    <span style={{ color: 'var(--color-charcoal-500)' }}>Lượt quét QR:</span>
-                    <span style={{ fontWeight: '600', color: 'var(--color-burgundy-700)' }}>{artifact.scansCount == null ? 'Chưa có dữ liệu' : `${artifact.scansCount.toLocaleString()} lượt`}</span>
-                  </div>
-                </div>
+                <section style={{ marginTop: 16 }}>
+                  <h4>Chủ đề</h4>
+                  <p>{artifact.category || 'Chưa gán chủ đề.'}</p>
+                </section>
               </div>
-
               {/* Right Column: Descriptions & Details */}
               <div>
                 {['administrator', 'museumStaff', 'curator'].includes(currentRole) ? (
-                  <ArtifactContentManager artifactId={artifact.backendId || artifact.id} />
+                  <ArtifactContentManager artifactId={artifact.backendId || artifact.id} canEdit={!readOnly} />
                 ) : (
                   <section>
                     <h4>Nội dung thuyết minh</h4>
@@ -577,16 +561,7 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                   >
                     <Sparkles size={16} /> Tạo thêm thuyết minh / câu hỏi bằng AI
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onEdit(artifact);
-                    }}
-                    className="btn btn-secondary"
-                  >
-                    Chỉnh sửa thông số
-                  </button>
+
                 </div>}
 
 

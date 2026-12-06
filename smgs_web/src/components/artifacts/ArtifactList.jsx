@@ -14,7 +14,7 @@ import {
   Sparkles,
   Eye,
   Edit2,
-  Trash2,
+  EyeOff,
   Award,
   Grid,
   List,
@@ -34,7 +34,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
     artifactReviewStatus,
     addArtifact,
     updateArtifact,
-    deleteArtifact,
+    setArtifactVisibility,
     loadArtifacts,
     selectedMuseumId,
     currentRole,
@@ -76,7 +76,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
       const matchCode = art.code.toLowerCase().includes(q);
       const matchQR = art.qrCode.toLowerCase().includes(q);
       const matchMaterial = art.material.toLowerCase().includes(q);
-      const matchTheme = art.theme.toLowerCase().includes(q);
+      const matchTheme = art.category.toLowerCase().includes(q);
       return matchName || matchCode || matchQR || matchMaterial || matchTheme;
     }
     return true;
@@ -89,6 +89,20 @@ export default function ArtifactList({ onOpenAIStudio }) {
   const total3DCount = scopedArtifacts.filter(a => a.has3DModel).length;
   const totalScans = null;
 
+  function visibilityAction(art) {
+    if (currentRole !== 'administrator') return null;
+    const show = art.isActive === false;
+    const label = show ? 'Hiện lại hiện vật' : 'Ẩn hiện vật';
+    const message = show ? 'Khách tham quan sẽ xem được hiện vật này.' : 'Hiện vật sẽ được giữ trong kho và ngừng hiển thị cho khách tham quan.';
+    return <button type="button" className="btn btn-secondary btn-sm" title={label}
+      onClick={async () => {
+        if (await confirmAppDialog(message, { title: `${label} “${art.name}”?`, confirmText: label })) {
+          await setArtifactVisibility(art.id, show);
+        }
+      }}>
+      {show ? <Eye size={14} /> : <EyeOff size={14} />}{label}
+    </button>;
+  }
   return (
     <div>
 
@@ -408,7 +422,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                       {/* Status */}
                       <td>
                         <span className={`badge-status badge-${artifactReviewStatus(art.id) ?? "draft"}`} style={{ whiteSpace: 'nowrap' }}>
-                          {artifactReviewLabels[artifactReviewStatus(art.id)] ?? 'Chưa tải được trạng thái'}
+                          {art.isActive === false ? 'Đã ẩn' : artifactReviewLabels[artifactReviewStatus(art.id)] ?? 'Chưa tải được trạng thái'}
                         </span>
                       </td>
 
@@ -456,21 +470,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                           >
                             <Images size={14} /> Thư viện ảnh
                           </button>}
-                          {currentRole === 'administrator' && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (await confirmAppDialog(`Bạn có chắc muốn xóa hiện vật "${art.name}"?`, { title: 'Xác nhận xóa', destructive: true, confirmText: 'Xóa hiện vật' })) {
-                                  deleteArtifact(art.id);
-                                }
-                              }}
-                              className="btn btn-secondary btn-sm"
-                              style={{ color: 'var(--color-danger)' }}
-                              title="Xóa hiện vật"
-                            >
-                              <Trash2 size={14} /> Xóa
-                            </button>
-                          )}
+                          {visibilityAction(art)}
                         </ActionGroup>
                       </td>
                     </tr>
@@ -517,7 +517,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                 </div>
                 <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
                   <span className={`badge-status badge-${artifactReviewStatus(art.id) ?? "draft"}`}>
-                    {artifactReviewLabels[artifactReviewStatus(art.id)] ?? 'Chưa tải được trạng thái'}
+                    {art.isActive === false ? 'Đã ẩn' : artifactReviewLabels[artifactReviewStatus(art.id)] ?? 'Chưa tải được trạng thái'}
                   </span>
                 </div>
                 {art.images && art.images.length > 1 && (
@@ -604,6 +604,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   >
                     <Sparkles size={14} /> AI
                   </button>}
+                  {visibilityAction(art)}
                 </ActionGroup>
               </div>
             </div>
@@ -620,10 +621,6 @@ export default function ArtifactList({ onOpenAIStudio }) {
           onOpenAIStudio={(art) => {
             setSelectedArtifact(null);
             onOpenAIStudio(art);
-          }}
-          onEdit={(art) => {
-            setSelectedArtifact(null);
-            setEditingArtifact(art);
           }}
         />
       )}

@@ -23,6 +23,7 @@ async function fixture(page, role = 'Admin') {
     if (path === 'museums/cities') return ok([]);
     if (path === 'artifacts' && method === 'POST') return ok({ ...body, id: 12, code: 'HV001', qrCode: 'SMGS-TEST' });
     if (path === 'artifacts') return ok({ items: [artifact], totalPages: 1, totalCount: 1 });
+    if (path === 'artifacts/11/visibility' && method === 'PATCH') { artifact.isActive = body.isVisible; return ok(null); }
     if (path === 'artifacts/11/ai/drafts') {
       if (state.holdAi) { await new Promise(r => setTimeout(r, 2000)); return route.fulfill({ status: 503, json: { message: 'Đã dừng fixture.' } }); }
       if (state.aiPartial && (body.excludeQuestions?.length || 0) >= 2) return route.fulfill({ status: 502, json: { message: 'Hạn mức AI chưa đủ để tạo tiếp.' } });
@@ -299,6 +300,22 @@ test('cancelling a quiz run unlocks the studio configuration', async ({ page }) 
   expect(f.errors).toEqual([]);
 });
 
+test('Staff edits Vietnamese and English manual narration independently of AI', async ({ page }) => {
+  const f = await fixture(page, 'Museum Staff');
+  await page.locator('.sidebar-item').filter({ hasText: 'Xưởng nội dung AI' }).click();
+  const vietnamese = page.getByLabel('Nội dung tiếng Việt', { exact: true });
+  await vietnamese.fill('Thuyết minh tiếng Việt đang soạn.');
+  await page.getByLabel('Tiêu đề tiếng Anh').fill('Museum vessel');
+  await page.getByLabel('Nội dung tiếng Anh').fill('This vessel was used to store water.');
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('button', { name: 'Gửi bản tiếng Anh để kiểm duyệt' }).click();
+  await expect.poll(() => f.state.contentDraft).toMatchObject({
+    title: 'Museum vessel', languageCode: 'en', isAiGenerated: false, narrationText: 'This vessel was used to store water.',
+  });
+  await expect(vietnamese).toHaveValue('Thuyết minh tiếng Việt đang soạn.');
+  expect(f.errors).toEqual([]);
+});
+
 test('Admin creates a Vietnamese narration draft and submits both text fields for review', async ({ page }) => {
   const f = await fixture(page, 'Admin');
   await page.getByRole('button', { name: 'Xưởng nội dung AI', exact: true }).click();
@@ -347,6 +364,30 @@ test('content review locks repeat clicks and closing until the decision request 
   expect(calls).toBe(1);
 });
 
+test('artifact overview edits a selected version in place and reverses visibility', async ({ page }) => {
+  const f = await fixture(page);
+  const version = { id: 1, versionNo: 1, title: 'Bình cổ', description: 'Bản đã xuất bản', languageCode: 'vi', isCurrent: true, status: 'published' };
+  const versions = [version, { ...version, id: 2, versionNo: 2, isCurrent: false, status: 'rejected', description: 'Bản cần sửa' }];
+  await page.route('**/api/artifacts/11/contents/versions', route => route.fulfill({ json: { data: versions } }));
+  await page.locator('.sidebar-item').filter({ hasText: 'Kho hiện vật' }).click();
+  await page.getByRole('button', { name: 'Hiện vật kiểm thử', exact: true }).click();
+  await expect(page.getByText('Bản đã xuất bản', { exact: true })).toBeVisible();
+  await page.getByLabel('Phiên bản (2)').selectOption('2');
+  await page.getByRole('button', { name: 'Chỉnh sửa nội dung' }).click();
+  await expect(page.getByLabel('Nội dung mô tả')).toHaveValue('Bản cần sửa');
+  await page.getByLabel('Nội dung mô tả').fill('Nội dung đã sửa');
+  await page.getByRole('button', { name: 'Gửi phiên bản mới để duyệt' }).click();
+  await expect(page.getByText('Đã gửi phiên bản mới để kiểm duyệt.')).toBeVisible();
+  expect(f.state.contentDraft).toMatchObject({ description: 'Nội dung đã sửa', languageCode: 'vi', isAiGenerated: false });
+  await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
+  for (const label of ['Ẩn hiện vật', 'Hiện lại hiện vật']) {
+    await page.getByRole('button', { name: 'Thao tác khác' }).click();
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: label, exact: true }).click();
+    await expect.poll(() => f.writes.filter(w => w.path.endsWith('/visibility')).at(-1)?.body.isVisible).toBe(label === 'Hiện lại hiện vật');
+    await expect(page.getByRole('button', { name: 'Hiện vật kiểm thử', exact: true })).toBeVisible();
+  }
+});
 test('malformed content history renders a retry state instead of crashing', async ({ page }) => {
   await page.goto('/');
   let valid = false;
