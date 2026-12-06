@@ -174,10 +174,15 @@ class TourDurationSelector extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text.rich(
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Text.rich(
                 TextSpan(
                   text: headerTitle,
                   style: AppTextStyles.cardTitle,
@@ -191,41 +196,45 @@ class TourDurationSelector extends StatelessWidget {
                       : const [],
                 ),
               ),
-            ),
-            InkWell(
-              onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
-              borderRadius: BorderRadius.circular(VisitorRadius.full),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.deepBurgundy.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(VisitorRadius.full),
-                  border: Border.all(
-                    color: AppColors.deepBurgundy.withValues(alpha: 0.28),
+              InkWell(
+                onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
+                borderRadius: BorderRadius.circular(VisitorRadius.full),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.deepBurgundy.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(VisitorRadius.full),
+                    border: Border.all(
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.28),
+                    ),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _formatDurationLabel(clamped, l10n.isEn),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _formatDurationLabel(clamped, l10n.isEn),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.deepBurgundy,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.edit_outlined,
+                        size: 13,
                         color: AppColors.deepBurgundy,
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.edit_outlined,
-                      size: 13,
-                      color: AppColors.deepBurgundy,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 10),
         Container(
@@ -303,14 +312,18 @@ class TourDurationSelector extends StatelessWidget {
                             color: isCustom ? AppColors.antiqueIvory : AppColors.deepBurgundy,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            isCustom
-                                ? (l10n.isEn ? '$clamped min' : '$clamped phút')
-                                : (l10n.isEn ? 'Custom' : 'Tùy chỉnh'),
-                            style: AppTextStyles.bodySmall.copyWith(
-                              color: isCustom ? AppColors.antiqueIvory : AppColors.deepBurgundy,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
+                          Flexible(
+                            child: Text(
+                              isCustom
+                                  ? (l10n.isEn ? '$clamped min' : '$clamped phút')
+                                  : (l10n.isEn ? 'Custom' : 'Tùy chỉnh'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: isCustom ? AppColors.antiqueIvory : AppColors.deepBurgundy,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ],
@@ -336,8 +349,10 @@ class TourDurationSelector extends StatelessWidget {
                         overlayColor: AppColors.deepBurgundy.withValues(alpha: 0.14),
                         trackHeight: 4,
                         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
                       ),
                       child: Slider(
+                        padding: EdgeInsets.zero,
                         value: clamped.toDouble(),
                         min: minMinutes.toDouble(),
                         max: maxMinutes.toDouble(),

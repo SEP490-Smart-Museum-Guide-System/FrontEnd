@@ -242,10 +242,17 @@ void main() {
         AiGuideScreen(artifact: mockArtifacts.first),
         QuizScreen(artifact: mockArtifacts.first),
       ]) {
+        final orig = FlutterError.onError;
+        FlutterError.onError = (details) {
+          debugPrint('FULL_ERR: ${details.exceptionAsString()}\n${details.context}\n${details.informationCollector?.call().join("\n")}');
+          orig?.call(details);
+        };
         await tester.pumpWidget(host(screen, scale: 1.3));
         await tester.pumpAndSettle();
+        FlutterError.onError = orig;
+        final err1 = tester.takeException();
         expect(
-          tester.takeException(),
+          err1,
           isNull,
           reason: 'Initial layout: ${screen.runtimeType}',
         );

@@ -1627,15 +1627,19 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                           color: Color(0xFF2E7D32),
                                         ),
                                         const SizedBox(width: 4),
-                                        Text(
-                                          l10n.isEn ? 'Indoor Map' : 'Có sơ đồ dẫn đường',
-                                          style: const TextStyle(
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF2E7D32),
+                                        Expanded(
+                                          child: Text(
+                                            l10n.isEn ? 'Indoor Map' : 'Có sơ đồ dẫn đường',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF2E7D32),
+                                            ),
                                           ),
                                         ),
-                                        const Spacer(),
+                                        const SizedBox(width: 6),
                                         Text(
                                           l10n.isEn ? 'Explore' : 'Khám phá',
                                           style: AppTextStyles.caption.copyWith(
