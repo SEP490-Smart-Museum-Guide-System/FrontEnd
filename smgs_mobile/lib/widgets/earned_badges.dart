@@ -66,6 +66,41 @@ void showExplorationRewards(BuildContext context, dynamic result) {
   }
 }
 
+/// Hiển thị sheet phần thưởng hoàn thành chuyến đi và đợi người dùng đóng trước khi mở bước tiếp theo.
+Future<void> showExplorationRewardsAndAwait(
+  BuildContext context,
+  dynamic result,
+) async {
+  if (result is! Map) return;
+  if (result.containsKey('recognitionId')) {
+    showExplorationRewards(context, result);
+    return;
+  }
+  final points = result['pointsAwarded'];
+  final badges = result['newBadges'];
+  final hasBadges = badges is List && badges.isNotEmpty;
+  final awardedPoints = points is int ? points : 0;
+  if (awardedPoints <= 0 && !hasBadges) return;
+  if (!context.mounted) return;
+
+  final badgeList = hasBadges
+      ? badges.map((b) {
+          if (b is Map) return Map<String, dynamic>.from(b);
+          return {'name': b.toString()};
+        }).toList()
+      : const <Map<String, dynamic>>[];
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => _TourRewardSuccessSheet(
+      pointsAwarded: awardedPoints,
+      badges: badgeList,
+    ),
+  );
+}
+
 /// Hiển thị Modal vinh danh di sản khi người dùng mở khóa huy hiệu mới.
 void showEarnedBadges(BuildContext context, dynamic badges) {
   if (badges is! List || badges.isEmpty) return;

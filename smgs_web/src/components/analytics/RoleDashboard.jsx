@@ -20,7 +20,7 @@ export default function RoleDashboard({ onNavigate }) {
   const pending = curationQueue.filter(item => item.status === 'pending_review');
   const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
   const museumTours = tours.filter(item => item.museumId === currentMuseum?.id);
-  const museumReviews = reviews.filter(item => item.museumName === currentMuseum?.name);
+  const museumReviews = reviews.filter(item => !item.hidden && (item.museumId != null && currentMuseum?.id != null ? Number(item.museumId) === Number(currentMuseum.id) : item.museumName === currentMuseum?.name));
   const [period] = useState(() => { const end = new Date(); return { from: new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1)).toISOString(), to: end.toISOString() }; });
   const revenueIds = currentRole === 'administrator' ? museums.filter(m => m.isActive).map(m => m.id) : currentRole === 'museumStaff' && currentMuseum ? [currentMuseum.id] : [];
   const revenueData = useData(`dashboard-revenue:${currentRole}:${revenueIds.join(',')}`, async signal => (await Promise.all(revenueIds.map(id => backend(`commerce/museums/${id}/revenue?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`, { signal })))).flat(), []);

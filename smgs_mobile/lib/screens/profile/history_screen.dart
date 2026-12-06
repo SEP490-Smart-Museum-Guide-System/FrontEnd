@@ -1,6 +1,7 @@
 import '../museum/visit_progress_screen.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/earned_badges.dart';
+import '../../widgets/visit_complete_feedback_dialog.dart';
 import '../../widgets/museum_ui.dart';
 import '../../models/experience.dart';
 import '../../services/app_services.dart';
@@ -237,7 +238,17 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
         body: {},
       );
       if (mounted) {
-        if (mounted) showExplorationRewards(context, rewards);
+        await showExplorationRewardsAndAwait(context, rewards);
+      }
+      if (mounted) {
+        await VisitCompleteFeedbackDialog.show(
+          context,
+          visitId: int.parse(widget.visit.id),
+          museumName: AppServices.catalog.museumName(widget.visit.museumId),
+          startAtFeedback: true,
+        );
+      }
+      if (mounted) {
         setState(() => _data = BackendApi.request('visits/${widget.visit.id}'));
       }
     } catch (e) {

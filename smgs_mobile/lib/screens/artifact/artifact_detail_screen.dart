@@ -14,8 +14,8 @@ import '../../services/visitor_experience_api.dart';
 import '../../data/visit_store.dart';
 import '../ai_guide/ai_guide_screen.dart';
 import 'artifact_listening_screen.dart';
-import '../profile/profile_screen.dart';
 import '../profile/services_screen.dart';
+import '../profile/support_refund_screen.dart';
 import 'artifact_3d_screen.dart';
 import 'daily_quiz_screen.dart';
 import 'artifact_qr_scanner.dart';
@@ -574,10 +574,11 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           icon: const Icon(Icons.chat_bubble_outline, size: 16),
           onPressed: () => openPage(
             context,
-            FeedbackScreen(
-              targetType: 'artifact',
-              targetId: a.id,
-              targetName: a.name,
+            SupportRefundScreen(
+              initialCategory: 'service',
+              initialSubject: l10n.isEn
+                  ? 'Artifact feedback: ${a.name}'
+                  : 'Góp ý về hiện vật: ${a.name}',
             ),
           ),
         ),

@@ -104,6 +104,8 @@ export default function SystemOperations({ mode = 'support' }) {
   const [busyCaseId, setBusyCaseId] = useState(null);
   const [busyReviewId, setBusyReviewId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [modFilter, setModFilter] = useState('all'); // 'all' | 'visible' | 'hidden'
+  const [modConfirm, setModConfirm] = useState(null); // { item, nextHidden, note }
   const [logFilter, setLogFilter] = useState('unsupported'); // 'unsupported' | 'all' | 'supported'
   const [logPage, setLogPage] = useState(1);
 
@@ -124,13 +126,44 @@ export default function SystemOperations({ mode = 'support' }) {
 
   // 1. REVIEW MODERATION MODE [WEB-O05]
   if (mode === 'review_moderation') {
-    const flagged = reviews.filter(item => !item.hidden);
-    const visibleReviews = reviews.filter(r =>
-      searchQuery.trim() === '' ||
-      r.visitorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.comment.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.museumName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const visibleItems = reviews.filter(item => !item.hidden);
+    const hiddenCount = reviews.length - visibleItems.length;
+    const query = searchQuery.trim().toLowerCase();
+    const visibleReviews = reviews.filter(r => {
+      if (modFilter === 'visible' && r.hidden) return false;
+      if (modFilter === 'hidden' && !r.hidden) return false;
+      if (!query) return true;
+      return (
+        (r.visitorName || '').toLowerCase().includes(query) ||
+        (r.comment || '').toLowerCase().includes(query) ||
+        (r.museumName || '').toLowerCase().includes(query)
+      );
+    });
+
+    const handleRequestModeration = item => {
+      const nextHidden = !item.hidden;
+      const typedNote = (modNotes[item.id] || '').trim();
+      if (nextHidden && typedNote.length < 3) {
+        showToast('Vui lòng nhập lý do ẩn phản hồi (tối thiểu 3 ký tự).', 'warning');
+        return;
+      }
+      setModConfirm({ item, nextHidden, note: typedNote });
+    };
+
+    const handleConfirmModeration = async () => {
+      if (!modConfirm || busyReviewId === modConfirm.item.id) return;
+      const { item, nextHidden, note } = modConfirm;
+      setBusyReviewId(item.id);
+      try {
+        const result = await moderateReview(item.id, nextHidden, note || null);
+        if (result?.success) {
+          setModNotes(prev => ({ ...prev, [item.id]: '' }));
+          setModConfirm(null);
+        }
+      } finally {
+        setBusyReviewId(null);
+      }
+    };
 
     return (
       <div className="operations-page">
@@ -158,7 +191,7 @@ export default function SystemOperations({ mode = 'support' }) {
           <div className="stat-card stat-card-green">
             <div className="stat-icon-wrapper"><CheckCircle2 size={22} /></div>
             <div>
-              <div className="stat-value">{flagged.length}</div>
+              <div className="stat-value">{visibleItems.length}</div>
               <div className="stat-label">Đang hiển thị</div>
               <small>Đạt chuẩn cộng đồng</small>
             </div>
@@ -166,7 +199,7 @@ export default function SystemOperations({ mode = 'support' }) {
           <div className="stat-card stat-card-gold">
             <div className="stat-icon-wrapper"><AlertTriangle size={22} /></div>
             <div>
-              <div className="stat-value">{reviews.length - flagged.length}</div>
+              <div className="stat-value">{hiddenCount}</div>
               <div className="stat-label">Đã ẩn / Vi phạm</div>
               <small>Cần theo dõi</small>
             </div>
@@ -175,8 +208,26 @@ export default function SystemOperations({ mode = 'support' }) {
 
         {/* List of reviews */}
         <div className="card" style={{ padding: '0', overflow: 'hidden' }}>
-          <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)' }}>
-            <h2 className="card-title" style={{ fontSize: '1rem', margin: 0 }}>Danh sách phản hồi tham quan</h2>
+          <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <h2 className="card-title" style={{ fontSize: '1rem', margin: 0 }}>Danh sách phản hồi tham quan</h2>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {[
+                  ['all', `Tất cả (${reviews.length})`],
+                  ['visible', `Đang hiển thị (${visibleItems.length})`],
+                  ['hidden', `Đã ẩn (${hiddenCount})`]
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`btn btn-sm ${modFilter === id ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setModFilter(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <input
               type="text"
               className="form-input"
@@ -188,7 +239,7 @@ export default function SystemOperations({ mode = 'support' }) {
           </div>
 
           <div className="operations-list" style={{ padding: '16px 20px' }}>
-            {visibleReviews.map(item => (
+            {visibleReviews.length > 0 ? visibleReviews.map(item => (
               <article className="card operations-case" key={item.id} style={{ marginBottom: '14px' }}>
                 <div className="operations-case-top">
                   <span className="operations-tag">{item.museumName}</span>
@@ -219,8 +270,8 @@ export default function SystemOperations({ mode = 'support' }) {
                   <input
                     type="text"
                     className="form-input"
-                    style={{ minWidth: '200px', maxWidth: '280px', height: '32px', fontSize: '0.78rem' }}
-                    placeholder="Ghi chú kiểm duyệt (tùy chọn)..."
+                    style={{ minWidth: '220px', maxWidth: '300px', height: '32px', fontSize: '0.78rem' }}
+                    placeholder={item.hidden ? 'Ghi chú khôi phục (tùy chọn)...' : 'Lý do ẩn phản hồi (bắt buộc)...'}
                     value={modNotes[item.id] || ''}
                     onChange={e => setModNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
                   />
@@ -228,26 +279,64 @@ export default function SystemOperations({ mode = 'support' }) {
                     className={`btn btn-sm ${item.hidden ? 'btn-primary' : 'btn-secondary'}`}
                     type="button"
                     disabled={busyReviewId === item.id}
-                    onClick={async () => {
-                      if (busyReviewId === item.id) return;
-                      setBusyReviewId(item.id);
-                      try {
-                        const result = await moderateReview(item.id, !item.hidden, modNotes[item.id] || null);
-                        if (result?.success) {
-                          setModNotes(prev => ({ ...prev, [item.id]: '' }));
-                        }
-                      } finally {
-                        setBusyReviewId(null);
-                      }
-                    }}
+                    onClick={() => handleRequestModeration(item)}
                   >
                     {busyReviewId === item.id ? 'Đang cập nhật…' : (item.hidden ? 'Hiện lại phản hồi' : 'Ẩn phản hồi')}
                   </button>
                 </div>
               </article>
-            ))}
+            )) : (
+              <div style={{ textAlign: 'center', padding: '32px 20px', color: 'var(--color-charcoal-500)' }}>
+                Không có phản hồi nào khớp với bộ lọc hiện tại.
+              </div>
+            )}
           </div>
         </div>
+
+        {modConfirm && (
+          <Modal
+            title={modConfirm.nextHidden ? 'Xác nhận ẩn phản hồi' : 'Xác nhận khôi phục phản hồi'}
+            busy={busyReviewId === modConfirm.item.id}
+            onClose={() => setModConfirm(null)}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-charcoal-800)' }}>
+                {modConfirm.nextHidden
+                  ? 'Phản hồi này sẽ bị ẩn khỏi danh sách hiển thị công khai và khỏi màn hình của Nhân viên bảo tàng.'
+                  : 'Phản hồi này sẽ được hiển thị lại công khai và xuất hiện trở lại tại màn hình của Nhân viên bảo tàng.'}
+              </p>
+              <div style={{ background: 'var(--color-paper-light)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--color-paper-border)', fontSize: '0.85rem' }}>
+                <div><strong>{modConfirm.item.visitorName}</strong> · {modConfirm.item.museumName} · ★ {modConfirm.item.rating}/5</div>
+                <div style={{ marginTop: '4px', color: 'var(--color-charcoal-700)' }}>"{modConfirm.item.comment || 'Không có bình luận'}"</div>
+                {modConfirm.note && (
+                  <div style={{ marginTop: '6px', color: 'var(--color-burgundy-800)' }}>
+                    <strong>Ghi chú kiểm duyệt:</strong> {modConfirm.note}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busyReviewId === modConfirm.item.id}
+                  onClick={() => setModConfirm(null)}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={busyReviewId === modConfirm.item.id}
+                  onClick={handleConfirmModeration}
+                >
+                  {busyReviewId === modConfirm.item.id
+                    ? 'Đang lưu…'
+                    : (modConfirm.nextHidden ? 'Xác nhận ẩn' : 'Xác nhận hiện lại')}
+                </button>
+              </div>
+            </div>
+          </Modal>
+        )}
       </div>
     );
   }

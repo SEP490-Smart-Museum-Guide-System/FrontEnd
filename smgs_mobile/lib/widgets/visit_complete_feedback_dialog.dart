@@ -14,12 +14,14 @@ class VisitCompleteFeedbackDialog extends StatefulWidget {
     required this.visitId,
     this.museumName = 'Bảo tàng',
     this.scannedCount,
+    this.startAtFeedback = false,
     this.onCompleted,
   });
 
   final int visitId;
   final String museumName;
   final int? scannedCount;
+  final bool startAtFeedback;
   final VoidCallback? onCompleted;
 
   static Future<void> show(
@@ -27,6 +29,7 @@ class VisitCompleteFeedbackDialog extends StatefulWidget {
     required int visitId,
     String museumName = 'Bảo tàng',
     int? scannedCount,
+    bool startAtFeedback = false,
     VoidCallback? onCompleted,
   }) async {
     await showDialog<void>(
@@ -37,6 +40,7 @@ class VisitCompleteFeedbackDialog extends StatefulWidget {
         visitId: visitId,
         museumName: museumName,
         scannedCount: scannedCount,
+        startAtFeedback: startAtFeedback,
         onCompleted: onCompleted,
       ),
     );
@@ -49,7 +53,7 @@ class VisitCompleteFeedbackDialog extends StatefulWidget {
 
 class _VisitCompleteFeedbackDialogState
     extends State<VisitCompleteFeedbackDialog> {
-  int _step = 0; // 0: Confirmation & Complete, 1: Feedback Form, 2: Thank You
+  late int _step = widget.startAtFeedback ? 1 : 0; // 0: Confirmation & Complete, 1: Feedback Form, 2: Thank You
   bool _busy = false;
   String? _error;
 
@@ -114,6 +118,7 @@ class _VisitCompleteFeedbackDialogState
         _busy = false;
         _step = 2; // Thank you screen
       });
+      widget.onCompleted?.call();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -418,8 +423,8 @@ class _VisitCompleteFeedbackDialogState
         ),
         const SizedBox(height: 24),
         PrimaryButton(
-          label: 'Hoàn tất & Về trang chủ',
-          icon: Icons.home_rounded,
+          label: widget.startAtFeedback ? 'Hoàn tất' : 'Hoàn tất & Về trang chủ',
+          icon: Icons.check_circle_outline_rounded,
           onPressed: () {
             Navigator.of(context).pop();
           },

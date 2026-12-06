@@ -20,9 +20,10 @@ export default function ReviewManager() {
   const [submittingId, setSubmittingId] = useState(null);
 
   const museumReviews = reviews.filter(r =>
-    r.museumId != null && currentMuseum?.id != null
+    !r.hidden &&
+    (r.museumId != null && currentMuseum?.id != null
       ? Number(r.museumId) === Number(currentMuseum.id)
-      : r.museumName === currentMuseum?.name
+      : r.museumName === currentMuseum?.name)
   );
   const filteredReviews = museumReviews.filter(r => {
     if (filterStatus !== 'all' && r.status !== filterStatus) return false;
@@ -43,7 +44,9 @@ export default function ReviewManager() {
   };
 
   const pendingCount = museumReviews.filter(r => r.status === 'pending_reply').length;
-  const avgRating = (museumReviews.reduce((acc, curr) => acc + curr.rating, 0) / (museumReviews.length || 1)).toFixed(1);
+  const avgRating = museumReviews.length
+    ? (museumReviews.reduce((acc, curr) => acc + curr.rating, 0) / museumReviews.length).toFixed(1)
+    : '0.0';
 
   return (
     <div>

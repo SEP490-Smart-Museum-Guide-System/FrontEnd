@@ -15,7 +15,15 @@ String _formatComplaintBody(String text) {
 }
 
 class SupportRefundScreen extends StatefulWidget {
-  const SupportRefundScreen({super.key});
+  const SupportRefundScreen({
+    super.key,
+    this.initialCategory = 'refund',
+    this.initialSubject,
+    this.initialBody,
+  });
+  final String initialCategory;
+  final String? initialSubject;
+  final String? initialBody;
   @override
   State<SupportRefundScreen> createState() => _SupportRefundScreenState();
 }
@@ -27,9 +35,23 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
 
   bool _busy = false;
   String? _error;
-  String _category = 'refund';
+  late String _category = const {'refund', 'service', 'technical'}
+          .contains(widget.initialCategory)
+      ? widget.initialCategory
+      : 'refund';
   String _statusFilter = 'all';
   String? _selectedOrderId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty) {
+      _subject.text = widget.initialSubject!.trim();
+    }
+    if (widget.initialBody != null && widget.initialBody!.trim().isNotEmpty) {
+      _body.text = widget.initialBody!.trim();
+    }
+  }
 
   late Future<List<Map<String, dynamic>>> _tickets = BackendApi.list(
     'complaints/me',

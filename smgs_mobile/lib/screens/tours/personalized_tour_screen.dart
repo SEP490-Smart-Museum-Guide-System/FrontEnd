@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../widgets/earned_badges.dart';
+import '../../widgets/visit_complete_feedback_dialog.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../services/app_preferences.dart';
 import '../../services/app_services.dart';
@@ -744,7 +745,15 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     try {
       final rewards = await VisitorExperienceApi.completeVisit(visitId);
       if (context.mounted && rewards.isNotEmpty) {
-        showExplorationRewards(context, rewards);
+        await showExplorationRewardsAndAwait(context, rewards);
+      }
+      if (context.mounted) {
+        await VisitCompleteFeedbackDialog.show(
+          context,
+          visitId: visitId,
+          museumName: AppServices.catalog.museumName(_museumId),
+          startAtFeedback: true,
+        );
       }
       if (mounted) {
         final nextSaved = _loadSaved();

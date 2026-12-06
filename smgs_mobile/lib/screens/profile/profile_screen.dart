@@ -228,10 +228,77 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return MuseumPage(
           title: l10n.isEn ? 'Your Corner' : 'Góc của bạn',
           eyebrow: l10n.isEn ? 'Friend of Heritage' : 'Người bạn của di sản',
-          action: IconButton(
-            icon: const Icon(Icons.settings_outlined, color: AppColors.darkBrown, size: 23),
-            tooltip: l10n.isEn ? 'Settings & support' : 'Cài đặt & hỗ trợ',
-            onPressed: () => openPage(context, const SettingsAndSupportScreen()),
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedBuilder(
+                animation: NotificationController.instance,
+                builder: (context, _) {
+                  final unread = NotificationController.instance.unreadCount;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.notifications_none_rounded,
+                          color: AppColors.darkBrown,
+                          size: 23,
+                        ),
+                        tooltip: l10n.notificationCenterTitle,
+                        onPressed: () =>
+                            openPage(context, const NotificationCenterScreen()),
+                      ),
+                      if (unread > 0)
+                        Positioned(
+                          right: 4,
+                          top: 4,
+                          child: IgnorePointer(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 18,
+                                minHeight: 18,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.deepBurgundy,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  unread > 99 ? '99+' : '$unread',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              IconButton(
+                icon: const Icon(
+                  Icons.settings_outlined,
+                  color: AppColors.darkBrown,
+                  size: 23,
+                ),
+                tooltip: l10n.isEn ? 'Settings & support' : 'Cài đặt & hỗ trợ',
+                onPressed: () =>
+                    openPage(context, const SettingsAndSupportScreen()),
+              ),
+            ],
           ),
           children: [
             // 1. Hero Passport Card
@@ -398,27 +465,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               title: l10n.isEn ? 'AI Heritage Conversations' : 'Lịch sử Trợ lý AI',
               subtitle: l10n.isEn ? 'Review questions asked across artifacts' : 'Xem lại các cuộc trò chuyện và câu hỏi di sản',
               onTap: () => openPage(context, const AiGuideHistoryScreen()),
-            ),
-            const SizedBox(height: 8),
-            AnimatedBuilder(
-              animation: NotificationController.instance,
-              builder: (context, _) {
-                final unread = NotificationController.instance.unreadCount;
-                return _buildMenuTile(
-                  icon: Icons.notifications_none_rounded,
-                  title: l10n.notificationCenterTitle,
-                  subtitle: l10n.isEn ? 'System updates and announcements' : 'Tin nhắn hệ thống và thông báo mới',
-                  badgeText: unread > 0 ? (l10n.isEn ? '$unread new' : '$unread mới') : null,
-                  onTap: () => openPage(context, const NotificationCenterScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-            _buildMenuTile(
-              icon: Icons.tune_rounded,
-              title: l10n.isEn ? 'Settings & Support' : 'Cài đặt & Hỗ trợ',
-              subtitle: l10n.isEn ? 'Language, refund policies & feedback' : 'Ngôn ngữ, chính sách hoàn tiền & góp ý',
-              onTap: () => openPage(context, const SettingsAndSupportScreen()),
             ),
             const SizedBox(height: 24),
           ],
@@ -766,14 +812,6 @@ class SettingsAndSupportScreen extends StatelessWidget {
               subtitle: l10n.isEn ? 'Request assistance & report issues' : 'Gửi yêu cầu trợ giúp & xử lý sự cố',
               onTap: () => openPage(context, const SupportRefundScreen()),
             ),
-            const SizedBox(height: 8),
-            // Góp ý trải nghiệm
-            _buildMenuTile(
-              icon: Icons.rate_review_outlined,
-              title: l10n.isEn ? 'Visitor Feedback' : 'Góp ý trải nghiệm',
-              subtitle: l10n.isEn ? 'Share suggestions to improve services' : 'Đóng góp ý kiến cải thiện dịch vụ',
-              onTap: () => openPage(context, const FeedbackScreen()),
-            ),
 
             const SizedBox(height: 24),
             // Nút Đăng xuất
@@ -1011,15 +1049,20 @@ class FeedbackScreen extends StatefulWidget {
 }
 
 class _FeedbackScreenState extends State<FeedbackScreen> {
-  late String? _rating = widget.existingFeedback == null
-      ? null
-      : [
-          'Rất hài lòng',
-          'Hài lòng',
-          'Bình thường',
-          'Chưa hài lòng',
-          'Rất không hài lòng',
-        ][5 - (widget.existingFeedback!['overallRating'] as int)];
+  static const _ratingLabels = [
+    'Rất hài lòng',
+    'Hài lòng',
+    'Bình thường',
+    'Chưa hài lòng',
+    'Rất không hài lòng',
+  ];
+
+  late String? _rating = widget.existingFeedback?['overallRating'] is num
+      ? _ratingLabels[(5 - (widget.existingFeedback!['overallRating'] as num).toInt()).clamp(0, 4)]
+      : null;
+  late int? _contentRating = (widget.existingFeedback?['contentRating'] as num?)?.toInt();
+  late int? _tourRating = (widget.existingFeedback?['tourRating'] as num?)?.toInt();
+  late int? _chatbotRating = (widget.existingFeedback?['chatbotRating'] as num?)?.toInt();
   bool _submitted = false, _sending = false;
   late final _comment = TextEditingController(
     text: widget.existingFeedback?['comment'] as String? ?? '',
@@ -1030,133 +1073,244 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => MuseumPage(
-    back: true,
-    title: _submitted ? 'Cảm ơn bạn!' : 'Bạn thấy thế nào?',
-    eyebrow: 'Góp ý trải nghiệm',
-    subtitle: _submitted
-        ? 'Góp ý đã được máy chủ ghi nhận.'
-        : widget.targetName,
-    children: _submitted
-        ? [
-            const Panel(
-              child: Notice(
-                'Bạn có thể theo dõi kết quả xử lý trong hệ thống.',
-                icon: Icons.check_circle_outline,
+  Widget _buildCriteriaStars({
+    required String label,
+    required int? value,
+    required bool readOnly,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: AppTextStyles.caption.copyWith(
+                fontWeight: FontWeight.w600,
+                color: AppColors.darkBrown,
               ),
             ),
-            const SizedBox(height: 24),
-            PrimaryButton(
-              label: 'Trở về',
-              onPressed: () => Navigator.pop(context),
-            ),
-          ]
-        : [
-            ...[
-              'Rất hài lòng',
-              'Hài lòng',
-              'Bình thường',
-              'Chưa hài lòng',
-              'Rất không hài lòng',
-            ].map(
-              (r) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: SecondaryButton(
-                  label: '${_rating == r ? '✓  ' : ''}$r',
-                  onPressed: widget.existingFeedback?['canEdit'] == false
-                      ? null
-                      : () => setState(() => _rating = r),
+          ),
+          const SizedBox(width: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(5, (index) {
+              final star = index + 1;
+              final filled = value != null && star <= value;
+              return InkResponse(
+                radius: 16,
+                onTap: readOnly ? null : () => onChanged(star),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                  child: Icon(
+                    filled ? Icons.star_rounded : Icons.star_outline_rounded,
+                    size: 22,
+                    color: filled ? AppColors.mutedGold : Colors.grey.shade400,
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final readOnly = widget.existingFeedback?['canEdit'] == false;
+    final modStatus = (widget.existingFeedback?['moderationStatus']?.toString() ?? '')
+        .trim()
+        .toLowerCase();
+    final isHidden = modStatus == 'hidden';
+    final modNote = widget.existingFeedback?['moderationNote']?.toString().trim() ?? '';
+    final isVisit = widget.targetType == 'visit';
+
+    return MuseumPage(
+      back: true,
+      title: _submitted ? 'Cảm ơn bạn!' : 'Bạn thấy thế nào?',
+      eyebrow: isVisit ? 'Đánh giá chuyến tham quan' : 'Góp ý trải nghiệm',
+      subtitle: _submitted
+          ? 'Đánh giá đã được máy chủ ghi nhận.'
+          : widget.targetName,
+      children: _submitted
+          ? [
+              Panel(
+                child: Notice(
+                  isVisit
+                      ? 'Cảm ơn bạn đã chia sẻ cảm nhận về chuyến tham quan.'
+                      : 'Bạn có thể theo dõi kết quả xử lý trong mục Hỗ trợ & hoàn tiền.',
+                  icon: Icons.check_circle_outline,
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _comment,
-              readOnly: widget.existingFeedback?['canEdit'] == false,
-              maxLines: 4,
-              maxLength: 2000,
-              decoration: const InputDecoration(
-                labelText: 'Lời nhắn của bạn (không bắt buộc)',
-                hintText: 'Chia sẻ điều bạn muốn cải thiện…',
+              const SizedBox(height: 24),
+              PrimaryButton(
+                label: 'Trở về',
+                onPressed: () => Navigator.pop(context),
               ),
-            ),
-            const SizedBox(height: 20),
-            const Notice(
-              'Đánh giá bảo tàng cần gắn với lượt tham quan đã hoàn thành. Góp ý chung sẽ được gửi đến bộ phận hỗ trợ.',
-            ),
-            const SizedBox(height: 20),
-            if (widget.existingFeedback?['canEdit'] == false)
-              const Notice('Đánh giá này đã hết thời hạn chỉnh sửa.'),
-            if (widget.existingFeedback?['staffResponse'] != null)
+            ]
+          : [
+              if (isHidden) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFEBEE),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFEF9A9A)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Đánh giá này đã bị ẩn do vi phạm tiêu chuẩn cộng đồng.',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: const Color(0xFFB71C1C),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (modNote.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Lý do kiểm duyệt: $modNote',
+                          style: AppTextStyles.caption.copyWith(
+                            color: const Color(0xFF7F1D1D),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              ..._ratingLabels.map(
+                (r) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SecondaryButton(
+                    label: '${_rating == r ? '✓  ' : ''}$r',
+                    onPressed: readOnly ? null : () => setState(() => _rating = r),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _comment,
+                readOnly: readOnly,
+                maxLines: 4,
+                maxLength: 2000,
+                decoration: const InputDecoration(
+                  labelText: 'Lời nhắn của bạn (không bắt buộc)',
+                  hintText: 'Chia sẻ điều bạn muốn cải thiện…',
+                ),
+              ),
+              if (isVisit) ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.antiqueIvory,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Đánh giá chi tiết (tùy chọn)',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.deepBurgundy,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildCriteriaStars(
+                        label: 'Nội dung thuyết minh & Hiện vật',
+                        value: _contentRating,
+                        readOnly: readOnly,
+                        onChanged: (v) => setState(() => _contentRating = v),
+                      ),
+                      _buildCriteriaStars(
+                        label: 'Sơ đồ & Dẫn đường trong bảo tàng',
+                        value: _tourRating,
+                        readOnly: readOnly,
+                        onChanged: (v) => setState(() => _tourRating = v),
+                      ),
+                      _buildCriteriaStars(
+                        label: 'Hỗ trợ của Trợ lý AI Di sản',
+                        value: _chatbotRating,
+                        readOnly: readOnly,
+                        onChanged: (v) => setState(() => _chatbotRating = v),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
               Notice(
-                'Phản hồi bảo tàng: ${widget.existingFeedback!['staffResponse']['content']}',
+                isVisit
+                    ? 'Đánh giá được gửi tới Ban quản lý bảo tàng và có thể chỉnh sửa trong thời hạn quy định.'
+                    : 'Đánh giá bảo tàng cần gắn với lượt tham quan đã hoàn thành. Góp ý chung sẽ được gửi đến bộ phận hỗ trợ.',
               ),
-            PrimaryButton(
-              label: 'Ghi nhận góp ý',
-              onPressed:
-                  _rating == null ||
-                      _sending ||
-                      widget.existingFeedback?['canEdit'] == false
-                  ? null
-                  : () async {
-                      setState(() => _sending = true);
-                      try {
-                        if (widget.targetType == 'visit' &&
-                            int.tryParse(widget.targetId) != null) {
-                          await BackendApi.request(
-                            widget.existingFeedback == null
-                                ? 'feedbacks'
-                                : "feedbacks/${widget.existingFeedback!['id']}",
-                            method: widget.existingFeedback == null
-                                ? 'POST'
-                                : 'PUT',
-                            body: {
-                              'visitId': int.parse(widget.targetId),
-                              if (widget.existingFeedback != null) ...{
-                                'contentRating':
-                                    widget.existingFeedback!['contentRating'],
-                                'tourRating':
-                                    widget.existingFeedback!['tourRating'],
-                                'chatbotRating':
-                                    widget.existingFeedback!['chatbotRating'],
+              const SizedBox(height: 20),
+              if (readOnly)
+                const Notice('Đánh giá này đã hết thời hạn chỉnh sửa.'),
+              if (widget.existingFeedback?['staffResponse'] != null)
+                Notice(
+                  'Phản hồi bảo tàng: ${widget.existingFeedback!['staffResponse']['content']}',
+                ),
+              PrimaryButton(
+                label: 'Ghi nhận góp ý',
+                onPressed: _rating == null || _sending || readOnly
+                    ? null
+                    : () async {
+                        setState(() => _sending = true);
+                        try {
+                          if (isVisit && int.tryParse(widget.targetId) != null) {
+                            await BackendApi.request(
+                              widget.existingFeedback == null
+                                  ? 'feedbacks'
+                                  : "feedbacks/${widget.existingFeedback!['id']}",
+                              method: widget.existingFeedback == null
+                                  ? 'POST'
+                                  : 'PUT',
+                              body: {
+                                'visitId': int.parse(widget.targetId),
+                                if (_contentRating != null)
+                                  'contentRating': _contentRating,
+                                if (_tourRating != null)
+                                  'tourRating': _tourRating,
+                                if (_chatbotRating != null)
+                                  'chatbotRating': _chatbotRating,
+                                'overallRating':
+                                    5 - _ratingLabels.indexOf(_rating!),
+                                'comment': _comment.text.trim(),
                               },
-                              'overallRating':
-                                  5 -
-                                  [
-                                    'Rất hài lòng',
-                                    'Hài lòng',
-                                    'Bình thường',
-                                    'Chưa hài lòng',
-                                    'Rất không hài lòng',
-                                  ].indexOf(_rating!),
-                              'comment': _comment.text.trim(),
-                            },
-                          );
-                        } else {
-                          await BackendApi.request(
-                            'complaints',
-                            method: 'POST',
-                            body: {
-                              'subject': 'Góp ý: ${widget.targetName}',
-                              'body': '$_rating. ${_comment.text.trim()}',
-                            },
-                          );
+                            );
+                          } else {
+                            await BackendApi.request(
+                              'complaints',
+                              method: 'POST',
+                              body: {
+                                'subject': 'Góp ý: ${widget.targetName}',
+                                'body': '$_rating. ${_comment.text.trim()}',
+                              },
+                            );
+                          }
+                          if (mounted) setState(() => _submitted = true);
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(
+                              context,
+                            ).showSnackBar(SnackBar(content: Text(e.toString())));
+                          }
+                        } finally {
+                          if (mounted) setState(() => _sending = false);
                         }
-                        if (mounted) setState(() => _submitted = true);
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(
-                            context,
-                          ).showSnackBar(SnackBar(content: Text(e.toString())));
-                        }
-                      } finally {
-                        if (mounted) setState(() => _sending = false);
-                      }
-                    },
-            ),
-          ],
-  );
+                      },
+              ),
+            ],
+    );
+  }
 }
 
 class BadgesScreen extends StatefulWidget {

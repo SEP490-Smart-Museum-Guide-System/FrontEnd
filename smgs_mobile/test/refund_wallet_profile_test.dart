@@ -8,6 +8,7 @@ import 'package:smgs_mobile/models/experience.dart';
 import 'package:smgs_mobile/screens/profile/profile_screen.dart';
 import 'package:smgs_mobile/screens/profile/services_screen.dart';
 import 'package:smgs_mobile/screens/profile/support_refund_screen.dart';
+import 'package:smgs_mobile/widgets/visit_complete_feedback_dialog.dart';
 import 'package:smgs_mobile/services/app_services.dart';
 import 'support/fake_services.dart';
 import 'widget_test.dart' show host;
@@ -305,6 +306,108 @@ void main() {
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
+      }
+      return http.Response(jsonEncode({'data': []}), 200);
+    }));
+  });
+
+  testWidgets('SupportRefundScreen supports pre-selected service category and artifact subject', (tester) async {
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        host(
+          const SupportRefundScreen(
+            initialCategory: 'service',
+            initialSubject: 'Góp ý về hiện vật: Trống đồng',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Góp ý về hiện vật: Trống đồng'), findsOneWidget);
+      expect(find.text('Chọn đơn hàng đủ điều kiện hoàn tiền'), findsNothing);
+    }, () => MockClient((_) async => http.Response(jsonEncode({'data': []}), 200)));
+  });
+
+  testWidgets('FeedbackScreen shows hidden moderation notice and reason when hidden', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const FeedbackScreen(
+          targetType: 'visit',
+          targetId: '42',
+          targetName: 'Bảo tàng Lịch sử',
+          existingFeedback: {
+            'id': 9,
+            'overallRating': 3,
+            'contentRating': 4,
+            'tourRating': 3,
+            'chatbotRating': 5,
+            'comment': 'Nội dung cần kiểm duyệt',
+            'moderationStatus': 'Hidden',
+            'moderationNote': 'Ngôn từ chưa phù hợp',
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Đánh giá này đã bị ẩn do vi phạm tiêu chuẩn cộng đồng.'), findsOneWidget);
+    expect(find.text('Lý do kiểm duyệt: Ngôn từ chưa phù hợp'), findsOneWidget);
+  });
+
+  testWidgets('ProfileScreen moves notification bell to top bar and SettingsAndSupportScreen omits general feedback', (tester) async {
+    await http.runWithClient(() async {
+      await tester.pumpWidget(host(const ProfileScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+      expect(find.text('Cài đặt & Hỗ trợ'), findsNothing);
+      expect(find.text('Tin nhắn hệ thống và thông báo mới'), findsNothing);
+
+      await tester.pumpWidget(host(const SettingsAndSupportScreen()));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Hỗ trợ & hoàn tiền'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hỗ trợ & hoàn tiền'), findsOneWidget);
+      expect(find.text('Góp ý trải nghiệm'), findsNothing);
+    }, () => MockClient((_) async => http.Response(jsonEncode({'data': []}), 200)));
+  });
+
+  testWidgets('VisitCompleteFeedbackDialog with startAtFeedback opens 4-criteria rating form directly', (tester) async {
+    Map<String, dynamic>? submitted;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        host(
+          const VisitCompleteFeedbackDialog(
+            visitId: 55,
+            museumName: 'Bảo tàng Mỹ thuật',
+            startAtFeedback: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Đánh giá trải nghiệm'), findsOneWidget);
+      expect(find.text('Đánh giá chung chuyến tham quan *'), findsOneWidget);
+      expect(find.text('Hỗ trợ của Trợ lý AI Di sản'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Gửi đánh giá'));
+      await tester.tap(find.text('Gửi đánh giá'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cảm ơn bạn rất nhiều!'), findsOneWidget);
+      expect(submitted?['visitId'], 55);
+      expect(submitted?['overallRating'], 5);
+      expect(submitted?['contentRating'], 5);
+      expect(submitted?['tourRating'], 5);
+      expect(submitted?['chatbotRating'], 5);
+    }, () => MockClient((request) async {
+      if (request.url.path.endsWith('/feedbacks') && request.method == 'POST') {
+        submitted = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'data': {'id': 101}}), 200);
       }
       return http.Response(jsonEncode({'data': []}), 200);
     }));

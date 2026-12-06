@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../widgets/earned_badges.dart';
+import '../../widgets/visit_complete_feedback_dialog.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
@@ -641,11 +642,22 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                 method: 'POST',
                                 body: {},
                               );
-                              if (context.mounted) showExplorationRewards(context, rewards);
                               if (VisitorSession.activeVisit?['id'] == widget.visitId) {
                                 VisitorSession.clear();
                               }
                               reload();
+                              if (context.mounted) {
+                                await showExplorationRewardsAndAwait(context, rewards);
+                              }
+                              if (context.mounted) {
+                                await VisitCompleteFeedbackDialog.show(
+                                  context,
+                                  visitId: widget.visitId,
+                                  museumName: museumName,
+                                  startAtFeedback: true,
+                                  onCompleted: reload,
+                                );
+                              }
                             } catch (e) {
                               if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
                             } finally {
