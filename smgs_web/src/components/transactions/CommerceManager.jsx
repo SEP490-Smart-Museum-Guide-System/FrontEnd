@@ -276,6 +276,9 @@ async function downloadCsvReport(museumId, payload) {
     body: JSON.stringify(payload)
   });
   if (!res.ok) {
+    if (res.status === 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('smgs:unauthorized'));
+    }
     const errJson = await res.json().catch(() => null);
     throw new Error(apiErrorMessage(errJson, res.status));
   }
@@ -352,7 +355,7 @@ function Revenue({ museumId }) {
 
   return (
     <>
-      <form className="business-toolbar" onSubmit={e => {
+      <form className="filter-form-grid card" style={{ padding: '16px', marginBottom: '16px' }} onSubmit={e => {
         e.preventDefault();
         const errMsg = validateDateRange(from, to);
         if (errMsg) {
@@ -362,12 +365,40 @@ function Revenue({ museumId }) {
         setRange({ from, to });
         setSelectedCurrency(null);
       }}>
-        <Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field>
-        <Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field>
-        <button className="btn btn-primary" type="submit">Xem báo cáo</button>
-        <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
-          {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
-        </button>
+        <Field label="Từ ngày (UTC)">
+          <input
+            className="form-input"
+            type="date"
+            required
+            value={from}
+            max={to || undefined}
+            onChange={e => {
+              const nextFrom = e.target.value;
+              setFrom(nextFrom);
+              if (nextFrom && to && nextFrom > to) setTo(nextFrom);
+            }}
+          />
+        </Field>
+        <Field label="Đến ngày (UTC)">
+          <input
+            className="form-input"
+            type="date"
+            required
+            value={to}
+            min={from || undefined}
+            onChange={e => {
+              const nextTo = e.target.value;
+              setTo(nextTo);
+              if (nextTo && from && nextTo < from) setFrom(nextTo);
+            }}
+          />
+        </Field>
+        <div className="filter-form-actions">
+          <button className="btn btn-primary" type="submit">Xem báo cáo</button>
+          <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
+            {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
+          </button>
+        </div>
       </form>
 
       <LoadState resource={report}>
@@ -505,7 +536,7 @@ function VisitReport({ museumId }) {
 
   return (
     <>
-      <form className="business-toolbar" onSubmit={e => {
+      <form className="filter-form-grid card" style={{ padding: '16px', marginBottom: '16px' }} onSubmit={e => {
         e.preventDefault();
         const errMsg = validateDateRange(from, to);
         if (errMsg) {
@@ -514,8 +545,34 @@ function VisitReport({ museumId }) {
         }
         setRange({ from, to, tourId, visitStatus });
       }}>
-        <Field label="Từ ngày (UTC)"><input className="form-input" type="date" required value={from} onChange={e => setFrom(e.target.value)} /></Field>
-        <Field label="Đến ngày (UTC)"><input className="form-input" type="date" min={from} required value={to} onChange={e => setTo(e.target.value)} /></Field>
+        <Field label="Từ ngày (UTC)">
+          <input
+            className="form-input"
+            type="date"
+            required
+            value={from}
+            max={to || undefined}
+            onChange={e => {
+              const nextFrom = e.target.value;
+              setFrom(nextFrom);
+              if (nextFrom && to && nextFrom > to) setTo(nextFrom);
+            }}
+          />
+        </Field>
+        <Field label="Đến ngày (UTC)">
+          <input
+            className="form-input"
+            type="date"
+            required
+            value={to}
+            min={from || undefined}
+            onChange={e => {
+              const nextTo = e.target.value;
+              setTo(nextTo);
+              if (nextTo && from && nextTo < from) setFrom(nextTo);
+            }}
+          />
+        </Field>
         <Field label="Tuyến tham quan">
           <select className="form-select" value={tourId} onChange={e => setTourId(e.target.value)}>
             <option value="">Tất cả tuyến</option>
@@ -529,10 +586,12 @@ function VisitReport({ museumId }) {
             <option value="Completed">Đã hoàn thành</option>
           </select>
         </Field>
-        <button className="btn btn-primary" type="submit">Xem thống kê</button>
-        <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
-          {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
-        </button>
+        <div className="filter-form-actions">
+          <button className="btn btn-primary" type="submit">Xem thống kê</button>
+          <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
+            {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
+          </button>
+        </div>
       </form>
       <p className="business-muted">
         Các chỉ số tính trên lượt tham quan bắt đầu trong khoảng ngày đã chọn (UTC). Lượt theo tour gồm tuyến tiêu chuẩn và lộ trình cá nhân hóa; mỗi hiện vật được tính tối đa 1 lần trong mỗi lượt.
@@ -556,7 +615,7 @@ function VisitReport({ museumId }) {
             </div>
             <p>Tỷ lệ hoàn thành: {report.data.totalVisits ? `${((report.data.completedVisits / report.data.totalVisits) * 100).toFixed(1)}%` : 'Chưa có dữ liệu'}</p>
             <h3>Hiện vật được ghi nhận nhiều</h3>
-            {report.data.popularArtifacts.length ? (
+            {Array.isArray(report.data.popularArtifacts) && report.data.popularArtifacts.length ? (
               <div className="business-list">
                 {report.data.popularArtifacts.map(a => (
                   <article className="card business-card" key={a.artifactId}>

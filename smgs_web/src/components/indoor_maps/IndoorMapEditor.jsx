@@ -855,8 +855,8 @@ export default function IndoorMapEditor() {
           <select
             value={selectedMuseumId || ''}
             onChange={(e) => setSelectedMuseumId(Number(e.target.value))}
-            className="form-control"
-            style={{ fontSize: '0.8rem', padding: '6px 10px', height: '34px', minWidth: '180px' }}
+            className="form-select form-select-sm"
+            style={{ minWidth: '180px' }}
           >
             {museums.map(m => (
               <option key={m.id} value={m.id}>{m.name}</option>
@@ -868,8 +868,8 @@ export default function IndoorMapEditor() {
             <select
               value={selectedMapId || ''}
               onChange={(e) => { void requestMapChange(e.target.value); }}
-              className="form-control"
-              style={{ fontSize: '0.8rem', padding: '6px 10px', height: '34px', minWidth: '160px', fontWeight: 600 }}
+              className="form-select form-select-sm"
+              style={{ minWidth: '160px', fontWeight: 600 }}
             >
               {mapsList.map(m => (
                 <option key={m.id} value={m.id}>{m.name} {m.floorName ? `(${m.floorName})` : ''}</option>
@@ -1312,8 +1312,8 @@ export default function IndoorMapEditor() {
               <select
                 value={routeFromNodeId}
                 onChange={(e) => setRouteFromNodeId(e.target.value)}
-                className="form-control"
-                style={{ fontSize: '0.78rem', height: '32px', minWidth: '150px' }}
+                className="form-select form-select-sm"
+                style={{ minWidth: '150px' }}
               >
                 <option value="">-- Điểm bắt đầu --</option>
                 {draft.nodes.map(n => (
@@ -1326,8 +1326,8 @@ export default function IndoorMapEditor() {
               <select
                 value={routeToNodeId}
                 onChange={(e) => setRouteToNodeId(e.target.value)}
-                className="form-control"
-                style={{ fontSize: '0.78rem', height: '32px', minWidth: '150px' }}
+                className="form-select form-select-sm"
+                style={{ minWidth: '150px' }}
               >
                 <option value="">-- Điểm kết thúc --</option>
                 {draft.nodes.map(n => (
@@ -1403,8 +1403,8 @@ export default function IndoorMapEditor() {
                     }));
                     setIsDirty(true);
                   }}
-                  className="form-control"
-                  style={{ fontSize: '0.8rem', height: '32px' }}
+                  className="form-input"
+                  style={{ fontSize: '0.8rem', minHeight: '36px', padding: '6px 10px' }}
                 />
               </div>
 
@@ -1420,8 +1420,8 @@ export default function IndoorMapEditor() {
                     }));
                     setIsDirty(true);
                   }}
-                  className="form-control"
-                  style={{ fontSize: '0.8rem', height: '32px' }}
+                  className="form-select form-select-sm"
+                  style={{ fontSize: '0.8rem' }}
                 >
                   {NODE_TYPES.map(t => (
                     <option key={t.value} value={t.value}>{t.label}</option>
@@ -1453,8 +1453,8 @@ export default function IndoorMapEditor() {
                     }));
                     setIsDirty(true);
                   }}
-                  className="form-control"
-                  style={{ fontSize: '0.8rem', height: '32px' }}
+                  className="form-input"
+                  style={{ fontSize: '0.8rem', minHeight: '36px', padding: '6px 10px' }}
                 />
               </div>
 
@@ -1475,8 +1475,8 @@ export default function IndoorMapEditor() {
                     }));
                     setIsDirty(true);
                   }}
-                  className="form-control"
-                  style={{ fontSize: '0.8rem', height: '32px' }}
+                  className="form-select form-select-sm"
+                  style={{ fontSize: '0.8rem' }}
                 >
                   {MARKER_TYPES.map(t => (
                     <option key={t.value} value={t.value}>{t.label}</option>
@@ -1503,8 +1503,8 @@ export default function IndoorMapEditor() {
                       }));
                       setIsDirty(true);
                     }}
-                    className="form-control"
-                    style={{ fontSize: '0.8rem', height: '32px' }}
+                    className="form-select form-select-sm"
+                    style={{ fontSize: '0.8rem' }}
                   >
                     <option value="">-- Chưa gán hiện vật --</option>
                     {links.artifacts.map(a => (
@@ -1533,8 +1533,8 @@ export default function IndoorMapEditor() {
                       }));
                       setIsDirty(true);
                     }}
-                    className="form-control"
-                    style={{ fontSize: '0.8rem', height: '32px' }}
+                    className="form-select form-select-sm"
+                    style={{ fontSize: '0.8rem' }}
                   >
                     <option value="">-- Chưa gán phòng --</option>
                     {links.galleries.map(g => (
@@ -1557,8 +1557,8 @@ export default function IndoorMapEditor() {
                     }));
                     setIsDirty(true);
                   }}
-                  className="form-control"
-                  style={{ fontSize: '0.8rem', height: '32px' }}
+                  className="form-select form-select-sm"
+                  style={{ fontSize: '0.8rem' }}
                 >
                   <option value="">-- Chưa liên kết lối đi --</option>
                   {draft.nodes.map(n => (

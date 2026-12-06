@@ -757,14 +757,19 @@ button {
 
 .form-input, .form-select, .form-textarea {
   width: 100%;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border: 1px solid var(--color-paper-border);
   border-radius: 8px;
   background: var(--color-paper-card);
   color: var(--color-charcoal-900);
   font-family: inherit;
   font-size: 0.875rem;
+  line-height: 1.4;
   transition: all var(--transition-fast);
+}
+
+.form-input, .form-select {
+  min-height: 40px;
 }
 
 .form-input:focus, .form-select:focus, .form-textarea:focus {
