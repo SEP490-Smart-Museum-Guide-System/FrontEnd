@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/theme/visitor_colors.dart';
-import '../../core/theme/visitor_tokens.dart';
 import '../../models/notification_item.dart';
 import '../../models/experience.dart';
 import '../../services/notification_controller.dart';
@@ -329,7 +328,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                       itemCount: list.length + (_controller.hasMore ? 1 : 0),
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
                         if (index == list.length) {
                           return Padding(

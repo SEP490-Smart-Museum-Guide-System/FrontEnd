@@ -23,6 +23,7 @@ dependencies:
   shared_preferences: ^2.3.2
   mobile_scanner: ^7.4.2
   image_picker: ^1.2.4
+  web: ^1.1.1
   audioplayers: ^6.8.1
   signalr_netcore: ^1.4.2
   qr_flutter: ^4.1.0

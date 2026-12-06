@@ -49,10 +49,11 @@ class _SurfaceState extends State<VietMapSurface> {
       setState(() => controller = web);
       await web.loadFlutterAsset('assets/vietmap.html');
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) widget.status('error');
         });
+      }
     }
   }
 
@@ -70,13 +71,11 @@ class _SurfaceState extends State<VietMapSurface> {
         final route = widget.route;
         final pins = widget.pins;
         await controller?.runJavaScript(
-          'window.setCamera(' +
-              jsonEncode([
+          'window.setCamera(${jsonEncode([
                 ...widget.camera,
                 sentRoute != route ? route : null,
                 if (sentPins != pins) pins,
-              ]) +
-              ')',
+              ])})',
         );
         sentRoute = route;
         sentPins = pins;

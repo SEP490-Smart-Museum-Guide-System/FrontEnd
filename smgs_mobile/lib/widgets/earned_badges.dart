@@ -4,7 +4,6 @@ import '../core/theme/app_text_styles.dart';
 import '../core/theme/visitor_colors.dart';
 import '../services/backend_api.dart';
 import 'primary_button.dart';
-import 'secondary_button.dart';
 
 void showExplorationRewards(BuildContext context, dynamic result) {
   if (result is! Map) return;

@@ -227,8 +227,9 @@ class _ExplorationMapButtonState extends State<ExplorationMapButton> {
                                       ],
                                     ),
                                   );
-                                  if (end == true && exploration.museumId == id)
+                                  if (end == true && exploration.museumId == id) {
                                     await exploration.select(null);
+                                  }
                                 },
                               ),
                             ),

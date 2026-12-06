@@ -141,9 +141,9 @@ class VisitorExperienceApi {
     final body = <String, dynamic>{
       'visitId': visitId,
       'overallRating': overallRating,
-      if (contentRating != null) 'contentRating': contentRating,
-      if (tourRating != null) 'tourRating': tourRating,
-      if (chatbotRating != null) 'chatbotRating': chatbotRating,
+      'contentRating': ?contentRating,
+      'tourRating': ?tourRating,
+      'chatbotRating': ?chatbotRating,
       if (comment != null && comment.trim().isNotEmpty)
         'comment': comment.trim(),
     };
@@ -191,9 +191,9 @@ class VisitorExperienceApi {
   }) async {
     final body = <String, dynamic>{
       'overallRating': overallRating,
-      if (contentRating != null) 'contentRating': contentRating,
-      if (tourRating != null) 'tourRating': tourRating,
-      if (chatbotRating != null) 'chatbotRating': chatbotRating,
+      'contentRating': ?contentRating,
+      'tourRating': ?tourRating,
+      'chatbotRating': ?chatbotRating,
       if (comment != null && comment.trim().isNotEmpty)
         'comment': comment.trim(),
     };

@@ -136,7 +136,7 @@ class _ScanScreenState extends State<ScanScreen>
             settings: const RouteSettings(name: 'ArtifactDetailScreen'),
             builder: (_) => ArtifactDetailScreen(
               artifact: artifact,
-              museumName: artifact.museumName ?? 'Bảo tàng',
+              museumName: artifact.museumName,
               visitId: visitId,
             ),
           ),
@@ -276,7 +276,7 @@ class _ScanScreenState extends State<ScanScreen>
             settings: const RouteSettings(name: 'ArtifactDetailScreen'),
             builder: (_) => ArtifactDetailScreen(
               artifact: artifact,
-              museumName: artifact.museumName ?? 'Bảo tàng',
+              museumName: artifact.museumName,
               visitId: visitId,
             ),
           ),

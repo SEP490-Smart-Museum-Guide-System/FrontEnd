@@ -69,11 +69,12 @@ class _MuseumDiscoveryMapScreenState extends State<MuseumDiscoveryMapScreen> {
   Future<void> loadCities() async {
     try {
       final data = await DiscoveryApiService.fetchCities();
-      if (mounted)
+      if (mounted) {
         setState(() {
           cities = data;
           cityFailed = false;
         });
+      }
     } catch (_) {
       if (mounted) setState(() => cityFailed = true);
     }
@@ -186,7 +187,7 @@ class _MuseumDiscoveryMapScreenState extends State<MuseumDiscoveryMapScreen> {
     setState(() => locating = true);
     try {
       final gps = await LocationService.getCurrentUserLocation();
-      if (mounted)
+      if (mounted) {
         setState(() {
           location = gps;
           gpsFocus++;
@@ -194,11 +195,13 @@ class _MuseumDiscoveryMapScreenState extends State<MuseumDiscoveryMapScreen> {
           place = null;
           route = [];
         });
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('$e')));
+      }
     } finally {
       if (mounted) setState(() => locating = false);
     }
@@ -472,7 +475,7 @@ class _MuseumDiscoveryMapScreenState extends State<MuseumDiscoveryMapScreen> {
                                       ? Image.network(
                                           m.imageUrl,
                                           fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
+                                          errorBuilder: (_, _, _) =>
                                               const Icon(Icons.museum),
                                         )
                                       : const ColoredBox(

@@ -1,4 +1,4 @@
-import 'dart:html' as html;
+import 'package:web/web.dart' as web;
 import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 
@@ -17,7 +17,7 @@ class _SketchfabViewerState extends State<SketchfabViewer> {
   void initState() {
     super.initState();
     viewType = 'sketchfab-${identityHashCode(this)}';
-    ui_web.platformViewRegistry.registerViewFactory(viewType, (int id) => html.IFrameElement()
+    ui_web.platformViewRegistry.registerViewFactory(viewType, (int id) => web.HTMLIFrameElement()
       ..src = widget.url
       ..style.border = '0'
       ..style.width = '100%'

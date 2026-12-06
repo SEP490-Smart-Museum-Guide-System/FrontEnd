@@ -63,7 +63,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   int? _journeyTargetMapId;
   IndoorMarker? _journeyDestination;
   List<String> _routeNodeIds = [];
-  bool _accessibleOnly = false;
+  final bool _accessibleOnly = false;
 
   // QR Camera modal
   bool _showQrScanner = false;
@@ -436,7 +436,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
-                      color: AppColors.mutedGold.withOpacity(0.35),
+                      color: AppColors.mutedGold.withValues(alpha: 0.35),
                       borderRadius: BorderRadius.circular(VisitorRadius.full),
                     ),
                   ),

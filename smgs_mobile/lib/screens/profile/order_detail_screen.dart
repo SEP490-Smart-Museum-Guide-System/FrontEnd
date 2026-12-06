@@ -65,7 +65,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: fg.withOpacity(0.3)),
+        border: Border.all(color: fg.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -87,37 +87,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
-  Widget _buildKeyValueRow(
-    String key,
-    String value, {
-    bool bold = false,
-    Color? valueColor,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            key,
-            style: AppTextStyles.caption.copyWith(
-              color: AppColors.darkBrown.withOpacity(0.6),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: AppTextStyles.bodyMedium.copyWith(
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
-              color: valueColor ?? AppColors.darkBrown,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   String _formatAmount(dynamic amount, dynamic currency) {
     if (amount == null) return '0 ${currency ?? 'VND'}';
     if (amount is num) {
@@ -130,18 +99,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return '$amount ${currency ?? 'VND'}';
   }
 
-  String _formatDateTime(dynamic raw) {
-    if (raw == null) return '';
-    final dt = DateTime.tryParse(raw.toString());
-    if (dt == null) return raw.toString();
-    final local = dt.toLocal();
-    final d = local.day.toString().padLeft(2, '0');
-    final m = local.month.toString().padLeft(2, '0');
-    final y = local.year;
-    final hh = local.hour.toString().padLeft(2, '0');
-    final mm = local.minute.toString().padLeft(2, '0');
-    return '$d/$m/$y · $hh:$mm';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -202,7 +159,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   border: Border.all(color: AppColors.border),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
+                      color: Colors.black.withValues(alpha: 0.04),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -276,14 +233,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               Icon(
                                 Icons.tag_rounded,
                                 size: 14,
-                                color: AppColors.darkBrown.withOpacity(0.5),
+                                color: AppColors.darkBrown.withValues(alpha: 0.5),
                               ),
                               const SizedBox(width: 4),
                               Expanded(
                                 child: SelectableText(
                                   l10n.isEn ? 'Order ID: ${order['id']}' : 'Mã đơn: ${order['id']}',
                                   style: AppTextStyles.caption.copyWith(
-                                    color: AppColors.darkBrown.withOpacity(0.8),
+                                    color: AppColors.darkBrown.withValues(alpha: 0.8),
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -305,8 +262,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   Text(
                                     'TỔNG TIỀN',
                                     style: AppTextStyles.caption.copyWith(
-                                      color: AppColors.darkBrown.withOpacity(
-                                        0.6,
+                                      color: AppColors.darkBrown.withValues(
+                                        alpha: 0.6,
                                       ),
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 0.5,
@@ -332,8 +289,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   Text(
                                     'SỐ LƯỢNG',
                                     style: AppTextStyles.caption.copyWith(
-                                      color: AppColors.darkBrown.withOpacity(
-                                        0.6,
+                                      color: AppColors.darkBrown.withValues(
+                                        alpha: 0.6,
                                       ),
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 0.5,
@@ -366,8 +323,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   Text(
                                     'NGÀY THAM QUAN',
                                     style: AppTextStyles.caption.copyWith(
-                                      color: AppColors.darkBrown.withOpacity(
-                                        0.6,
+                                      color: AppColors.darkBrown.withValues(
+                                        alpha: 0.6,
                                       ),
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 0.5,
@@ -462,12 +419,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   try {
                                     final res = await BackendApi.request('commerce/orders/${widget.orderId}/cancel', method: 'POST');
                                     final msg = res is Map ? res['message']?.toString() ?? 'Đã hủy đơn hàng.' : 'Đã hủy đơn.';
-                                    if (mounted) {
+                                    if (mounted && context.mounted) {
                                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
                                       reload();
                                     }
                                   } catch (e) {
-                                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+                                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
                                   }
                                 }
                               },
@@ -1001,7 +958,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Gói thuyết minh AI & 3D', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                      const Text('Gói thuyết minh AI & 3D', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
                       const SizedBox(height: 2),
                       Text(
                         digitalCancelled
@@ -1030,7 +987,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ),
                   onPressed: () => _handleCancelItem(
                     isTicket: false,
-                    amount: (digitalAmount as num).toDouble(),
+                    amount: (digitalAmount).toDouble(),
                     currency: currency.toString(),
                     visitDateStr: null,
                     reload: reload,
@@ -1297,7 +1254,7 @@ class ResourceAccessScreen extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: r['accessLevel'] == 'premium'
-                                    ? AppColors.mutedGold.withOpacity(0.2)
+                                    ? AppColors.mutedGold.withValues(alpha: 0.2)
                                     : AppColors.antiqueIvory,
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
@@ -1340,8 +1297,8 @@ class ResourceAccessScreen extends StatelessWidget {
                                       size: 16,
                                       color: allowed
                                           ? const Color(0xFF2E7D32)
-                                          : AppColors.darkBrown.withOpacity(
-                                              0.6,
+                                          : AppColors.darkBrown.withValues(
+                                              alpha: 0.6,
                                             ),
                                     ),
                                     const SizedBox(width: 6),
@@ -1354,8 +1311,8 @@ class ResourceAccessScreen extends StatelessWidget {
                                           fontWeight: FontWeight.w600,
                                           color: allowed
                                               ? const Color(0xFF2E7D32)
-                                              : AppColors.darkBrown.withOpacity(
-                                                  0.7,
+                                              : AppColors.darkBrown.withValues(
+                                                  alpha: 0.7,
                                                 ),
                                         ),
                                       ),

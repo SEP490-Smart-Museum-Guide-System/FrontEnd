@@ -57,11 +57,11 @@ void main() {
   });
 
   testWidgets('NotificationCenterScreen renders empty state cleanly at 360px', (tester) async {
-    tester.binding.window.physicalSizeTestValue = const Size(360 * 2, 740 * 2);
-    tester.binding.window.devicePixelRatioTestValue = 2.0;
+    tester.view.physicalSize = const Size(360 * 2, 740 * 2);
+    tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
-      tester.binding.window.clearPhysicalSizeTestValue();
-      tester.binding.window.clearDevicePixelRatioTestValue();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     });
 
     await tester.pumpWidget(
