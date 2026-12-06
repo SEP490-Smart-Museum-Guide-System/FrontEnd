@@ -70,6 +70,9 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
+      - name: Use the Google-hosted Maven Central mirror for Gradle
+        run: install -Dm644 android/ci/maven-central.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/smgs-maven-central.gradle"
+
       - name: Run Flutter tests
         run: flutter test
 
