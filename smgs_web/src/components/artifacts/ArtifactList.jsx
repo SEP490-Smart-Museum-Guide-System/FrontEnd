@@ -35,6 +35,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
     addArtifact,
     updateArtifact,
     setArtifactVisibility,
+    deleteArtifact,
     loadArtifacts,
     selectedMuseumId,
     currentRole,
@@ -94,14 +95,22 @@ export default function ArtifactList({ onOpenAIStudio }) {
     const show = art.isActive === false;
     const label = show ? 'Hiện lại hiện vật' : 'Ẩn hiện vật';
     const message = show ? 'Khách tham quan sẽ xem được hiện vật này.' : 'Hiện vật sẽ được giữ trong kho và ngừng hiển thị cho khách tham quan.';
-    return <button type="button" className="btn btn-secondary btn-sm" title={label}
+    return <><button type="button" className="btn btn-secondary btn-sm" title={label}
       onClick={async () => {
         if (await confirmAppDialog(message, { title: `${label} “${art.name}”?`, confirmText: label })) {
           await setArtifactVisibility(art.id, show);
         }
       }}>
       {show ? <Eye size={14} /> : <EyeOff size={14} />}{label}
-    </button>;
+    </button>
+      {show && <button type="button" className="btn btn-secondary btn-sm" title="Xóa hiện vật"
+        onClick={async () => {
+          if (await confirmAppDialog(`Xóa vĩnh viễn hiện vật “${art.name}”? Bạn sẽ không thể khôi phục hiện vật này.`,
+            { title: 'Xóa hiện vật đã ẩn', destructive: true, confirmText: 'Xóa vĩnh viễn' })) {
+            await deleteArtifact(art.id);
+          }
+        }}>Xóa hiện vật</button>}
+    </>;
   }
   return (
     <div>

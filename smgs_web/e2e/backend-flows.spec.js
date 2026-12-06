@@ -22,7 +22,11 @@ async function fixture(page, role = 'Admin') {
     if (path === 'me/museums') return ok([museum]);
     if (path === 'museums/cities') return ok([]);
     if (path === 'artifacts' && method === 'POST') return ok({ ...body, id: 12, code: 'HV001', qrCode: 'SMGS-TEST' });
-    if (path === 'artifacts') return ok({ items: [artifact], totalPages: 1, totalCount: 1 });
+    if (path === 'artifacts') return ok({ items: state.artifactDeleted ? [] : [artifact], totalPages: 1, totalCount: state.artifactDeleted ? 0 : 1 });
+    if (path === 'artifacts/11' && method === 'DELETE' && artifact.isActive === false) {
+      state.artifactDeleted = true;
+      return ok(null);
+    }
     if (path === 'artifacts/11/visibility' && method === 'PATCH') { artifact.isActive = body.isVisible; return ok(null); }
     if (path === 'artifacts/11/ai/drafts') {
       if (state.holdAi) { await new Promise(r => setTimeout(r, 2000)); return route.fulfill({ status: 503, json: { message: 'Đã dừng fixture.' } }); }
@@ -391,6 +395,24 @@ test('artifact overview edits a selected version in place and reverses visibilit
     await expect(page.getByRole('button', { name: 'Hiện vật kiểm thử', exact: true })).toBeVisible();
   }
 });
+test('administrator must hide the artifact and confirm before permanent deletion', async ({ page }) => {
+  const f = await fixture(page);
+  await page.locator('.sidebar-item').filter({ hasText: 'Kho hiện vật' }).click();
+  const menu = page.getByRole('button', { name: 'Thao tác khác' });
+  await menu.click();
+  const remove = page.getByRole('button', { name: 'Xóa hiện vật', exact: true });
+  await expect(remove).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ẩn hiện vật', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ẩn hiện vật' }).click();
+  await expect(page.getByText('Đã ẩn', { exact: true })).toBeVisible();
+  await menu.click();
+  await remove.click();
+  expect(f.writes.some(w => w.method === 'DELETE')).toBe(false);
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xóa vĩnh viễn' }).click();
+  await expect.poll(() => f.state.artifactDeleted).toBe(true);
+  await expect(page.getByRole('button', { name: 'Hiện vật kiểm thử', exact: true })).toHaveCount(0);
+});
+
 test('malformed content history renders a retry state instead of crashing', async ({ page }) => {
   await page.goto('/');
   let valid = false;

@@ -185,7 +185,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.enterText(
             find.byType(TextFormField),
-            List.filled(64, 'a').join(),
+            'Ab3Cd4Ef5G',
           );
           await tapText(tester, 'Nhận quyền truy cập');
           expect(find.byType(RedeemPassScreen), findsOneWidget);
@@ -195,6 +195,7 @@ void main() {
         () => MockClient((request) async {
           expect(request.url.path, '/api/commerce/passes/redeem');
           expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {'key': 'Ab3Cd4Ef5G'});
           return reply(null, status: 409);
         }),
       );

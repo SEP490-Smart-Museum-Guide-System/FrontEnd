@@ -269,6 +269,7 @@ function DataProvider({ children, session, login, endSession }) {
   const addArtifact = (a, options) => mutate(async () => (await createArtifactApi({ ...artifactPayload(a), topicIds: a.topicIds })).data, 'Đã thêm hiện vật.', options);
   const updateArtifact = (a, options) => mutate(() => updateArtifactApi(requireId(a.id), artifactPayload(a)), 'Đã lưu thông tin cơ bản. Nội dung thuyết minh và media được lưu riêng.', options);
   const setArtifactVisibility = (id, isVisible) => mutate(() => backend(`artifacts/${requireId(id)}/visibility`, { method: 'PATCH', body: { isVisible } }), isVisible ? 'Đã hiện lại hiện vật.' : 'Đã ẩn hiện vật.');
+  const deleteArtifact = id => mutate(() => backend(`artifacts/${requireId(id)}`, { method: 'DELETE' }), 'Đã xóa hiện vật.');
   const downloadArtifactQr = (id, name) => mutate(() => downloadArtifactQrImageApi(requireId(id), name), 'Đã tải mã QR.');
   const regenerateArtifactQr = id => mutate(() => regenerateArtifactQrApi(requireId(id)), 'Đã tạo lại mã QR.');
   const submitToCuration = (item, options) => mutate(() => submitArtifactContentApi(requireId(item.targetArtifactId), { languageCode: item.languageCode || 'vi', title: item.title, description: item.proposedContent || item.content || '', ...(item.narrationText ? { narrationText: item.narrationText } : {}), ...(item.audioUrl ? { audioUrl: item.audioUrl } : {}), submissionId: item.submissionId, isAiGenerated: item.isAiGenerated ?? true }), 'Đã gửi bản thảo lên máy chủ.', options);
@@ -345,7 +346,7 @@ function DataProvider({ children, session, login, endSession }) {
     museums, setMuseums, cities, artifacts, artifactReviewStatus, tours, curationQueue, users, passPackages, transactions, reviews, systemCases, exhibitions: [], auditLogs: [], dataErrors, loading, reload,
     isLoadingMuseums: !!loading.museums, isLoadingArtifacts: !!loading.artifacts, isLoadingCuration: !!loading.curationQueue,
     loadCities: reload, loadMuseums: reload, loadArtifacts: reload, loadCurationQueue: reload,
-    createMuseum, updateMuseum, deleteMuseum, addArtifact, updateArtifact, setArtifactVisibility, downloadArtifactQr, regenerateArtifactQr, submitToCuration, approveCurationItem, rejectCurationItem,
+    createMuseum, updateMuseum, deleteMuseum, addArtifact, updateArtifact, setArtifactVisibility, deleteArtifact, downloadArtifactQr, regenerateArtifactQr, submitToCuration, approveCurationItem, rejectCurationItem,
     submitTourVersion, createTourVersionDraft, updateTourVersionDraft, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, replyToReview, moderateReview, updateSystemCase, addUser, toggleUserStatus, refundTransaction, toggleMuseumGoogleMapsVisibility, logAction, toasts, showToast, dismissToast }}>{children}</AppContext.Provider>;
 }
 export function useApp() { const context = useContext(AppContext); if (!context) throw new Error('useApp must be used within AppProvider'); return context; }

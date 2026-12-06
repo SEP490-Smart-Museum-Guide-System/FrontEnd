@@ -1103,6 +1103,7 @@ class RedeemPassScreen extends StatefulWidget {
 }
 
 class _RedeemPassScreenState extends State<RedeemPassScreen> {
+  static final _groupKey = RegExp(r'^(?:[A-Za-z0-9]{10}|[A-F0-9]{64})$');
   final _key = TextEditingController(), _form = GlobalKey<FormState>();
   bool _busy = false;
   String? _error;
@@ -1131,12 +1132,11 @@ class _RedeemPassScreenState extends State<RedeemPassScreen> {
           children: [
             TextFormField(
               controller: _key,
-              maxLength: 64,
-              minLines: 2,
-              maxLines: 3,
+              autocorrect: false,
+              enableSuggestions: false,
               decoration: InputDecoration(
                 labelText: 'Mã tham gia nhóm',
-                hintText: 'Dán mã 64 ký tự được chia sẻ vào đây…',
+                hintText: 'Nhập mã nhóm 10 ký tự',
                 contentPadding: const EdgeInsets.all(16),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -1154,9 +1154,9 @@ class _RedeemPassScreenState extends State<RedeemPassScreen> {
                   ),
                 ),
               ),
-              validator: (value) => value?.trim().length == 64
+              validator: (value) => _groupKey.hasMatch(value?.trim() ?? '')
                   ? null
-                  : 'Mã tham gia cần đủ 64 ký tự.',
+                  : 'Mã nhóm không hợp lệ. Hãy kiểm tra mã được chia sẻ.',
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
