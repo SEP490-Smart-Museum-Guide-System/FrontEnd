@@ -5,6 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smgs_mobile/models/auth_session.dart';
+import 'package:smgs_mobile/core/localization/app_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:smgs_mobile/services/app_preferences.dart';
 import 'package:smgs_mobile/services/token_manager.dart';
 import 'package:smgs_mobile/screens/profile/my_museum_screen.dart';
 
@@ -25,6 +28,47 @@ void main() {
     );
   });
   tearDown(TokenManager.clearSession);
+
+  testWidgets('changing language reloads shelf names and labels', (tester) async {
+    final prefs = AppPreferences.instance;
+    addTearDown(() => prefs.setLanguage('vi', syncRemote: false));
+    final languages = <String>[];
+    await http.runWithClient(() async {
+      await tester.pumpWidget(ListenableBuilder(
+        listenable: prefs,
+        builder: (_, child) => MaterialApp(
+          locale: Locale(prefs.language),
+          supportedLocales: const [Locale('vi'), Locale('en')],
+          localizationsDelegates: const [
+            AppLocalizationsDelegate(),
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          home: child,
+        ),
+        child: const MyMuseumScreen(),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Mõ tre'), findsOneWidget);
+      prefs.setLanguage('en', syncRemote: false);
+      await tester.pumpAndSettle();
+      expect(languages, ['vi', 'en']);
+      expect(find.text('Bamboo Slit Gong'), findsOneWidget);
+      expect(find.text('Mõ tre'), findsNothing);
+      expect(find.text('Shelf 1 / 1'), findsOneWidget);
+      expect(find.text('All museums'), findsWidgets);
+    }, () => MockClient((request) async {
+      final language = request.headers['Accept-Language']!;
+      languages.add(language);
+      return http.Response.bytes(utf8.encode(jsonEncode({
+        'data': {
+          'items': [
+            {'artifactId': 8, 'name': language == 'en' ? 'Bamboo Slit Gong' : 'Mõ tre', 'available': true},
+          ],
+          'totalCollected': 1, 'totalPages': 1, 'museums': [],
+        },
+      })), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    }));
+  });
 
   testWidgets('empty collection and signed-out state', (tester) async {
     await http.runWithClient(

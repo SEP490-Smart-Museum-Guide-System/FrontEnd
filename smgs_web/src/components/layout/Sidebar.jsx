@@ -97,6 +97,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
           title: 'Bàn làm việc Nghiệp vụ',
           items: [
             { id: 'overview', label: 'Bàn làm việc', icon: LayoutDashboard },
+            { id: 'museums', label: 'Thông tin bảo tàng', icon: Landmark },
             { id: 'spaces', label: 'Cấu trúc bảo tàng', icon: Building2 },
             { id: 'indoor_maps', label: 'Bản đồ trong bảo tàng', icon: Compass },
             { id: 'artifacts', label: 'Quản lý Hiện vật & QR', icon: Layers },
@@ -125,7 +126,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
     ['Kinh doanh & giao dịch', ['transactions']],
   ] : currentRole === 'museumStaff' ? [
     ['Công việc chính', ['overview', 'artifacts', 'ai_studio', 'submission_status']],
-    ['Không gian & trải nghiệm', ['spaces', 'indoor_maps', 'topics', 'question_bank', 'tours']],
+    ['Không gian & trải nghiệm', ['museums', 'spaces', 'indoor_maps', 'topics', 'question_bank', 'tours']],
     ['Phản hồi & doanh thu', ['reviews', 'transactions']],
   ] : currentRole === 'curator' ? [
     ['Thẩm định', ['overview', 'curation_queue', 'question_bank']],

@@ -1,3 +1,4 @@
+import '../../core/localization/app_localizations.dart';
 import '../../core/theme/visitor_colors.dart';
 import 'package:flutter/material.dart';
 import '../../core/network/api_config.dart';
@@ -20,6 +21,18 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
   int? _museumId;
   int _page = 0, _generation = 0;
   bool _opening = false;
+
+  String? _language;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = AppLocalizations.of(context).locale.languageCode;
+    if (_language == language) return;
+    _language = language;
+    _shelves.clear();
+    _generation++;
+  }
 
   @override
   void dispose() {
@@ -81,10 +94,10 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
     appBar: AppBar(
       centerTitle: true,
       toolbarHeight: 52,
-      leading: ModalRoute.of(context)?.canPop == true ? IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20), tooltip: 'Quay lại', onPressed: () => Navigator.of(context).maybePop()) : null,
-      title: const Text(
-        'Bảo tàng của tôi',
-        style: TextStyle(
+      leading: ModalRoute.of(context)?.canPop == true ? IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20), tooltip: AppLocalizations.of(context).back, onPressed: () => Navigator.of(context).maybePop()) : null,
+      title: Text(
+        AppLocalizations.of(context).menuMyMuseum,
+        style: const TextStyle(
           color: VisitorColors.text,
           fontSize: 20,
           fontWeight: FontWeight.w600,
@@ -97,19 +110,19 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
     body: SafeArea(
       child: Column(
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Text(
-              'Bộ sưu tập những hiện vật bạn đã khám phá',
+              AppLocalizations.of(context).collectionSubtitle,
               textAlign: TextAlign.center,
               style: TextStyle(color: VisitorColors.secondaryText),
             ),
           ),
           if (!TokenManager.hasToken)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(24),
               child: Text(
-                'Vui lòng đăng nhập để xem bộ sưu tập.',
+                AppLocalizations.of(context).collectionSignIn,
                 style: TextStyle(color: VisitorColors.text),
               ),
             )
@@ -136,11 +149,11 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
                         runSpacing: 4,
                         alignment: WrapAlignment.center,
                         children: [
-                          _stat(Icons.inventory_2_outlined, count, 'hiện vật'),
+                          _stat(Icons.inventory_2_outlined, count, AppLocalizations.of(context).collectionArtifactLabel(count)),
                           _stat(
                             Icons.museum_outlined,
                             museums.length,
-                            'bảo tàng',
+                            AppLocalizations.of(context).collectionMuseumLabel(museums.length),
                           ),
                         ],
                       ),
@@ -173,9 +186,9 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
                             ),
                           ),
                           items: [
-                            const DropdownMenuItem<int>(
+                            DropdownMenuItem<int>(
                               value: null,
-                              child: Text('Tất cả bảo tàng'),
+                              child: Text(AppLocalizations.of(context).collectionAllMuseums),
                             ),
                             ...museums.map(
                               (m) => DropdownMenuItem(
@@ -200,10 +213,10 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
                                       height: 230,
                                       child: _Shelf(items: []),
                                     ),
-                                    const Padding(
+                                    Padding(
                                       padding: EdgeInsets.all(16),
                                       child: Text(
-                                        'Chưa có hiện vật nào trong bộ sưu tập',
+                                        AppLocalizations.of(context).collectionEmpty,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           color: VisitorColors.text,
@@ -211,12 +224,12 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
                                         ),
                                       ),
                                     ),
-                                    const Padding(
+                                    Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 24,
                                       ),
                                       child: Text(
-                                        'Hãy quét mã QR khi tham quan để xây dựng bảo tàng của riêng bạn!',
+                                        AppLocalizations.of(context).collectionScanHint,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           color: VisitorColors.secondaryText,
@@ -232,8 +245,8 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
                                         );
                                         if (mounted) _filter(_museumId);
                                       },
-                                      child: const Text(
-                                        'Khám phá hiện vật',
+                                      child: Text(
+                                        AppLocalizations.of(context).collectionDiscover,
                                         style: TextStyle(
                                           color: VisitorColors.burgundy,
                                         ),
@@ -279,14 +292,14 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
                             _pageButton(
                               -1,
                               pageCount,
-                              'Kệ trước',
+                              AppLocalizations.of(context).previousShelf,
                               Icons.chevron_left,
                             ),
                             Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'Kệ ${_page + 1} / $pageCount',
+                                  AppLocalizations.of(context).collectionShelf(_page + 1, pageCount),
                                   style: const TextStyle(
                                     color: VisitorColors.text,
                                   ),
@@ -306,7 +319,7 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
                             _pageButton(
                               1,
                               pageCount,
-                              'Kệ sau',
+                              AppLocalizations.of(context).nextShelf,
                               Icons.chevron_right,
                             ),
                           ],
@@ -370,14 +383,14 @@ class _MyMuseumScreenState extends State<MyMuseumScreen> {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'Chưa tải được bộ sưu tập.',
+        Text(
+          AppLocalizations.of(context).collectionLoadError,
           style: TextStyle(color: VisitorColors.text),
         ),
         TextButton(
           onPressed: retry,
-          child: const Text(
-            'Thử lại',
+          child: Text(
+            AppLocalizations.of(context).retry,
             style: TextStyle(color: VisitorColors.burgundy),
           ),
         ),
@@ -616,8 +629,8 @@ class _ShelfState extends State<_Shelf> {
                   SizedBox(
                     height: textScaler.scale(11) * 2.5,
                     child: item != null && !available
-                        ? const Text(
-                            'Hiện vật hiện không khả dụng',
+                        ? Text(
+                            AppLocalizations.of(context).collectionUnavailable,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,

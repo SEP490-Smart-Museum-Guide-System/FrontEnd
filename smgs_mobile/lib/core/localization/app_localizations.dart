@@ -218,6 +218,19 @@ class AppLocalizations {
   String get logoutConfirmTitle => isEn ? 'Sign Out Confirmation' : 'Xác nhận đăng xuất';
   String get logoutConfirmMsg => isEn ? 'Are you sure you want to sign out?' : 'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?';
 
+  String get collectionSubtitle => isEn ? 'A collection of the artifacts you have discovered' : 'Bộ sưu tập những hiện vật bạn đã khám phá';
+  String get collectionSignIn => isEn ? 'Sign in to view your collection.' : 'Vui lòng đăng nhập để xem bộ sưu tập.';
+  String get collectionAllMuseums => isEn ? 'All museums' : 'Tất cả bảo tàng';
+  String get collectionEmpty => isEn ? 'Your collection is empty' : 'Chưa có hiện vật nào trong bộ sưu tập';
+  String get collectionScanHint => isEn ? 'Scan a QR code during your visit to start your collection.' : 'Hãy quét mã QR khi tham quan để xây dựng bảo tàng của riêng bạn!';
+  String get collectionDiscover => isEn ? 'Discover artifacts' : 'Khám phá hiện vật';
+  String get previousShelf => isEn ? 'Previous shelf' : 'Kệ trước';
+  String get nextShelf => isEn ? 'Next shelf' : 'Kệ sau';
+  String get collectionLoadError => isEn ? 'Could not load your collection.' : 'Chưa tải được bộ sưu tập.';
+  String get collectionUnavailable => isEn ? 'Artifact currently unavailable' : 'Hiện vật hiện không khả dụng';
+  String collectionArtifactLabel(int count) => isEn ? (count == 1 ? 'artifact' : 'artifacts') : 'hiện vật';
+  String collectionMuseumLabel(int count) => isEn ? (count == 1 ? 'museum' : 'museums') : 'bảo tàng';
+  String collectionShelf(int number, int total) => isEn ? 'Shelf $number / $total' : 'Kệ $number / $total';
   String get menuMyMuseum => isEn ? 'My Museums' : 'Bảo tàng của tôi';
   String get menuVisitHistory => isEn ? 'Visit History' : 'Lịch sử tham quan';
   String get menuMyOrders => isEn ? 'My Orders & Passes' : 'Đơn hàng & Vé của tôi';
