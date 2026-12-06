@@ -1233,7 +1233,16 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
     final l10n = context.l10n;
     return BackendPanel(
       resourceKey: 'tour:${widget.tourId}:${widget.savedRoute?['tourVersionId'] ?? 'latest'}',
-      load: () => BackendApi.request('tours/${widget.tourId}'),
+      load: () async {
+        final res = await BackendApi.request('tours/${widget.tourId}');
+        final rawItems = (res is Map ? res['items'] as List? : null) ?? const [];
+        await AppServices.ensureArtifactsLoaded([
+          for (final it in rawItems)
+            if (it is Map) it['artifactId'],
+          ...?widget.savedRoute?['artifactIds'] as List?,
+        ]);
+        return res;
+      },
       builder: (data, reload) {
         final rawTour = Map<String, dynamic>.from(data as Map);
         final saved = widget.savedRoute;

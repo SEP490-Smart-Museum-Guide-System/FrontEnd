@@ -178,4 +178,17 @@ class AppServices {
   static AiGuideService guide = BackendAiGuideService();
   static QuizService quiz = MockQuizService();
   static TourService tours = BackendTourService();
+
+  static Future<void> ensureArtifactsLoaded(Iterable<dynamic> rawIds) async {
+    final ids = rawIds
+        .map((id) => id?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    if (ids.isEmpty) return;
+    final hasMissing = ids.any((id) => !catalog.artifacts.any((a) => a.id == id));
+    if (!hasMissing) return;
+    try {
+      await catalog.load();
+    } catch (_) {}
+  }
 }

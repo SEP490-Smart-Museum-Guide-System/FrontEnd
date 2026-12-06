@@ -104,6 +104,11 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
               } catch (_) {}
             }
           }
+          final rawStops = (progressMap['stops'] as List?) ?? const [];
+          await AppServices.ensureArtifactsLoaded([
+            for (final s in rawStops)
+              if (s is Map) s['artifactId'],
+          ]);
           return [visitMap, progressMap];
         },
         builder: (data, reload) {

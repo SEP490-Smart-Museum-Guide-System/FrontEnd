@@ -1309,7 +1309,14 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       resourceKey: 'published-tours:$museumId',
       load: () async {
         try {
-          return await BackendApi.list('tours?museumId=$museumId');
+          final tours = await BackendApi.list('tours?museumId=$museumId');
+          await AppServices.ensureArtifactsLoaded([
+            for (final t in tours)
+              if (t['items'] is List)
+                for (final it in (t['items'] as List))
+                  if (it is Map) it['artifactId'],
+          ]);
+          return tours;
         } catch (_) {
           return <Map<String, dynamic>>[];
         }
