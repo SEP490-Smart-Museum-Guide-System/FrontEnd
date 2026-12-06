@@ -1,6 +1,108 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Calendar } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { isoToViDate, viDateToIso } from '../../utils/viDate';
+
+export function DateInput({
+  value = '',
+  onChange,
+  min,
+  max,
+  required = false,
+  name,
+  placeholder = 'dd/mm/yyyy',
+  'aria-label': ariaLabel
+}) {
+  const [editingText, setEditingText] = useState(null);
+  const pickerRef = useRef(null);
+  const displayValue = editingText !== null ? editingText : isoToViDate(value);
+
+  const openPicker = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const picker = pickerRef.current;
+    if (!picker) return;
+    if (typeof picker.showPicker === 'function') {
+      try {
+        picker.showPicker();
+        return;
+      } catch {
+        // Fallback when showPicker is blocked
+      }
+    }
+    picker.focus();
+    picker.click();
+  };
+
+  return (
+    <div className="vi-date-wrap">
+      <input
+        type="text"
+        inputMode="numeric"
+        className="form-input vi-date-text"
+        name={name}
+        required={required}
+        aria-label={ariaLabel}
+        placeholder={placeholder}
+        maxLength={10}
+        pattern="\d{1,2}/\d{1,2}/\d{4}"
+        title="Nhập ngày theo định dạng Ngày/Tháng/Năm (ví dụ: 06/12/2026)"
+        value={displayValue}
+        onChange={e => {
+          const next = e.target.value;
+          setEditingText(next);
+          if (next.trim() === '') {
+            if (!required) onChange?.('');
+            return;
+          }
+          const parsed = viDateToIso(next);
+          if (parsed) {
+            onChange?.(parsed);
+          }
+        }}
+        onBlur={() => {
+          if (editingText === null) return;
+          const trimmed = editingText.trim();
+          if (trimmed === '') {
+            if (!required) onChange?.('');
+            setEditingText(null);
+            return;
+          }
+          const parsed = viDateToIso(trimmed);
+          if (parsed) {
+            onChange?.(parsed);
+          }
+          setEditingText(null);
+        }}
+      />
+      <button
+        type="button"
+        className="vi-date-calendar-btn"
+        aria-label={`Chọn lịch ${ariaLabel || 'ngày'}`}
+        onClick={openPicker}
+      >
+        <Calendar size={16} />
+      </button>
+      <input
+        ref={pickerRef}
+        type="date"
+        tabIndex={-1}
+        aria-hidden="true"
+        className="vi-date-native-picker"
+        value={value || ''}
+        min={min || undefined}
+        max={max || undefined}
+        onChange={e => {
+          const nextVal = e.target.value;
+          if (required && !nextVal) return;
+          setEditingText(null);
+          onChange?.(nextVal);
+        }}
+      />
+    </div>
+  );
+}
 
 export function useData(key, loader, initial = null) {
   const loadRef = useRef(loader); loadRef.current = loader;

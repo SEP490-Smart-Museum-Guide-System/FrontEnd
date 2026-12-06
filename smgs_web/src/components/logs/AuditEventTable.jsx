@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { backend } from '../../services/backend';
-import { Empty, Field, LoadState, Modal, useData } from '../common/BusinessUI';
+import { DateInput, Empty, Field, LoadState, Modal, useData } from '../common/BusinessUI';
 
 const categories = {
   accounts: 'Tài khoản và phân quyền',
@@ -233,23 +233,19 @@ export default function AuditEventTable() {
           <SelectFilter label="Nhóm hoạt động" name="category" choices={categories} value={category} onChange={setCategory} />
           <SelectFilter label="Thao tác" name="action" choices={actions} value={action} onChange={setAction} />
           <Field label="Từ ngày">
-            <input
-              className="form-input"
-              type="date"
+            <DateInput
               name="from"
               value={fromDate}
               max={toDate || undefined}
-              onChange={e => handleFromChange(e.target.value)}
+              onChange={handleFromChange}
             />
           </Field>
           <Field label="Đến ngày">
-            <input
-              className="form-input"
-              type="date"
+            <DateInput
               name="to"
               value={toDate}
               min={fromDate || undefined}
-              onChange={e => handleToChange(e.target.value)}
+              onChange={handleToChange}
             />
           </Field>
           <Field label="Người thực hiện">

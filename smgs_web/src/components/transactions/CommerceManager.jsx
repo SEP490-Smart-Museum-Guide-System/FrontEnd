@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { backend, allPages } from '../../services/backend';
 import { apiErrorMessage } from '../../services/apiErrors';
 import { getAuthToken } from '../../services/auth';
-import { Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAction, statusLabels } from '../common/BusinessUI';
+import { DateInput, Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAction, statusLabels } from '../common/BusinessUI';
 import { confirmAppDialog } from '../common/appDialogs';
 const money = (value, currency) => `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value)} ${currency}`;
 export default function CommerceManager() {
@@ -366,28 +366,22 @@ function Revenue({ museumId }) {
         setSelectedCurrency(null);
       }}>
         <Field label="Từ ngày (UTC)">
-          <input
-            className="form-input"
-            type="date"
+          <DateInput
             required
             value={from}
             max={to || undefined}
-            onChange={e => {
-              const nextFrom = e.target.value;
+            onChange={nextFrom => {
               setFrom(nextFrom);
               if (nextFrom && to && nextFrom > to) setTo(nextFrom);
             }}
           />
         </Field>
         <Field label="Đến ngày (UTC)">
-          <input
-            className="form-input"
-            type="date"
+          <DateInput
             required
             value={to}
             min={from || undefined}
-            onChange={e => {
-              const nextTo = e.target.value;
+            onChange={nextTo => {
               setTo(nextTo);
               if (nextTo && from && nextTo < from) setFrom(nextTo);
             }}
@@ -546,28 +540,22 @@ function VisitReport({ museumId }) {
         setRange({ from, to, tourId, visitStatus });
       }}>
         <Field label="Từ ngày (UTC)">
-          <input
-            className="form-input"
-            type="date"
+          <DateInput
             required
             value={from}
             max={to || undefined}
-            onChange={e => {
-              const nextFrom = e.target.value;
+            onChange={nextFrom => {
               setFrom(nextFrom);
               if (nextFrom && to && nextFrom > to) setTo(nextFrom);
             }}
           />
         </Field>
         <Field label="Đến ngày (UTC)">
-          <input
-            className="form-input"
-            type="date"
+          <DateInput
             required
             value={to}
             min={from || undefined}
-            onChange={e => {
-              const nextTo = e.target.value;
+            onChange={nextTo => {
               setTo(nextTo);
               if (nextTo && from && nextTo < from) setFrom(nextTo);
             }}

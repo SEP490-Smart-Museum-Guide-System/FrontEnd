@@ -644,6 +644,55 @@ td .action-trigger .action-trigger-label {
   flex-wrap: wrap;
 }
 
+.vi-date-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.vi-date-text {
+  padding-right: 38px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-date-calendar-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-charcoal-600);
+  cursor: pointer;
+  z-index: 2;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.vi-date-calendar-btn:hover {
+  background: var(--color-paper-light);
+  color: var(--color-burgundy-700);
+}
+
+.vi-date-native-picker {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+
 .filter-chip-toggle {
   display: inline-flex;
   align-items: center;
