@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Landmark, ChevronDown, ShieldCheck, Sparkles, Volume2, HelpCircle, RefreshCw, Send, Copy, CheckCircle2, Loader2, X } from 'lucide-react';
+import { Landmark, ChevronDown, ShieldCheck, Sparkles, Volume2, HelpCircle, Send, Copy, CheckCircle2, Loader2, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { parseQuestionDrafts } from '../../services/questionDrafts';
 import { generateStaffDraft, staffDraftRetry } from '../../services/staffAiApi';
@@ -7,6 +7,11 @@ import ArtifactThumbnail from '../artifacts/ArtifactThumbnail';
 import { mediaApi, uploadMedia } from '../../services/mediaApi';
 import { findContentWarnings, inappropriateContentWarning } from '../../utils/contentModeration';
 import NarrationPreview from './NarrationPreview';
+
+const DRAFT_LANGUAGES = [
+  { code: 'vi', label: 'Tiếng Việt', shortLabel: 'VI' },
+  { code: 'en', label: 'English', shortLabel: 'EN' },
+];
 
 export default function AIContentStudio(props) {
   const app = useApp();
@@ -18,182 +23,195 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const available = artifacts.filter(a => String(a.museumId) === String(currentMuseum?.id) && Number.isSafeInteger(Number(a.id)) && Number(a.id) > 0);
   const [artifactId, setArtifactId] = useState(String(available.find(a => String(a.id) === String(initialArtifact?.id))?.id || available[0]?.id || ''));
   const artifact = available.find(a => String(a.id) === artifactId);
-  const [languageCode, setLanguageCode] = useState('vi');
+  const [activeLanguage, setActiveLanguage] = useState('vi');
   const [mode, setMode] = useState(initialMode);
   const [sourceText, setSourceText] = useState('');
   const [count, setCount] = useState(5), [difficulty, setDifficulty] = useState('medium');
-  const [output, setOutput] = useState(''), [title, setTitle] = useState('');
-  const [source, setSource] = useState(null), [evidence, setEvidence] = useState([]);
-  const [narrationAudio, setNarrationAudio] = useState(null);
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saving, setSaving] = useState(false), [submitted, setSubmitted] = useState(false);
+  const [outputs, setOutputs] = useState({ vi: '', en: '' });
+  const [titles, setTitles] = useState({ vi: '', en: '' });
+  const [sources, setSources] = useState({ vi: null, en: null });
+  const [evidenceByLanguage, setEvidenceByLanguage] = useState({ vi: [], en: [] });
+  const [narrationAudioByLanguage, setNarrationAudioByLanguage] = useState({ vi: null, en: null });
+  const [submittedLanguages, setSubmittedLanguages] = useState([]);
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState('');
   const [currentStep, setCurrentStep] = useState(1);
   const activeRequest = useRef(null);
-  const submissionAttempt = useRef(null);
+  const submissionAttempt = useRef({});
   const submitLock = useRef(false);
-  const contentWarnings = mode === 'quiz' ? findContentWarnings(title, output) : [];
-  let currentQuizDrafts = [];
-  if (mode === 'quiz' && output.trim()) {
+  const output = outputs[activeLanguage];
+  const title = titles[activeLanguage];
+  const source = sources[activeLanguage];
+  const evidence = evidenceByLanguage[activeLanguage];
+  const narrationAudio = narrationAudioByLanguage[activeLanguage];
+  const currentQuizDraftsByLanguage = Object.fromEntries(DRAFT_LANGUAGES.map(({ code }) => {
     try {
-      const parsed = JSON.parse(output);
-      if (Array.isArray(parsed)) currentQuizDrafts = parsed.filter(item => typeof item?.question === 'string' && item.question.trim());
-    } catch { /* Invalid edited JSON will be handled when opening the question bank. */ }
-  }
-  const canContinueQuiz = currentQuizDrafts.length > 0 && currentQuizDrafts.length < count;
+      const parsed = JSON.parse(outputs[code] || '');
+      return [code, Array.isArray(parsed) ? parsed.filter(item => typeof item?.question === 'string' && item.question.trim()) : []];
+    } catch { return [code, []]; }
+  }));
+  const incompleteLanguages = DRAFT_LANGUAGES.filter(({ code }) => mode === 'quiz'
+    ? currentQuizDraftsByLanguage[code].length < count
+    : !outputs[code].trim());
+  const hasAnyOutput = DRAFT_LANGUAGES.some(({ code }) => outputs[code].trim());
+  const canContinue = hasAnyOutput && incompleteLanguages.length > 0;
+  const submitted = submittedLanguages.includes(activeLanguage);
+  const contentWarnings = mode === 'quiz'
+    ? DRAFT_LANGUAGES.flatMap(({ code }) => findContentWarnings(...currentQuizDraftsByLanguage[code].map(q => `${q.question} ${q.explanation || ''} ${(q.options || []).join(' ')}`)))
+    : [];
   useEffect(() => () => activeRequest.current?.abort(), []);
   const allowed = ['administrator', 'museumStaff'].includes(currentRole);
 
-  function invalidate() { setOutput(''); setTitle(''); setSource(null); setEvidence([]); setNarrationAudio(null); setError(''); setSubmitted(false); setProgress(''); setCurrentStep(1); }
+  function invalidate() {
+    setOutputs({ vi: '', en: '' }); setTitles({ vi: '', en: '' }); setSources({ vi: null, en: null });
+    setEvidenceByLanguage({ vi: [], en: [] }); setNarrationAudioByLanguage({ vi: null, en: null });
+    setError(''); setSubmittedLanguages([]); setProgress(''); setCurrentStep(1);
+  }
+
+  async function requestDraftWithRetry(options, signal, languageLabel) {
+    let transientRetries = 0;
+    let busyRetries = 0;
+    while (true) {
+      try {
+        return await generateStaffDraft(artifact.id, options, signal);
+      } catch (requestError) {
+        if (signal.aborted) throw requestError;
+        const retry = staffDraftRetry(requestError);
+        const canRetry = retry === 'busy' ? busyRetries < 3 : retry === 'retry' && transientRetries < 2;
+        if (!canRetry) throw requestError;
+        if (retry === 'busy') {
+          busyRetries++;
+          setProgress(`Space đang bận khi tạo ${languageLabel}; thử lại sau ${busyRetries * 5}s…`);
+        } else {
+          transientRetries++;
+          setProgress(`Kết nối tạo ${languageLabel} gặp lỗi tạm thời; thử lại lần ${transientRetries}/2…`);
+        }
+        await new Promise(resolve => {
+          const timer = setTimeout(done, retry === 'busy' ? busyRetries * 5000 : transientRetries * 1200);
+          function done() {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', done);
+            resolve();
+          }
+          signal.addEventListener('abort', done, { once: true });
+        });
+        if (signal.aborted) throw requestError;
+      }
+    }
+  }
 
   async function generate() {
     if (!artifact || busy || !allowed) return;
     const controller = new AbortController(); activeRequest.current = controller;
-    const targetCount = mode === 'quiz' ? count : 1;
-    const previousDrafts = mode === 'quiz' && output.trim() && currentQuizDrafts.length < targetCount
-      ? currentQuizDrafts
-      : [];
-    const continuingQuiz = previousDrafts.length > 0;
-    if (continuingQuiz) {
+    const resume = canContinue;
+    const startingOutputs = resume ? outputs : { vi: '', en: '' };
+    const startingQuizDrafts = resume ? currentQuizDraftsByLanguage : { vi: [], en: [] };
+    if (resume) {
       setError('');
       setProgress('');
     } else {
       invalidate();
     }
-    setBusy(true); setCurrentStep(continuingQuiz ? 3 : 1);
-    const drafts = [...previousDrafts];
-    let lastItemError;
+    setBusy(true); setCurrentStep(resume ? 3 : 1);
+    const failures = [];
     try {
-      if (mode === 'quiz' && targetCount > 1) {
-        setCurrentStep(3);
-        const remainingCount = targetCount - drafts.length;
-        setProgress(continuingQuiz
-          ? `Đang tạo tiếp ${remainingCount} câu còn thiếu (${drafts.length}/${targetCount} đã có)…`
-          : `Đang tạo cả bộ ${targetCount} câu hỏi trong một lượt AI…`);
-        const response = await generateStaffDraft(artifact.id, {
-          mode, count: remainingCount, languageCode, sourceText, audience: 'general', tone: 'vivid', difficulty,
-          excludeQuestions: drafts.map(draft => draft.question),
-        }, controller.signal);
+      for (const { code, label, shortLabel } of DRAFT_LANGUAGES) {
         if (controller.signal.aborted) return;
-        const set = response.draft;
-        drafts.push(...set.questions);
-        setSource(response.source);
-        setEvidence(previous => [...previous, ...set.questions.map(question => question.evidenceQuote)]);
-        setTitle(`Câu hỏi về ${artifact.name}`);
-        setOutput(JSON.stringify(drafts.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2));
-        if (!set.complete) lastItemError = new Error('AI chưa tạo đủ câu trong lượt này.');
-      } else {
-        let attempts = 0;
-        let busyRetries = 0;
-        const maxAttempts = targetCount === 1 ? 3 : targetCount + 4;
-        const maxBusyRetries = 6; // max ~30s wait for busy model
-        while (drafts.length < targetCount && attempts < maxAttempts) {
-          attempts++;
-          setCurrentStep(drafts.length === 0 ? 2 : 3);
-          setProgress(mode === 'quiz' ? `Đang tạo câu đố ${drafts.length + 1}/${targetCount}…` : 'Đang soạn bản thuyết minh…');
-          try {
-            // Small delay between sequential quiz calls so the model lock has time to release
-            if (drafts.length > 0 && mode === 'quiz') {
-              await new Promise(r => setTimeout(r, 1500));
-              if (controller.signal.aborted) return;
-            }
-            const response = await generateStaffDraft(artifact.id, {
-              mode, languageCode, sourceText, audience: 'general', tone: 'vivid', difficulty, excludeQuestions: drafts.map(d => d.question),
-            }, controller.signal);
+        let drafts = [];
+        if (mode === 'quiz') drafts = startingQuizDrafts[code];
+        else if (startingOutputs[code].trim()) continue;
+        if (mode === 'quiz' && drafts.length >= count) continue;
+
+        try {
+          setCurrentStep(2);
+          if (mode === 'quiz') {
+            const remainingCount = count - drafts.length;
+            setCurrentStep(3);
+            setProgress(`${resume ? 'Đang tạo tiếp' : 'Đang tạo'} ${label}: ${remainingCount} câu còn thiếu (${drafts.length}/${count} đã có)…`);
+            const response = await requestDraftWithRetry({
+              mode, count: remainingCount, languageCode: code, sourceText, audience: 'general', tone: 'vivid', difficulty,
+              excludeQuestions: drafts.map(draft => draft.question),
+            }, controller.signal, label);
             if (controller.signal.aborted) return;
-            if (mode === 'quiz' && drafts.some(d => d.question.normalize('NFC').trim().toLocaleLowerCase('vi').replace(/\s+/g, ' ') === response.draft.question.normalize('NFC').trim().toLocaleLowerCase('vi').replace(/\s+/g, ' '))) {
-              const duplicate = new Error('AI trả lại câu hỏi đã có. Hãy tạo lại hoặc bổ sung tư liệu.');
-              duplicate.retryable = true;
-              throw duplicate;
-            }
-            busyRetries = 0; // reset on success
-            drafts.push(response.draft);
-            setSource(response.source);
-            setEvidence(drafts.flatMap(d => mode === 'quiz' ? [d.evidenceQuote] : d.evidenceQuotes || []));
-            setTitle(response.draft.title || `Câu hỏi về ${artifact.name}`);
-            setOutput(mode === 'quiz' ? JSON.stringify(drafts.map(d => ({ question: d.question, options: d.options, correctIndex: d.correctIndex, explanation: d.explanation })), null, 2) : response.draft.narrationText);
-          } catch (itemErr) {
+            const set = response.draft;
+            drafts = [...drafts, ...set.questions];
+            setOutputs(previous => ({ ...previous, [code]: JSON.stringify(drafts.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2) }));
+            setTitles(previous => ({ ...previous, [code]: `Câu hỏi về ${artifact.name}` }));
+            setSources(previous => ({ ...previous, [code]: response.source }));
+            setEvidenceByLanguage(previous => ({ ...previous, [code]: [...previous[code], ...set.questions.map(question => question.evidenceQuote)] }));
+            if (drafts.length < count) failures.push(`${shortLabel}: mới có ${drafts.length}/${count} câu.`);
+          } else {
+            setCurrentStep(3);
+            setProgress(`${resume ? 'Đang tạo tiếp' : 'Đang soạn'} bản ${label}…`);
+            const response = await requestDraftWithRetry({
+              mode, languageCode: code, sourceText, audience: 'general', tone: 'vivid', difficulty, excludeQuestions: [],
+            }, controller.signal, label);
             if (controller.signal.aborted) return;
-            lastItemError = itemErr;
-            const retry = staffDraftRetry(itemErr);
-            if (retry === 'stop') {
-              if (drafts.length) break;
-              throw itemErr;
-            }
-            if (retry === 'busy' && busyRetries < maxBusyRetries) {
-              busyRetries++;
-              attempts--; // don't count busy-retry as a real attempt
-              setProgress(mode === 'quiz' ? `Model đang bận, thử lại sau ${busyRetries * 5}s… (câu ${drafts.length + 1}/${targetCount})` : 'Model đang bận, thử lại…');
-              await new Promise(r => setTimeout(r, busyRetries * 5000));
-              if (controller.signal.aborted) return;
-              continue;
-            }
-            if (retry === 'busy') {
-              if (drafts.length) break;
-              throw itemErr;
-            }
-            busyRetries = 0;
-            console.warn(`Lần thử ${attempts} cho câu ${drafts.length + 1} chưa đạt căn cứ:`, itemErr.message);
-            if (attempts >= maxAttempts && !drafts.length) {
-              throw itemErr;
-            }
+            setOutputs(previous => ({ ...previous, [code]: response.draft.narrationText }));
+            setTitles(previous => ({ ...previous, [code]: response.draft.title || artifact.name }));
+            setSources(previous => ({ ...previous, [code]: response.source }));
+            setEvidenceByLanguage(previous => ({ ...previous, [code]: response.draft.evidenceQuotes || [] }));
           }
+        } catch (languageError) {
+          if (controller.signal.aborted) return;
+          failures.push(`${shortLabel}: ${languageError.message}`);
         }
       }
-      if (drafts.length > 0) {
-        setCurrentStep(4);
-        showToast(mode === 'quiz' ? `Đã tạo ${drafts.length}/${targetCount} câu hỏi nháp. Cần kiểm tra trước khi lưu.` : 'Đã tạo bản nháp AI.');
-        if (drafts.length < targetCount) {
-          setError(`Mới tạo ${drafts.length}/${targetCount} câu hỏi. Bộ câu hỏi chưa hoàn tất. Bấm “Tạo tiếp ${targetCount - drafts.length} câu hỏi” để AI bổ sung phần còn thiếu.${lastItemError ? ` ${lastItemError.message}` : ''}`);
-        }
-      } else {
-        throw new Error('Chưa thể tạo câu hỏi nào từ tư liệu này. Hãy bổ sung tư liệu cụ thể hơn.');
-      }
+
+      setCurrentStep(4);
+      if (failures.length) setError(`Chưa tạo đủ hai ngôn ngữ. ${failures.join(' ')} Nội dung đã tạo được giữ lại; bấm “Tạo tiếp” để thử phần còn thiếu.`);
+      else if (mode === 'quiz') showToast(`Đã tạo ${count} câu hỏi tiếng Việt và ${count} câu hỏi English. Hãy kiểm tra trước khi lưu.`);
+      else showToast('Đã tạo bản thuyết minh tiếng Việt và English. Hãy kiểm tra từng bản trước khi gửi.');
     } catch (e) {
-      if (!controller.signal.aborted) setError(`${drafts.length && mode === 'quiz' ? `Đã tạo ${drafts.length}/${count} câu. ` : ''}${e.message}`);
+      if (!controller.signal.aborted) setError(e.message);
     } finally {
       if (activeRequest.current === controller) { setBusy(false); setProgress(''); activeRequest.current = null; }
     }
   }
 
   async function submit() {
-    if (!output.trim() || !artifact || busy || saving || submitted || submitLock.current) return;
+    const hasOutputToSubmit = mode === 'quiz' ? DRAFT_LANGUAGES.some(({ code }) => outputs[code].trim()) : Boolean(output.trim());
+    if (!hasOutputToSubmit || !artifact || busy || saving || submitted || submitLock.current) return;
     if (contentWarnings.length) {
       setError(inappropriateContentWarning);
       return;
     }
     if (mode === 'quiz') {
-      try { onOpenQuestionBank?.({ artifactId: artifact.id, drafts: parseQuestionDrafts(output, languageCode) }); }
+      try {
+        const drafts = DRAFT_LANGUAGES.flatMap(({ code }) => outputs[code].trim() ? parseQuestionDrafts(outputs[code], code) : []);
+        onOpenQuestionBank?.({ artifactId: artifact.id, drafts });
+      }
       catch (e) { setError(e.message); }
       return;
     }
     submitLock.current = true;
     setSaving(true); setError('');
-    const fingerprint = JSON.stringify([artifact.id, languageCode, title.trim(), output]);
-    if (submissionAttempt.current?.fingerprint !== fingerprint || submissionAttempt.current?.audioBlob !== narrationAudio) {
-      submissionAttempt.current = { fingerprint, audioBlob: narrationAudio, id: crypto.randomUUID(), audio: null };
+    const fingerprint = JSON.stringify([artifact.id, activeLanguage, title.trim(), output]);
+    if (submissionAttempt.current[activeLanguage]?.fingerprint !== fingerprint || submissionAttempt.current[activeLanguage]?.audioBlob !== narrationAudio) {
+      submissionAttempt.current[activeLanguage] = { fingerprint, audioBlob: narrationAudio, id: crypto.randomUUID(), audio: null };
     }
-    const attempt = submissionAttempt.current;
+    const attempt = submissionAttempt.current[activeLanguage];
     let uploadedAudio;
     try {
       uploadedAudio = attempt.audio;
       if (narrationAudio && !uploadedAudio) {
         const form = new FormData();
-        form.append('file', narrationAudio, `artifact-${artifact.id}-narration-${languageCode}.wav`);
+        form.append('file', narrationAudio, `artifact-${artifact.id}-narration-${activeLanguage}.wav`);
         form.append('title', title.trim());
         form.append('mediaType', 'audio');
-        form.append('languageCode', languageCode);
+        form.append('languageCode', activeLanguage);
         form.append('sortOrder', '0');
         uploadedAudio = await uploadMedia(`artifacts/${artifact.id}/media`, form);
         if (!uploadedAudio?.fileUrl) throw new Error('Đã tải audio nhưng máy chủ không trả về đường dẫn tệp.');
         attempt.audio = uploadedAudio;
       }
-      const result = await submitToCuration({ targetArtifactId: artifact.id, title: title.trim(), proposedContent: output, narrationText: output, audioUrl: uploadedAudio?.fileUrl, languageCode, submissionId: attempt.id, isAiGenerated: true }, { notifyError: false });
-      if (result.success) setSubmitted(true);
+      const result = await submitToCuration({ targetArtifactId: artifact.id, title: title.trim(), proposedContent: output, narrationText: output, audioUrl: uploadedAudio?.fileUrl, languageCode: activeLanguage, submissionId: attempt.id, isAiGenerated: true }, { notifyError: false });
+      if (result.success) setSubmittedLanguages(previous => [...new Set([...previous, activeLanguage])]);
       else {
         // A lost response may follow a successful commit. Never delete its audio blindly.
         if (uploadedAudio?.id && !result.outcomeUnknown) {
           await mediaApi(`artifacts/${artifact.id}/media/${uploadedAudio.id}`, { method: 'DELETE' }).catch(() => {});
-          submissionAttempt.current = null;
+          delete submissionAttempt.current[activeLanguage];
         }
         setError(result.error);
       }
@@ -213,27 +231,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     {!available.length ? <div className="card business-card">Bảo tàng chưa có hiện vật đã lưu. Hãy tạo hiện vật và bổ sung tư liệu trước.</div> : <div className="business-grid" style={{ alignItems: 'start' }}>
       <section className="card business-card">
         <h2>Cấu hình bản nháp</h2>
-        <div className="form-group">
-          <span className="form-label" id="studio-language-label">Ngôn ngữ bản nháp</span>
-          <div className="business-actions studio-language-options" role="group" aria-labelledby="studio-language-label">
-            {[{ code: 'vi', label: 'Tiếng Việt' }, { code: 'en', label: 'English' }].map(({ code, label }) => (
-              <button
-                key={code}
-                type="button"
-                className={`btn ${languageCode === code ? 'btn-primary' : 'btn-secondary'}`}
-                aria-pressed={languageCode === code}
-                disabled={busy || saving}
-                onClick={() => {
-                  if (languageCode === code) return;
-                  setLanguageCode(code);
-                  invalidate();
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <div className="form-group"><span className="form-label">Ngôn ngữ bản nháp</span><p style={{ margin: 0 }}>Mỗi lần bấm, AI tự soạn cả Tiếng Việt và English. Bạn xem, chỉnh sửa và gửi duyệt từng bản ở khung bên phải.</p></div>
         <div className="form-group"><label className="form-label" htmlFor="studio-artifact">Hiện vật</label>{studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
           <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving} onChange={e => { setArtifactId(e.target.value); setSourceText(''); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
         {!studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
@@ -241,7 +239,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         {studioLayout && <span className="studio-mode-label">Loại nội dung</span>}
         <div className="business-actions studio-modes" style={{ marginBottom: 16 }}>{[{ id: 'narration', label: 'Thuyết minh âm thanh', Icon: Volume2 }, { id: 'quiz', label: 'Bộ câu hỏi trắc nghiệm', Icon: HelpCircle }].map(({ id, label, Icon }) => <button key={id} className={`btn ${mode === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={mode === id} disabled={busy || saving} onClick={() => { setMode(id); invalidate(); }}><Icon size={16} />{label}</button>)}</div>
         {mode === 'quiz' && <>
-          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số lượng câu hỏi</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>Nếu AI tạo chưa đủ, hệ thống giữ các câu đã có để kiểm tra và cho phép tạo tiếp số câu còn thiếu.</small></div>
+          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số câu hỏi mỗi ngôn ngữ</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>AI tạo số câu đã chọn cho cả Tiếng Việt và English. Nếu tạo thiếu, hệ thống giữ câu đã có và cho phép tạo tiếp phần còn thiếu.</small></div>
           <div className="form-group"><label className="form-label" htmlFor="studio-difficulty">Độ khó</label><select id="studio-difficulty" className="form-select" value={difficulty} disabled={busy || saving} onChange={e => { setDifficulty(e.target.value); invalidate(); }}><option value="easy">Dễ</option><option value="medium">Trung bình</option><option value="hard">Thử thách</option></select></div>
         </>}
         <div className="form-group">
@@ -255,7 +253,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <button className="btn btn-gold" disabled={busy || saving || !artifact} onClick={generate}>
             {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
-            {busy ? (canContinueQuiz ? `Đang tạo tiếp (${currentQuizDrafts.length}/${count})…` : 'Đang tạo bản nháp…') : canContinueQuiz ? `Tạo tiếp ${count - currentQuizDrafts.length} câu hỏi` : mode === 'quiz' && currentQuizDrafts.length >= count ? 'Tạo lại bộ câu hỏi bằng AI' : 'Sinh nội dung bằng AI'}
+            {busy ? (resume ? 'Đang tạo tiếp phần còn thiếu…' : 'Đang tạo bản song ngữ…') : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => mode === 'quiz' ? `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu` : shortLabel).join(' + ')}` : hasAnyOutput ? 'Tạo lại cả hai bản' : 'Sinh nội dung song ngữ bằng AI'}
           </button>
           {busy && (
             <button
@@ -272,6 +270,15 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       </section>
       <section className="card business-card"><h2>Bản nháp để kiểm tra</h2>
         {error && <p role="alert" style={{ color: 'var(--color-burgundy-700)' }}>{error}</p>}
+        {!busy && hasAnyOutput && <div className="business-actions studio-language-options" role="group" aria-label="Chọn bản ngôn ngữ để xem và chỉnh sửa">
+          {DRAFT_LANGUAGES.map(({ code, label, shortLabel }) => {
+            const ready = mode === 'quiz' ? currentQuizDraftsByLanguage[code].length > 0 : Boolean(outputs[code].trim());
+            const sent = submittedLanguages.includes(code);
+            return <button key={code} type="button" className={`btn ${activeLanguage === code ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={activeLanguage === code} onClick={() => setActiveLanguage(code)}>
+              {shortLabel} · {label}{ready ? mode === 'quiz' ? ` (${currentQuizDraftsByLanguage[code].length}/${count})` : ' · Đã tạo' : ' · Chưa tạo'}{sent ? ' · Đã gửi' : ''}
+            </button>;
+          })}
+        </div>}
         {busy ? (
           <div style={{
             background: 'var(--color-paper-card, #FAF6EE)',
@@ -369,18 +376,18 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               )}
             </div>
           </div>
-        ) : !output && mode === 'quiz' ? (
-          <p>Chọn hiện vật, kiểm tra tư liệu rồi bấm “Sinh nội dung bằng AI”. Tạo bản nháp chưa lưu hoặc xuất bản dữ liệu.</p>
+        ) : !output && mode === 'quiz' && !hasAnyOutput ? (
+          <p>Chọn hiện vật, kiểm tra tư liệu rồi bấm “Sinh nội dung song ngữ bằng AI”. AI sẽ tạo bộ câu hỏi tiếng Việt và English để bạn kiểm tra.</p>
         ) : (
           <>
-            {!output && <p>Nhập bản thuyết minh để nghe trực tiếp hoặc dùng AI soạn từ tư liệu. Nội dung chưa được lưu hay xuất bản.</p>}
-            {mode === 'narration' && <div className="form-group"><label className="form-label" htmlFor="studio-title">Tiêu đề bản nháp</label><input id="studio-title" className="form-input" maxLength={200} value={title} disabled={busy || saving} onChange={e => { setTitle(e.target.value); setSubmitted(false); }} /></div>}
-            <label className="form-label" htmlFor="studio-output">Nội dung bản nháp</label><textarea id="studio-output" className="form-input" rows={studioLayout ? 7 : 17} value={output} disabled={busy || saving} onChange={e => { setOutput(e.target.value); setNarrationAudio(null); setSubmitted(false); }} style={{ fontFamily: mode === 'quiz' ? 'monospace' : 'inherit', lineHeight: 1.65 }} />
+            {!output && <p>Bản {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} chưa được tạo. Bấm nút bên trái để tạo hoặc tiếp tục tạo song ngữ.</p>}
+            {mode === 'narration' && <div className="form-group"><label className="form-label" htmlFor="studio-title">Tiêu đề bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><input id="studio-title" className="form-input" maxLength={200} value={title} disabled={busy || saving} onChange={e => { setTitles(previous => ({ ...previous, [activeLanguage]: e.target.value })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} /></div>}
+            <label className="form-label" htmlFor="studio-output">Nội dung bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><textarea id="studio-output" className="form-input" rows={studioLayout ? 7 : 17} value={output} disabled={busy || saving} onChange={e => { setOutputs(previous => ({ ...previous, [activeLanguage]: e.target.value })); setNarrationAudioByLanguage(previous => ({ ...previous, [activeLanguage]: null })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} style={{ fontFamily: mode === 'quiz' ? 'monospace' : 'inherit', lineHeight: 1.65 }} />
             {contentWarnings.length > 0 && <div role="alert" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: '1px solid #F0B44D', background: '#FFF8E8', color: '#7A3E00', fontSize: '.84rem' }}><strong>Phát hiện nội dung cần chỉnh sửa:</strong><ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{contentWarnings.map(warning => <li key={warning}>{warning}</li>)}</ul><div style={{ marginTop: 6 }}>{inappropriateContentWarning}</div></div>}
             <p className="studio-warning">{studioLayout && <ShieldCheck size={16} />} AI có thể diễn giải sai. Hãy đối chiếu tên, niên đại, chất liệu và đáp án trước khi gửi.</p>
-            {mode === 'narration' && <NarrationPreview key={`${artifactId}:${languageCode}:${output}`} languageCode={languageCode} artifactId={artifact.id} text={output} disabled={busy || saving} onAudioGenerated={setNarrationAudio} />}
+            {mode === 'narration' && DRAFT_LANGUAGES.map(({ code }) => <div key={`preview-${code}`} hidden={activeLanguage !== code}><NarrationPreview key={`${artifactId}:${code}:${outputs[code]}`} languageCode={code} artifactId={artifact.id} text={outputs[code]} disabled={busy || saving} active={activeLanguage === code} onAudioGenerated={blob => setNarrationAudioByLanguage(previous => ({ ...previous, [code]: blob }))} /></div>)}
             {(!studioLayout || source?.text || evidence.length > 0) && <details><summary>Tư liệu và đoạn trích AI tham khảo</summary>{source?.contentVersionId && <p>Nội dung đã xuất bản · Phiên bản {source.versionNo}</p>}<p style={{ whiteSpace: 'pre-wrap' }}>{source?.text}</p>{[...new Set(evidence)].map((q, i) => <blockquote key={i}>{q}</blockquote>)}</details>}
-            <div className="business-actions" style={{ marginTop: 16 }}><button className="btn btn-secondary" onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép</button><button className="btn btn-primary" disabled={busy || saving || submitted || !output.trim() || contentWarnings.length > 0 || (mode === 'narration' && !title.trim())} onClick={submit}><Send size={16} />{submitted ? 'Đã gửi chờ thẩm định' : saving ? 'Đang gửi…' : mode === 'quiz' ? 'Chỉnh sửa & lưu vào Ngân hàng câu hỏi' : 'Gửi sang Hàng đợi Kiểm duyệt'}</button></div>
+            <div className="business-actions" style={{ marginTop: 16 }}><button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép bản này</button><button className="btn btn-primary" disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim())) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button></div>
           </>
         )}
       </section>

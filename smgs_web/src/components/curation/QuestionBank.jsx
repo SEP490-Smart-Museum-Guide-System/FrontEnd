@@ -98,7 +98,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
         </div>
         {imported.drafts.map((draft, index) => (
           <div className="business-actions" key={index} style={{ marginBottom: 8, padding: '8px 12px', background: 'rgba(196,164,130,0.08)', borderRadius: 8 }}>
-            <span style={{ flex: 1 }}><strong>Câu {index + 1}:</strong> {draft.content}{findContentWarnings(draft.content, draft.explanation, ...(draft.options || []).map(o => o.content)).length > 0 && <span role="alert" style={{ display: 'block', color: '#9A3412', marginTop: 4 }}>⚠ {findContentWarnings(draft.content, draft.explanation, ...(draft.options || []).map(o => o.content)).join(' ')} Hãy chỉnh sửa trước khi lưu.</span>}</span>
+            <span style={{ flex: 1 }}><strong>Câu {index + 1} · {draft.languageCode === 'en' ? 'English' : 'Tiếng Việt'}:</strong> {draft.content}{findContentWarnings(draft.content, draft.explanation, ...(draft.options || []).map(o => o.content)).length > 0 && <span role="alert" style={{ display: 'block', color: '#9A3412', marginTop: 4 }}>⚠ {findContentWarnings(draft.content, draft.explanation, ...(draft.options || []).map(o => o.content)).join(' ')} Hãy chỉnh sửa trước khi lưu.</span>}</span>
             <button className="btn btn-secondary btn-sm" disabled={savedDrafts.includes(index) || batchBusy} onClick={() => setModal({ type: 'question', draft, draftIndex: index })}>
               {savedDrafts.includes(index) ? '✓ Đã lưu câu' : 'Chỉnh sửa & lưu'}
             </button>

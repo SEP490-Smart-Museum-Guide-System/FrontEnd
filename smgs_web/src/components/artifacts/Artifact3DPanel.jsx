@@ -366,7 +366,7 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Alert Messages */}
       {error && <p role="alert" className="business-error">{error}</p>}
-      {job?.error && !uploading && <p role={job.status === 'FAILED' ? 'alert' : 'status'} className="business-error">{job.error}</p>}
+      {job?.error && !uploading && <p role={job.status === 'FAILED' ? 'alert' : 'status'} className="business-error">{job.error}{job.status === 'FAILED' && (model || savedUrl) && <><br />Lỗi thuộc tác vụ dựng mới; model 3D đang lưu của hiện vật vẫn được giữ nguyên.</>}</p>}
       {canManage && needsJobCheck && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={checkReceived}><RefreshCw size={14} /> Kiểm tra job đã nhận</button>}
       {message && (
         <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '8px' }}>

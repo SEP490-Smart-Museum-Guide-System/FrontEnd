@@ -5,7 +5,7 @@ import { createSpeechPreview } from '../../services/speechPreviewApi.js';
 const WAVE_DELAYS = [0.1, 0.35, 0.2, 0.5, 0.15, 0.4, 0.25, 0.6, 0.3, 0.45, 0.2, 0.55, 0.1, 0.35, 0.5, 0.25];
 
 // Parent remounts this player when the edited script/artifact changes.
-export default function NarrationPreview({ artifactId, text, languageCode = 'vi', disabled = false, onAudioGenerated }) {
+export default function NarrationPreview({ artifactId, text, languageCode = 'vi', disabled = false, active = true, onAudioGenerated }) {
   const voiceLabel = languageCode === 'en' ? 'tiếng Anh' : 'tiếng Việt';
   const [url, setUrl] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
@@ -19,6 +19,12 @@ export default function NarrationPreview({ artifactId, text, languageCode = 'vi'
     audio.current?.pause();
     if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
   }, []);
+  useEffect(() => {
+    if (!active && audio.current && !audio.current.paused) {
+      audio.current.pause();
+      setPlaying(false);
+    }
+  }, [active]);
 
   async function generate() {
     if (busy || disabled || !text.trim()) return;
