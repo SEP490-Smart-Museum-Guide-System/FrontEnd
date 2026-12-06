@@ -266,8 +266,11 @@ body:has(.app-container:is([data-role="administrator"], [data-role="museumStaff"
 .admin-studio > .business-grid { display: grid; grid-template-columns: minmax(0,1.04fr) minmax(0,1fr); gap: 16px; }
 .admin-studio .business-card { padding: 20px; min-width: 0; }
 .admin-studio .business-card h2 { margin: 0 0 12px; }
-.admin-studio .business-card:first-child { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-.admin-studio .business-card:first-child > :not(.form-group), .admin-studio .form-group:has(#studio-source) { grid-column: 1 / -1; }
+.admin-studio .studio-ai-config { display: grid; gap: 12px; }
+.admin-studio > .form-group:has(#studio-artifact) { grid-column: 1 / -1; width: min(100%, 28rem); margin-top: 16px; }
+.studio-manual-form { display: grid; gap: 8px; margin-top: 18px; }
+.studio-manual-form + .studio-manual-form { border-top: 1px solid var(--admin-control); padding-top: 18px; }
+
 .admin-studio .form-group { min-width: 0; margin: 0; }
 .admin-studio .form-group:has(#studio-artifact) { position: relative; }
 .admin-studio .form-group:has(#studio-artifact) img { position: absolute; bottom: 8px; left: 10px; height: 28px !important; width: 28px; margin: 0 !important; pointer-events: none; }
@@ -290,7 +293,7 @@ body:has(.app-container:is([data-role="administrator"], [data-role="museumStaff"
   .admin-studio > .studio-museum { grid-column: 1 / -1; grid-row: auto; justify-self: start; margin-top: 12px; }
 }
 @media(max-width: 540px) {
-  .admin-studio .business-card:first-child { grid-template-columns: 1fr; }
+  .admin-studio .studio-ai-config { grid-template-columns: 1fr; }
 }
 
 .artifact-create fieldset.form-group { padding: 0; border: 0; }
@@ -360,3 +363,10 @@ body:has(.app-container:is([data-role="administrator"], [data-role="museumStaff"
   margin-bottom: 10px;
 }
 .question-bank-column-heading h3 { margin: 0; }
+
+.artifact-version-history { padding: 16px; }
+.artifact-version-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.artifact-version-controls label, .artifact-version-editor label { display: grid; gap: 4px; font-weight: 600; }
+.artifact-version-history h5 { font-size: 1rem; }
+.artifact-version-history article p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 16px; }
+.artifact-version-editor { display: grid; gap: 12px; }
