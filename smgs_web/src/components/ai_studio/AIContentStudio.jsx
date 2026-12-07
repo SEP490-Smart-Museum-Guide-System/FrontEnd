@@ -47,6 +47,12 @@ const DB_STATUS_LABELS = {
   archived: 'Đã lưu trữ',
 };
 
+function nextValidQuizCount(remaining) {
+  if (remaining >= 5) return 5;
+  if (remaining >= 3) return 3;
+  return 1;
+}
+
 async function sendNarration({ artifact, languageCode, title, output, narrationAudio, existingAudioUrl = null, submissionAttempt, submitToCuration, isAiGenerated }) {
   const fingerprint = JSON.stringify([artifact.id, languageCode, title.trim(), output, existingAudioUrl || '']);
   if (submissionAttempt.current[languageCode]?.fingerprint !== fingerprint || submissionAttempt.current[languageCode]?.audioBlob !== narrationAudio) {
@@ -214,6 +220,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [mode, setMode] = useState(initialMode);
   const [sourceOverride, setSourceOverride] = useState({ key: '', value: '' });
   const [count, setCount] = useState(5), [difficulty, setDifficulty] = useState('medium');
+  const [quizLanguageScope, setQuizLanguageScope] = useState('both');
+  const [viQuizSources, setViQuizSources] = useState([]);
   const [outputs, setOutputs] = useState({ vi: '', en: '' });
   const [titles, setTitles] = useState({ vi: '', en: '' });
   const [sources, setSources] = useState({ vi: null, en: null });
@@ -281,6 +289,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     setOutputs({ vi: '', en: '' }); setTitles({ vi: '', en: '' }); setSources({ vi: null, en: null });
     setEvidenceByLanguage({ vi: [], en: [] }); setNarrationAudioByLanguage({ vi: null, en: null });
     setSpeechErrorsByLanguage({ vi: '', en: '' });
+    setViQuizSources([]);
     setRequestedLanguages(['vi', 'en']);
     setError(''); setSubmittedLanguages([]); setProgress(''); setCurrentStep(1);
   }
@@ -367,14 +376,20 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         || (outputs[code].trim() === narrationTextOf(version) && version?.audioUrl));
       return !text || !hasAudio;
     };
+    const quizSelectedLanguages = quizLanguageScope === 'both'
+      ? DRAFT_LANGUAGES
+      : DRAFT_LANGUAGES.filter(({ code }) => code === quizLanguageScope);
     const plannedLanguages = effectiveMode === 'narration' && !force
       ? DRAFT_LANGUAGES.filter(({ code }) => languageNeedsWork(code))
-      : DRAFT_LANGUAGES;
+      : quizSelectedLanguages;
     const languagesToRun = isSingleLanguage
       ? plannedLanguages.filter(({ code }) => code === onlyLanguage)
       : effectiveMode === 'quiz'
-        ? (canContinue ? targetDraftLanguages : DRAFT_LANGUAGES)
+        ? (canContinue ? targetDraftLanguages : quizSelectedLanguages)
         : (canContinue ? targetDraftLanguages : plannedLanguages);
+    if (effectiveMode === 'quiz' && languagesToRun.length === 1) {
+      setActiveLanguage(languagesToRun[0].code);
+    }
     if (!languagesToRun.length) {
       showToast(isSingleLanguage
         ? `Bản ${onlyLanguage === 'en' ? 'English' : 'tiếng Việt'} đã có nội dung và audio.`
@@ -387,6 +402,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     const generatedOutputs = { ...startingOutputs };
     const startingAudio = resume ? narrationAudioByLanguage : { vi: null, en: null };
     const startingQuizDrafts = resume ? currentQuizDraftsByLanguage : { vi: [], en: [] };
+    let viSourcePool = resume ? [...viQuizSources] : [];
     // When generating English for an artifact that only has a pending/non-published Vietnamese version,
     // pass that Vietnamese text as supplemental source so the AI has ground truth to translate from.
     const trimmedSource = sourceText.trim();
@@ -425,20 +441,52 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         try {
           setCurrentStep(2);
           if (effectiveMode === 'quiz') {
-            const remainingCount = count - drafts.length;
             setCurrentStep(3);
-            setProgress(`${resume ? 'Đang tạo tiếp' : 'Đang tạo'} ${label}: ${remainingCount} câu còn thiếu (${drafts.length}/${count} đã có)…`);
-            const response = await requestDraftWithRetry({
-              mode: effectiveMode, count: remainingCount, languageCode: code, sourceText: effectiveSourceText, audience: 'general', tone: 'vivid', difficulty,
-              excludeQuestions: drafts.map(draft => draft.question),
-            }, controller.signal, label);
-            if (controller.signal.aborted) return;
-            const set = response.draft;
-            drafts = [...drafts, ...set.questions];
-            setOutputs(previous => ({ ...previous, [code]: JSON.stringify(drafts.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2) }));
-            setTitles(previous => ({ ...previous, [code]: `Câu hỏi về ${artifact.name}` }));
-            setSources(previous => ({ ...previous, [code]: response.source }));
-            setEvidenceByLanguage(previous => ({ ...previous, [code]: [...previous[code], ...set.questions.map(question => question.evidenceQuote)] }));
+            let round = 0;
+            while (drafts.length < count && round < 3) {
+              if (controller.signal.aborted) return;
+              round++;
+              const remainingCount = count - drafts.length;
+              const batchCount = nextValidQuizCount(remainingCount);
+              const sourceBatch = code === 'en'
+                ? viSourcePool
+                    .slice(drafts.length, drafts.length + batchCount)
+                    .filter(item => item?.question && Array.isArray(item.options) && item.evidenceQuote)
+                : [];
+              setProgress(
+                sourceBatch.length > 0
+                  ? `Đang dịch ${label} từ ${sourceBatch.length} câu tiếng Việt (${drafts.length}/${count} đã có)…`
+                  : `${resume || round > 1 ? 'Đang tạo tiếp' : 'Đang tạo'} ${label}: ${remainingCount} câu còn thiếu (${drafts.length}/${count} đã có)…`
+              );
+              const response = await requestDraftWithRetry({
+                mode: effectiveMode,
+                count: batchCount,
+                languageCode: code,
+                sourceText: effectiveSourceText,
+                audience: 'general',
+                tone: 'vivid',
+                difficulty,
+                excludeQuestions: drafts.map(draft => draft.question).slice(0, 5),
+                ...(sourceBatch.length > 0 ? { sourceQuestions: sourceBatch } : {}),
+              }, controller.signal, label);
+              if (controller.signal.aborted) return;
+              const received = batchCount > 1 ? (response.draft?.questions || []) : (response.draft ? [response.draft] : []);
+              if (!received.length) break;
+              drafts = [...drafts, ...received];
+              if (code === 'vi') {
+                viSourcePool = [...viSourcePool, ...received.map(({ question, options, correctIndex, explanation, evidenceQuote }) => ({
+                  question, options, correctIndex, explanation: explanation || evidenceQuote || '', evidenceQuote: evidenceQuote || '',
+                }))];
+                setViQuizSources(viSourcePool);
+              }
+              const serializedDrafts = JSON.stringify(drafts.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2);
+              const receivedQuotes = received.map(question => question.evidenceQuote).filter(Boolean);
+              setOutputs(previous => ({ ...previous, [code]: serializedDrafts }));
+              setTitles(previous => ({ ...previous, [code]: `Câu hỏi về ${artifact.name}` }));
+              setSources(previous => ({ ...previous, [code]: response.source }));
+              setEvidenceByLanguage(previous => ({ ...previous, [code]: [...previous[code], ...receivedQuotes] }));
+              if (received.length < batchCount) break;
+            }
             if (drafts.length < count) failures.push(`${shortLabel}: mới có ${drafts.length}/${count} câu.`);
           } else {
             const existingVersion = savedVersionFor(code);
@@ -499,7 +547,12 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       setCurrentStep(4);
       if (failures.length) setError(`${isSingleLanguage ? 'Chưa tạo được bản nháp.' : 'Chưa tạo đủ nội dung hai ngôn ngữ.'} ${failures.join(' ')} Nội dung đã tạo được giữ lại; bấm “Tạo tiếp” để thử phần còn thiếu.`);
       else if (speechFailures.length) setError(`Đã có bản thuyết minh nhưng chưa tạo đủ audio. ${speechFailures.join(' ')} Hãy bấm “Tạo lại audio” ở bản bị lỗi hoặc nút tiếp tục để thử lại.`);
-      else if (effectiveMode === 'quiz') showToast(`Đã tạo ${count} câu hỏi tiếng Việt và ${count} câu hỏi English. Hãy kiểm tra trước khi lưu.`);
+      else if (effectiveMode === 'quiz') {
+        const doneLabel = languagesToRun.length === 1
+          ? `${count} câu hỏi ${languagesToRun[0].label}`
+          : `${count} câu hỏi tiếng Việt và ${count} câu hỏi English`;
+        showToast(`Đã tạo ${doneLabel}. Hãy kiểm tra trước khi lưu.`);
+      }
       else if (audioOnlyLanguages.length && !failures.length) showToast(`Đã dùng nội dung ${audioOnlyLanguages.join(', ')} đang có; chỉ tạo audio còn thiếu. Hãy kiểm tra trước khi gửi.`);
       else if (isSingleLanguage) showToast(`Đã xử lý phần còn thiếu của bản ${onlyLanguage === 'en' ? 'English' : 'tiếng Việt'}. Hãy kiểm tra trước khi gửi.`);
       else showToast('Đã xử lý các phần còn thiếu về nội dung và audio. Hãy kiểm tra từng bản trước khi gửi.');
@@ -624,7 +677,26 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             </div>
           </div>
         {mode === 'quiz' && <>
-          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số câu hỏi mỗi ngôn ngữ</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>AI tạo số câu đã chọn cho cả Tiếng Việt và English. Nếu tạo thiếu, hệ thống giữ câu đã có và cho phép tạo tiếp phần còn thiếu.</small></div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="studio-quiz-lang">Ngôn ngữ bộ câu hỏi</label>
+            <select
+              id="studio-quiz-lang"
+              className="form-select"
+              value={quizLanguageScope}
+              disabled={busy || saving}
+              onChange={e => {
+                const next = e.target.value;
+                setQuizLanguageScope(next);
+                if (next === 'vi' || next === 'en') setActiveLanguage(next);
+                invalidate();
+              }}
+            >
+              <option value="both">Song ngữ (Tiếng Việt + English — dịch nhanh từ VI)</option>
+              <option value="vi">Chỉ Tiếng Việt (nhanh nhất)</option>
+              <option value="en">Chỉ English</option>
+            </select>
+          </div>
+          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số câu hỏi mỗi ngôn ngữ</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>{quizLanguageScope === 'both' ? 'AI tạo bản tiếng Việt trước rồi dịch gộp sang English để rút ngắn thời gian chờ. Nếu tạo thiếu, hệ thống giữ câu đã có và cho phép tạo tiếp.' : 'Nếu tạo thiếu, hệ thống giữ câu đã có và cho phép tạo tiếp phần còn thiếu.'}</small></div>
           <div className="form-group"><label className="form-label" htmlFor="studio-difficulty">Độ khó</label><select id="studio-difficulty" className="form-select" value={difficulty} disabled={busy || saving} onChange={e => { setDifficulty(e.target.value); invalidate(); }}><option value="easy">Dễ</option><option value="medium">Trung bình</option><option value="hard">Thử thách</option></select></div>
         </>}
         <div className="form-group">
@@ -686,7 +758,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           >
             {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
             {busy ? (progress.includes('audio') ? progress : canContinue ? 'Đang tạo tiếp phần còn thiếu…' : requestedLanguages.length === 1 ? `Đang tạo bản ${requestedLanguages[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'}…` : 'Đang tạo bản song ngữ…') : mode === 'quiz'
-              ? (canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu`).join(' + ')}` : hasAnyOutput ? 'Tạo lại cả hai bản' : 'Sinh nội dung song ngữ bằng AI')
+              ? (canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu`).join(' + ')}` : hasAnyOutput ? (quizLanguageScope === 'both' ? 'Tạo lại cả hai bản' : 'Tạo lại bộ câu hỏi') : quizLanguageScope === 'both' ? 'Sinh nội dung song ngữ bằng AI' : quizLanguageScope === 'vi' ? 'Sinh câu hỏi Tiếng Việt bằng AI' : 'Sinh câu hỏi English bằng AI')
               : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel}${outputs[code].trim() ? ' audio' : ' nội dung + audio'}`).join(' + ')}`
                 : missingNarrationLanguages.length ? `Tạo phần còn thiếu: ${missingNarrationLanguages.map(({ shortLabel, code }) => `${shortLabel}${languageHasText(code) ? ' audio' : ' nội dung + audio'}`).join(' + ')}`
                   : 'Đã có đủ nội dung và audio song ngữ'}
