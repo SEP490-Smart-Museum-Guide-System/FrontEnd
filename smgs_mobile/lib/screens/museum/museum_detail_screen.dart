@@ -46,15 +46,15 @@ class _MuseumDetailScreenState extends State<MuseumDetailScreen> {
   List<Map<String, dynamic>> _admissionOffers = [];
 
   String _formatPrice(dynamic amount) {
-    if (amount == null) return '0 đ';
+    if (amount == null) return '0 VND';
     if (amount is num) {
-      return '${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')} đ';
+      return '${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')} VND';
     }
     final parsed = double.tryParse(amount.toString());
     if (parsed != null) {
-      return '${parsed.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')} đ';
+      return '${parsed.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')} VND';
     }
-    return '$amount đ';
+    return '$amount VND';
   }
 
   @override

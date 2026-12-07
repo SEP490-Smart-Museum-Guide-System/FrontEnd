@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smgs_mobile/models/experience.dart';
 import 'package:smgs_mobile/screens/profile/order_detail_screen.dart';
 import 'package:smgs_mobile/screens/profile/services_screen.dart';
 import 'package:smgs_mobile/services/app_services.dart';
@@ -30,7 +31,7 @@ void main() {
 
         expect(find.text('VÉ VÀO CỔNG BẢO TÀNG'), findsOneWidget);
         expect(find.text('Vé tham quan tiêu chuẩn'), findsOneWidget);
-        expect(find.text('40.000 đ/người'), findsOneWidget);
+        expect(find.text('40.000 VND/người'), findsOneWidget);
         expect(find.text('GÓI THUYẾT MINH AI & 3D'), findsOneWidget);
         expect(find.text('TỔNG THANH TOÁN'), findsOneWidget);
         expect(find.text('Đặt vé ngay'), findsOneWidget);
@@ -42,12 +43,12 @@ void main() {
         expect(find.text('2'), findsOneWidget);
 
         // Subtotal: 2 * 40k = 80k + 50k = 130k
-        expect(find.text('130.000 đ'), findsOneWidget);
+        expect(find.text('130.000 VND'), findsOneWidget);
 
         // Uncheck digital package: total becomes 80k
         await tester.tap(find.byType(Checkbox));
         await tester.pumpAndSettle();
-        expect(find.text('80.000 đ'), findsOneWidget);
+        expect(find.text('80.000 VND'), findsOneWidget);
       }, () => MockClient((request) async {
         final path = request.url.path;
         if (path.contains('/api/museums')) {
@@ -101,20 +102,20 @@ void main() {
         await tester.pumpWidget(host(const ServicesScreen()));
         await tester.pumpAndSettle();
 
-        // Starts with hihi (20.000 đ): 40.000 ticket + 20.000 digital = 60.000 đ
-        expect(find.text('60.000 đ'), findsOneWidget);
+        // Starts with hihi (20.000 VND): 40.000 ticket + 20.000 digital = 60.000 VND
+        expect(find.text('60.000 VND'), findsOneWidget);
         expect(find.text('Chọn gói thuyết minh & AI'), findsOneWidget);
 
-        // Tap dropdown to pick Combo 3 người (50.000 đ)
+        // Tap dropdown to pick Combo 3 người (50.000 VND)
         await tester.tap(find.text('Chọn gói thuyết minh & AI'));
         await tester.pumpAndSettle();
 
-        final comboOption = find.text('Combo 3 người (3 người) · 50.000 đ').last;
+        final comboOption = find.text('Combo 3 người (3 người) · 50.000 VND').last;
         await tester.tap(comboOption);
         await tester.pumpAndSettle();
 
-        // New total: 40.000 ticket + 50.000 digital = 90.000 đ
-        expect(find.text('90.000 đ'), findsOneWidget);
+        // New total: 40.000 ticket + 50.000 digital = 90.000 VND
+        expect(find.text('90.000 VND'), findsOneWidget);
       }, () => MockClient((request) async {
         final path = request.url.path;
         if (path.contains('/api/museums')) {
@@ -161,6 +162,154 @@ void main() {
                 },
               ],
             }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+    });
+
+    testWidgets('supports custom digital user count in combo dropdown and formats VND cleanly in digital-only mode', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      AppServices.auth = MockAuthService(
+        initialUser: const VisitorUser(name: 'Khách test', email: 'visitor@smgs.vn'),
+      );
+
+      Map<String, dynamic>? submittedBody;
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(host(const ServicesScreen()));
+        await tester.pumpAndSettle();
+
+        // Switch to digital-only mode and verify VND format and cleaned-up card UI
+        await tapText(tester, 'Đã có vé cổng tại quầy? Chỉ mua riêng Gói thuyết minh số >');
+        expect(find.text('70.000 VND'), findsOneWidget);
+        expect(find.text('150.000 VND'), findsOneWidget);
+        expect(find.text('70000.0 VND'), findsNothing);
+        expect(find.text('Tư liệu số & Thuyết minh'), findsNothing);
+        expect(find.text('Quyền lợi'), findsNothing);
+
+        // Return to combo mode
+        await tapText(tester, 'Quay lại đặt Vé vào cổng kèm Gói số');
+
+        // Open dropdown and select custom digital user count option
+        final dropdown = find.byType(DropdownButtonFormField<int>).last;
+        await tester.ensureVisible(dropdown);
+        await tester.pumpAndSettle();
+        await tester.tap(dropdown);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Tùy chọn số người dùng gói số (35.000 VND/người)').last);
+        await tester.pumpAndSettle();
+
+        // Enter 6 custom digital users: 40.000 ticket + 6 * 35.000 (210.000) = 250.000 VND
+        await tester.enterText(find.byKey(const ValueKey('combo-custom-seats-input')), '6');
+        await tester.pumpAndSettle();
+        expect(find.text('+210.000 VND'), findsOneWidget);
+        expect(find.text('250.000 VND'), findsOneWidget);
+
+        // Proceed to checkout and submit admission order
+        final bookBtn = find.text('Đặt vé ngay');
+        await tester.ensureVisible(bookBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(bookBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('210.000 VND'), findsOneWidget);
+        expect(find.text('250.000 VND'), findsWidgets);
+
+        await tapText(tester, 'Tạo đơn và yêu cầu thanh toán');
+        expect(submittedBody, isNotNull);
+        expect(submittedBody!['digitalProductId'], 201);
+        expect(submittedBody!['customSeats'], 6);
+        expect(submittedBody!['quantity'], 1);
+      }, () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.contains('/api/museums')) {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'id': '1', 'name': 'Bảo tàng Lịch sử Quốc gia'},
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.contains('/admission-offers')) {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'id': 101, 'name': 'Vé tham quan tiêu chuẩn', 'price': 40000, 'isActive': true},
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.contains('/products')) {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': 201,
+                  'name': 'Gói cá nhân',
+                  'price': 35000.0,
+                  'currency': 'VND',
+                  'kind': 'digital',
+                  'seats': 1,
+                  'validityHours': 24,
+                  'resourceIds': [1, 2],
+                },
+                {
+                  'id': 202,
+                  'name': 'Gói Bạn Thân',
+                  'price': 70000.0,
+                  'currency': 'VND',
+                  'kind': 'digital',
+                  'seats': 2,
+                  'validityHours': 24,
+                },
+                {
+                  'id': 203,
+                  'name': 'Gói Bạn Bè',
+                  'price': 150000.0,
+                  'currency': 'VND',
+                  'kind': 'digital',
+                  'seats': 5,
+                  'validityHours': 24,
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.endsWith('/commerce/wallet/me')) {
+          return http.Response(
+            jsonEncode({'data': {'balances': []}}),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.endsWith('/admission-orders')) {
+          submittedBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'id': 'order-combo-custom',
+                'amount': 250000,
+                'currency': 'VND',
+                'status': 'pending',
+              },
+            }),
+            201,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path == '/api/commerce/orders/order-combo-custom/payments/sepay') {
+          return http.Response(
+            jsonEncode({'data': {'status': 'pending'}}),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
@@ -522,6 +671,57 @@ void main() {
                   'remaining': 1,
                   'canCheckIn': false,
                 },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        }));
+      },
+    );
+
+    testWidgets(
+      'PurchasedServicesScreen distinguishes future scheduled passes from active passes',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(host(const PurchasedServicesScreen()));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Gói bạn B đặt trước'), findsOneWidget);
+          expect(find.text('Gói dùng hôm nay'), findsOneWidget);
+          expect(find.text('Chưa đến hiệu lực'), findsOneWidget);
+          expect(find.text('Đang có hiệu lực'), findsOneWidget);
+          expect(find.textContaining('Hiệu lực từ:'), findsNWidgets(2));
+          expect(tester.takeException(), isNull);
+        }, () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.contains('/commerce/passes/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'pass-future-1',
+                    'orderId': 'order-future-1',
+                    'museumId': 1,
+                    'productName': 'Gói bạn B đặt trước',
+                    'claimedAt': '2099-12-14T17:00:00Z',
+                    'expiresAt': '2099-12-15T17:00:00Z',
+                    'isValid': true,
+                  },
+                  {
+                    'id': 'pass-active-1',
+                    'orderId': 'order-active-1',
+                    'museumId': 1,
+                    'productName': 'Gói dùng hôm nay',
+                    'claimedAt': '2020-01-01T00:00:00Z',
+                    'expiresAt': '2099-12-31T17:00:00Z',
+                    'isValid': true,
+                  },
+                ],
               }),
               200,
               headers: {'content-type': 'application/json; charset=utf-8'},

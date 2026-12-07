@@ -120,9 +120,12 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
         final sameMuseum =
             museumId.isEmpty || p['museumId']?.toString() == museumId;
         if (!sameMuseum) return false;
-        if (p['isActive'] == true) return true;
-        final revoked = DateTime.tryParse(p['revokedAt']?.toString() ?? '');
-        return revoked != null && revoked.toUtc().isAfter(now);
+        if (p['isValid'] != true) return false;
+        final claimedAt = DateTime.tryParse('${p['claimedAt'] ?? ''}');
+        if (claimedAt != null && claimedAt.toUtc().isAfter(now)) return false;
+        final expiresAt = DateTime.tryParse('${p['expiresAt'] ?? ''}');
+        if (expiresAt != null && !expiresAt.toUtc().isAfter(now)) return false;
+        return true;
       });
       if (mounted) setState(() => _hasDigitalPass = active);
     } catch (_) {
