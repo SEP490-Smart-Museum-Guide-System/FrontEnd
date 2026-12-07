@@ -1,3 +1,4 @@
+import '../../widgets/heritage_decoration.dart';
 import 'package:flutter/material.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -133,7 +134,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Scaffold(
+    return CustomPaint(foregroundPainter: const HeritageEdgePainter(), child: Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -486,6 +487,6 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 }

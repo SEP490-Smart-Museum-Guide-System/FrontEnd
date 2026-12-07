@@ -9,8 +9,42 @@ class HeritagePaper extends StatelessWidget {
   const HeritagePaper({super.key, required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) =>
-      Material(color: AppColors.scaffoldBackground, child: child);
+  Widget build(BuildContext context) => Material(
+    color: AppColors.scaffoldBackground,
+    child: CustomPaint(painter: const HeritageEdgePainter(), child: child),
+  );
+}
+
+class HeritageEdgePainter extends CustomPainter {
+  const HeritageEdgePainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final corner = math.min(w * .24, 108.0);
+    final wine = Paint()..color = const Color(0xff743a38);
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 0)
+        ..lineTo(corner, 0)
+        ..cubicTo(corner * .8, 12, corner * .27, 4, 0, 17)
+        ..close(),
+      wine,
+    );
+    Path wave(double depth) => Path()
+      ..moveTo(0, h - depth)
+      ..cubicTo(w * .22, h + 2, w * .35, h - depth, w * .52, h - depth * .5)
+      ..cubicTo(w * .74, h + 1, w * .87, h - 2, w, h - depth)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(wave(13), Paint()..color = const Color(0xffead8bf));
+    canvas.drawPath(wave(8), wine);
+  }
+
+  @override
+  bool hitTest(Offset position) => false;
+  @override
+  bool shouldRepaint(HeritageEdgePainter oldDelegate) => false;
 }
 
 class HeritageSeal extends StatelessWidget {
