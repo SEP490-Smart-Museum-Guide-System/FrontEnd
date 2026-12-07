@@ -1,3 +1,4 @@
+import '../../widgets/heritage_decoration.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/localization/app_localizations.dart';
@@ -100,7 +101,7 @@ class _VisitorDirectoryScreenState extends State<VisitorDirectoryScreen> {
           final directory = Map<String, dynamic>.from(raw);
           final map = directory['initialMap'];
           if (map == null) {
-            return Scaffold(
+            return CustomPaint(foregroundPainter: const HeritageEdgePainter(), child: Scaffold(
               backgroundColor: Colors.white,
               appBar: AppBar(
                 backgroundColor: Colors.white,
@@ -121,7 +122,7 @@ class _VisitorDirectoryScreenState extends State<VisitorDirectoryScreen> {
                   ],
                 ),
               ),
-            );
+            ));
           }
           return VisitorIndoorMapScreen(
             mapId: map['id'],
