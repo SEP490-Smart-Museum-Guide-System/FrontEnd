@@ -65,7 +65,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   final Set<int> _selectedTopicIds = {};
   List<Map<String, dynamic>> _topicsMap = [];
   List<String> _topics = [];
-  late Future<List<Map<String, dynamic>>?> _saved = _loadSaved();
+  late Future<List<Map<String, dynamic>>?> _saved;
 
   // Curated Recommendation (WF-02) State
   bool _isRecommendingCurated = false;
@@ -170,7 +170,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           combined.add({...r, '_itemKind': 'curated_saved'});
         }
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Load savedRoutes failed: $e');
       curatedFailed = true;
     }
 
@@ -179,7 +180,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       for (final p in aiSaved) {
         combined.add({...p, '_itemKind': 'ai_saved'});
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Load aiSaved failed: $e');
       if (curatedFailed) return null;
     }
 
@@ -189,6 +191,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   @override
   void initState() {
     super.initState();
+    _saved = _loadSaved();
     _loadTopics();
   }
 
