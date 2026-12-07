@@ -56,7 +56,7 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
   const [model, setModel] = useState(null), [savedUrl, setSavedUrl] = useState('');
   const [draft, setDraft] = useState(null), [job, setJob] = useState(null), [files, setFiles] = useState([]);
   const [mode, setMode] = useState('auto'), [busy, setBusy] = useState(false), [progress, setProgress] = useState(0);
-  const [quality, setQuality] = useState('balanced'), [captureOrder, setCaptureOrder] = useState('unordered');
+  const [quality, setQuality] = useState('balanced'), [captureOrder, setCaptureOrder] = useState('ordered');
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [jobError, setJobError] = useState('');
   const [revision, setRevision] = useState(0), [loading, setLoading] = useState(true);
   const [processedPhotoCount, setProcessedPhotoCount] = useState(0);
