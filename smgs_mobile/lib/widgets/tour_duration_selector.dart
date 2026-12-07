@@ -60,105 +60,15 @@ class TourDurationSelector extends StatelessWidget {
 
   Future<void> _openCustomInputDialog(BuildContext context, AppLocalizations l10n) async {
     if (!enabled) return;
-    final controller = TextEditingController(text: '$minutes');
-    String? errorText;
-
     final result = await showDialog<int>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.antiqueIvory,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(VisitorRadius.xl),
-          ),
-          title: Row(
-            children: [
-              const Icon(Icons.schedule_rounded, color: AppColors.deepBurgundy, size: 22),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.isEn ? 'Custom Duration' : 'Nhập thời gian tùy chỉnh',
-                  style: AppTextStyles.cardTitle.copyWith(fontSize: 16.5),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.isEn
-                    ? 'Enter your available time ($minMinutes – $maxMinutes minutes).'
-                    : 'Nhập quỹ thời gian bạn có ($minMinutes – $maxMinutes phút).',
-                style: AppTextStyles.caption.copyWith(color: AppColors.secondaryText),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: Colors.white,
-                  suffixText: l10n.isEn ? 'mins' : 'phút',
-                  errorText: errorText,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(VisitorRadius.md),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(VisitorRadius.md),
-                    borderSide: const BorderSide(color: AppColors.deepBurgundy, width: 1.5),
-                  ),
-                ),
-                onSubmitted: (_) {
-                  final parsed = int.tryParse(controller.text.trim());
-                  if (parsed == null || parsed < minMinutes || parsed > maxMinutes) {
-                    setDialogState(() {
-                      errorText = l10n.isEn
-                          ? 'Enter between $minMinutes and $maxMinutes'
-                          : 'Nhập từ $minMinutes đến $maxMinutes phút';
-                    });
-                    return;
-                  }
-                  Navigator.of(ctx).pop(parsed);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(
-                l10n.isEn ? 'Cancel' : 'Hủy',
-                style: const TextStyle(color: AppColors.secondaryText),
-              ),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.deepBurgundy,
-                foregroundColor: AppColors.antiqueIvory,
-              ),
-              onPressed: () {
-                final parsed = int.tryParse(controller.text.trim());
-                if (parsed == null || parsed < minMinutes || parsed > maxMinutes) {
-                  setDialogState(() {
-                    errorText = l10n.isEn
-                        ? 'Enter between $minMinutes and $maxMinutes'
-                        : 'Nhập từ $minMinutes đến $maxMinutes phút';
-                  });
-                  return;
-                }
-                Navigator.of(ctx).pop(parsed);
-              },
-              child: Text(l10n.isEn ? 'Apply' : 'Áp dụng'),
-            ),
-          ],
-        ),
+      builder: (_) => _CustomDurationDialog(
+        initialMinutes: minutes,
+        minMinutes: minMinutes,
+        maxMinutes: maxMinutes,
+        isEn: l10n.isEn,
       ),
     );
-    controller.dispose();
     if (result != null) {
       onChanged(result);
     }
@@ -433,6 +343,123 @@ class _StepperButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CustomDurationDialog extends StatefulWidget {
+  const _CustomDurationDialog({
+    required this.initialMinutes,
+    required this.minMinutes,
+    required this.maxMinutes,
+    required this.isEn,
+  });
+
+  final int initialMinutes;
+  final int minMinutes;
+  final int maxMinutes;
+  final bool isEn;
+
+  @override
+  State<_CustomDurationDialog> createState() => _CustomDurationDialogState();
+}
+
+class _CustomDurationDialogState extends State<_CustomDurationDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: '${widget.initialMinutes}',
+  );
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = int.tryParse(_controller.text.trim());
+    if (parsed == null ||
+        parsed < widget.minMinutes ||
+        parsed > widget.maxMinutes) {
+      setState(() {
+        _errorText = widget.isEn
+            ? 'Enter between ${widget.minMinutes} and ${widget.maxMinutes}'
+            : 'Nhập từ ${widget.minMinutes} đến ${widget.maxMinutes} phút';
+      });
+      return;
+    }
+    Navigator.of(context).pop(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.antiqueIvory,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(VisitorRadius.xl),
+      ),
+      title: Row(
+        children: [
+          const Icon(Icons.schedule_rounded, color: AppColors.deepBurgundy, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              widget.isEn ? 'Custom Duration' : 'Nhập thời gian tùy chỉnh',
+              style: AppTextStyles.cardTitle.copyWith(fontSize: 16.5),
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.isEn
+                ? 'Enter your available time (${widget.minMinutes} – ${widget.maxMinutes} minutes).'
+                : 'Nhập quỹ thời gian bạn có (${widget.minMinutes} – ${widget.maxMinutes} phút).',
+            style: AppTextStyles.caption.copyWith(color: AppColors.secondaryText),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              suffixText: widget.isEn ? 'mins' : 'phút',
+              errorText: _errorText,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(VisitorRadius.md),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(VisitorRadius.md),
+                borderSide: const BorderSide(color: AppColors.deepBurgundy, width: 1.5),
+              ),
+            ),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            widget.isEn ? 'Cancel' : 'Hủy',
+            style: const TextStyle(color: AppColors.secondaryText),
+          ),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.deepBurgundy,
+            foregroundColor: AppColors.antiqueIvory,
+          ),
+          onPressed: _submit,
+          child: Text(widget.isEn ? 'Apply' : 'Áp dụng'),
+        ),
+      ],
     );
   }
 }
