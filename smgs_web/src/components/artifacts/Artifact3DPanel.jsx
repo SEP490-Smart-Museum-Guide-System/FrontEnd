@@ -835,7 +835,7 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
               </div>
 
               <p style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-600)', margin: '0 0 14px', lineHeight: 1.5 }}>
-                Tải lên bộ ảnh chụp quanh hiện vật (từ 5 đến 200 ảnh). Mô hình AI sẽ trích xuất góc chụp và dựng file GLB 3D trực tiếp trên máy chủ.
+                Tải lên bộ ảnh chụp quanh hiện vật (tối thiểu 180 ảnh). Mô hình AI sẽ trích xuất góc chụp và dựng file GLB 3D trực tiếp trên máy chủ.
               </p>
 
               {canManage && (
@@ -882,7 +882,7 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
 
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '0.76rem', color: selectedPhotoCount ? 'var(--color-burgundy-700)' : 'var(--color-charcoal-500)', fontWeight: selectedPhotoCount ? '600' : '400' }}>
-                      {selectedPhotoCount ? `✓ Đã chọn ${selectedPhotoCount} ảnh${hasBenchmarkReference ? ' + OBJ + metadata.json' : ''}` : 'Chưa chọn ảnh (cần 5–200 ảnh)'}
+                      {selectedPhotoCount ? `✓ Đã chọn ${selectedPhotoCount} ảnh${hasBenchmarkReference ? ' + OBJ + metadata.json' : ''}` : 'Chưa chọn ảnh (tối thiểu 180 ảnh)'}
                     </span>
                     <span style={{ fontSize: '0.76rem', color: 'var(--color-charcoal-600)' }}>
                       {hasBenchmarkReference ? 'Chế độ benchmark' : hasPartialBenchmarkReference ? 'Thiếu file tham chiếu — sẽ chạy quy trình ảnh thường' : 'Chế độ ảnh thường'}
