@@ -778,9 +778,6 @@ export default function CurationCenter() {
                             </span>
                           );
                         })()}
-                        {(tourVersionDetail?.titleEn || tourVersionDetail?.descriptionEn) && <section lang="en">
-                          <strong>{tourVersionDetail.titleEn}</strong><p>{tourVersionDetail.descriptionEn}</p>
-                        </section>}
                         {tourVersionDetail?.publicAt && (
                           <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '12px', background: '#EFF6FF', color: '#1D4ED8', fontWeight: '600', border: '1px solid #BFDBFE' }}>
                             Công bố: {formatCurationDate(tourVersionDetail.publicAt)}
@@ -791,9 +788,46 @@ export default function CurationCenter() {
                         </span>
                       </div>
                     </div>
-                    <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-charcoal-700)', lineHeight: '1.5' }}>
-                      {selected.proposedContent || 'Hành trình chưa có mô tả chi tiết.'}
-                    </p>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: (tourVersionDetail?.titleEn || tourVersionDetail?.descriptionEn) ? 'repeat(auto-fit, minmax(260px, 1fr))' : '1fr', gap: '12px', marginTop: '10px' }}>
+                      <div style={{ background: '#FFFFFF', border: '1px solid var(--color-paper-border)', borderRadius: '8px', padding: '12px 14px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', background: 'var(--color-burgundy-700)', color: '#FFF' }}>
+                            VI
+                          </span>
+                          <span style={{ fontSize: '0.74rem', fontWeight: '700', color: 'var(--color-charcoal-600)' }}>
+                            Nội dung Tiếng Việt
+                          </span>
+                        </div>
+                        <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--color-charcoal-900)', marginBottom: '4px' }}>
+                          {tourVersionDetail?.title || selected.title}
+                        </div>
+                        <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-charcoal-700)', lineHeight: '1.5' }}>
+                          {selected.proposedContent || 'Hành trình chưa có mô tả chi tiết.'}
+                        </p>
+                      </div>
+
+                      {(tourVersionDetail?.titleEn || tourVersionDetail?.descriptionEn) && (
+                        <section lang="en" style={{ background: '#FFFFFF', border: '1px solid var(--color-paper-border)', borderRadius: '8px', padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', background: '#1E3A8A', color: '#FFF' }}>
+                              EN
+                            </span>
+                            <span style={{ fontSize: '0.74rem', fontWeight: '700', color: 'var(--color-charcoal-600)' }}>
+                              English Translation
+                            </span>
+                          </div>
+                          {tourVersionDetail?.titleEn && (
+                            <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--color-charcoal-900)', marginBottom: '4px' }}>
+                              {tourVersionDetail.titleEn}
+                            </div>
+                          )}
+                          <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-charcoal-700)', lineHeight: '1.5' }}>
+                            {tourVersionDetail?.descriptionEn || 'No English description provided.'}
+                          </p>
+                        </section>
+                      )}
+                    </div>
                   </div>
 
                   {/* KHUNG SO SÁNH SỰ KHÁC BIỆT GIỮA 2 PHIÊN BẢN (VERSION DIFF) */}
@@ -1257,7 +1291,7 @@ export default function CurationCenter() {
                         }
                       }}
                     >
-                      <Trash2 size={14} /> {activeVisitors > 0 ? `${activeVisitors} khách đang đi` : 'Gỡ bỏ hành trình'}
+                      <Trash2 size={14} /> {activeVisitors > 0 ? `${activeVisitors} khách đang đi` : 'Gỡ hành trình'}
                     </button>
                   );
                 })()}
