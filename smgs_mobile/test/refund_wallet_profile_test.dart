@@ -21,6 +21,14 @@ String _isoDate(int daysFromToday) {
   return '${d.year}-$mm-$dd';
 }
 
+String _viDate(int daysFromToday) {
+  final now = DateTime.now();
+  final d = DateTime(now.year, now.month, now.day).add(Duration(days: daysFromToday));
+  final mm = d.month.toString().padLeft(2, '0');
+  final dd = d.day.toString().padLeft(2, '0');
+  return '$dd/$mm/${d.year}';
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -163,17 +171,20 @@ void main() {
       await tester.tap(find.text('Đóng'));
       await tester.pumpAndSettle();
 
-      // Open order dropdown — shows <2-day, 50%, and 100% orders, while filtering out cancelled/refunded orders
+      // Open order dropdown — shows visit date + museum name (no ID / secondary clutter), while filtering out cancelled/refunded orders
       await tester.tap(find.byType(DropdownButtonFormField<String?>));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Đơn Đủ Điều Kiện'), findsWidgets);
-      expect(find.textContaining('Đơn Hoàn 50%'), findsWidgets);
-      expect(find.textContaining('Đơn Sát Ngày'), findsWidgets);
-      expect(find.textContaining('Đơn Đã Hoàn'), findsNothing);
+      expect(find.text('${_viDate(4)} · Bảo tàng Lịch sử Quốc gia'), findsWidgets);
+      expect(find.text('${_viDate(2)} · Bảo tàng Lịch sử Quốc gia'), findsWidgets);
+      expect(find.text('${_viDate(1)} · Bảo tàng Lịch sử Quốc gia'), findsWidgets);
+      expect(find.text('${_viDate(5)} · Bảo tàng Lịch sử Quốc gia'), findsNothing);
+      expect(find.textContaining('Đơn Đủ Điều Kiện'), findsNothing);
+      expect(find.textContaining('#bbbbbbbb'), findsNothing);
+      expect(find.textContaining('#aaaaaaaa'), findsNothing);
 
       // Case 1: Select <2-day order -> submit -> warning modal blocks submission
-      await tester.tap(find.textContaining('#bbbbbbbb').last);
+      await tester.tap(find.text('${_viDate(1)} · Bảo tàng Lịch sử Quốc gia').last);
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Đủ điều kiện hoàn'), findsNothing);
@@ -192,7 +203,7 @@ void main() {
       // Case 2: Select 100% eligible order -> no green box, submits cleanly with SnackBar
       await tester.tap(find.byType(DropdownButtonFormField<String?>));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('#aaaaaaaa').last);
+      await tester.tap(find.text('${_viDate(4)} · Bảo tàng Lịch sử Quốc gia').last);
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Đủ điều kiện hoàn 100%'), findsNothing);
@@ -205,6 +216,7 @@ void main() {
       expect(postedBody!, startsWith('[Loại: Hoàn tiền]\n[Mã đơn: #aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa]\n'));
       expect(find.text('Đã gửi yêu cầu tới bộ phận hỗ trợ.'), findsOneWidget);
       expect(find.textContaining('[Loại:'), findsNothing);
+      expect(find.textContaining('#REQ-'), findsNothing);
       expect(find.textContaining('[Mã đơn: #aaaaaaaa]'), findsOneWidget);
     }, () => MockClient((request) async {
       final path = request.url.path;
@@ -214,6 +226,7 @@ void main() {
             'data': [
               {
                 'id': 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+                'museumId': 'museum_national',
                 'productName': 'Đơn Đã Hoàn',
                 'amount': 50000,
                 'refundedAmount': 50000,
@@ -224,6 +237,7 @@ void main() {
               },
               {
                 'id': 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+                'museumId': 'museum_national',
                 'productName': 'Đơn Sát Ngày',
                 'amount': 80000,
                 'refundedAmount': 0,
@@ -233,6 +247,7 @@ void main() {
               },
               {
                 'id': 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+                'museumId': 'museum_national',
                 'productName': 'Đơn Hoàn 50%',
                 'amount': 100000,
                 'refundedAmount': 0,
@@ -242,6 +257,7 @@ void main() {
               },
               {
                 'id': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+                'museumId': 'museum_national',
                 'productName': 'Đơn Đủ Điều Kiện',
                 'amount': 120000,
                 'refundedAmount': 0,

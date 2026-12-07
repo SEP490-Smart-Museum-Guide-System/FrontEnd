@@ -117,17 +117,14 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
     return clean.split('-').first;
   }
 
-  String _formatMoney(dynamic amount, dynamic currency) {
-    final numVal = amount is num
-        ? amount.toDouble()
-        : double.tryParse(amount?.toString() ?? '') ?? 0;
-    final intStr = numVal.round().toString();
-    final formatted = intStr.replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (m) => '${m[1]}.',
-    );
-    final curr = (currency?.toString() ?? 'VND').trim();
-    return '$formatted $curr';
+  String _formatVisitDate(dynamic raw) {
+    final clean = raw?.toString().trim() ?? '';
+    if (clean.isEmpty) return '';
+    final parsed = DateTime.tryParse(clean);
+    if (parsed == null) return clean;
+    final d = parsed.day.toString().padLeft(2, '0');
+    final m = parsed.month.toString().padLeft(2, '0');
+    return '$d/$m/${parsed.year}';
   }
 
   void _selectCategory(String category, bool isEn) {
@@ -554,6 +551,20 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
                           ? _selectedOrderId
                           : null;
 
+                      String orderLabel(Map<String, dynamic> o) {
+                        final visitDateText = _formatVisitDate(o['visitDate']);
+                        final museumName = _museumNameForOrder(o);
+                        final fallbackName = o['productName']?.toString() ?? 'Đơn hàng';
+                        return [
+                          if (visitDateText.isNotEmpty) visitDateText,
+                          if (museumName.isNotEmpty) museumName else fallbackName,
+                        ].join(' · ');
+                      }
+
+                      final chooseText = isEn
+                          ? '-- Choose an order --'
+                          : '-- Chọn đơn hàng cần hoàn --';
+
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: DropdownButtonFormField<String?>(
@@ -568,36 +579,47 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
                           hint: Text(
                             selectableOrders.isEmpty
                                 ? (isEn ? 'No orders available' : 'Chưa có đơn hàng cần hoàn')
-                                : (isEn ? '-- Choose an order --' : '-- Chọn đơn hàng cần hoàn --'),
+                                : chooseText,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          selectedItemBuilder: selectableOrders.isEmpty
+                              ? null
+                              : (context) => [
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        chooseText,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    ...selectableOrders.map(
+                                      (o) => Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          orderLabel(o),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                           items: selectableOrders.isEmpty
                               ? null
                               : [
                                   DropdownMenuItem<String?>(
                                     value: null,
                                     child: Text(
-                                      isEn ? '-- Choose an order --' : '-- Chọn đơn hàng cần hoàn --',
+                                      chooseText,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                   ...selectableOrders.map((o) {
                                     final id = o['id']?.toString() ?? '';
-                                    final shortId = _shortOrderId(id);
-                                    final museumName = _museumNameForOrder(o);
-                                    final name = o['productName']?.toString() ?? 'Đơn hàng';
-                                    final money = _formatMoney(o['amount'], o['currency']);
-                                    final days = _daysBeforeVisit(o) ?? 0;
-                                    final rateLabel = days >= 3
-                                        ? 'Hoàn 100%'
-                                        : (days == 2 ? 'Hoàn 50%' : 'Sát ngày < 2 ngày');
-                                    final labelPrefix = museumName.isNotEmpty
-                                        ? '#$shortId • $museumName • $name'
-                                        : '#$shortId • $name';
                                     return DropdownMenuItem<String?>(
                                       value: id,
                                       child: Text(
-                                        '$labelPrefix • $money ($rateLabel)',
+                                        orderLabel(o),
+                                        maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     );
@@ -798,27 +820,20 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
                                 child: Text(
-                                  '#REQ-${t['id']}',
-                                  style: AppTextStyles.caption.copyWith(
+                                  t['subject']?.toString() ?? '',
+                                  style: AppTextStyles.cardTitle.copyWith(
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.mutedGold,
-                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               _buildStatusBadge(t['status'], isEn),
                             ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            t['subject']?.toString() ?? '',
-                            style: AppTextStyles.cardTitle.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -915,6 +930,15 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
 class ComplaintDetailScreen extends StatelessWidget {
   const ComplaintDetailScreen({super.key, required this.id});
   final int id;
+
+  String _formatDateTime(dynamic raw) {
+    final clean = raw?.toString().trim() ?? '';
+    if (clean.isEmpty) return '';
+    final dt = DateTime.tryParse(clean);
+    if (dt == null) return clean;
+    final local = dt.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
 
   String _statusLabel(dynamic raw) {
     switch ((raw?.toString() ?? '').trim().toLowerCase()) {
@@ -1111,7 +1135,7 @@ class ComplaintDetailScreen extends StatelessWidget {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            'Gửi lúc: ${data['createdAt'] ?? ''}',
+                            'Gửi lúc: ${_formatDateTime(data['createdAt'])}',
                             style: AppTextStyles.caption.copyWith(
                               color: AppColors.darkBrown.withValues(alpha: 0.7),
                             ),
@@ -1150,7 +1174,7 @@ class ComplaintDetailScreen extends StatelessWidget {
                               : '${idx + 1}. ${_statusLabel(fromStatus)} → ${_statusLabel(toStatus)}';
                           final stepSubtitle = [
                             if (note.isNotEmpty) note,
-                            if (changedAt.isNotEmpty) changedAt,
+                            if (changedAt.isNotEmpty) _formatDateTime(changedAt),
                           ].join(' • ');
                           return _buildStepNode(
                             title: stepTitle,

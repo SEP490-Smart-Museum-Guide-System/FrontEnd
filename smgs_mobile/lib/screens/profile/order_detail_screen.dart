@@ -94,6 +94,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         '${now.day.toString().padLeft(2, '0')}';
   }
 
+  String _formatDateOnly(dynamic raw) {
+    if (raw == null) return '';
+    final clean = raw.toString().trim();
+    final dateOnlyMatch = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(clean);
+    if (dateOnlyMatch != null) {
+      return '${dateOnlyMatch[3]}/${dateOnlyMatch[2]}/${dateOnlyMatch[1]}';
+    }
+    final dt = DateTime.tryParse(clean);
+    if (dt == null) return clean;
+    final local = dt.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+  }
+
   String _formatDateTime(dynamic raw) {
     if (raw == null) return '';
     final dt = DateTime.tryParse(raw.toString());
@@ -366,7 +379,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
-                                        order['visitDate'] != null ? order['visitDate'].toString() : 'Trong ngày',
+                                        order['visitDate'] != null ? _formatDateOnly(order['visitDate']) : 'Trong ngày',
                                         style: AppTextStyles.bodyMedium
                                             .copyWith(
                                               fontWeight: FontWeight.w600,
@@ -890,7 +903,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                Expanded(child: _buildPassStat('NGÀY THAM QUAN', visitDate)),
+                Expanded(child: _buildPassStat('NGÀY THAM QUAN', _formatDateOnly(visitDate))),
                 Expanded(child: _buildPassStat('ĐÃ VÀO', '$used / $quantity')),
                 Expanded(child: _buildPassStat('CÒN LẠI', '$remaining lượt', isHighlight: remaining > 0)),
               ],

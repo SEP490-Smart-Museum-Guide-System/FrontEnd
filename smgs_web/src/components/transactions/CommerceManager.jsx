@@ -4,6 +4,7 @@ import { backend, allPages } from '../../services/backend';
 import { apiErrorMessage } from '../../services/apiErrors';
 import { getAuthToken } from '../../services/auth';
 import { DateInput, Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAction, statusLabels } from '../common/BusinessUI';
+import { isoToViDate } from '../../utils/viDate';
 import { confirmAppDialog } from '../common/appDialogs';
 const money = (value, currency) => `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value)} ${currency}`;
 const ALL_COMMERCE_TABS = [
@@ -193,7 +194,7 @@ function ManagedOrder({ id, onClose }) {
                   {buyerDetails.phone && <div><strong>Số điện thoại:</strong> {buyerDetails.phone}</div>}
                   <div><strong>Số người:</strong> {o.seats} người</div>
                   <div><strong>Thời hạn:</strong> {o.validityHours} giờ</div>
-                  <div><strong>Ngày tham quan:</strong> {o.visitDate || 'Trong ngày'}</div>
+                  <div><strong>Ngày tham quan:</strong> {o.visitDate ? (isoToViDate(o.visitDate) || o.visitDate) : 'Trong ngày'}</div>
                   <div><strong>Ngày tạo:</strong> {new Date(o.createdAt).toLocaleString('vi-VN')}</div>
                   {o.paidAt && <div><strong>Thời gian thanh toán:</strong> {new Date(o.paidAt).toLocaleString('vi-VN')}</div>}
                 </div>
@@ -754,7 +755,7 @@ function VisitReport({ museumId }) {
                 <section className="card visit-panel">
                   <div className="visit-panel-head">
                     <h3>Xu hướng lượt tham quan theo ngày</h3>
-                    <span className="business-muted">{formatShortViDate(range.from)} – {formatShortViDate(range.to)}</span>
+                    <span className="business-muted">{isoToViDate(range.from) || range.from} – {isoToViDate(range.to) || range.to}</span>
                   </div>
                   {dailySeries.some(d => d.visits > 0) ? (
                     <>
@@ -766,7 +767,7 @@ function VisitReport({ museumId }) {
                             <div
                               key={d.date}
                               className="visit-chart-col"
-                              title={`${formatShortViDate(d.date)}: ${d.visits} lượt (${d.completedVisits} hoàn thành)`}
+                              title={`${isoToViDate(d.date) || d.date}: ${d.visits} lượt (${d.completedVisits} hoàn thành)`}
                             >
                               <div className="visit-chart-bar" style={{ height: `${totalH}%` }}>
                                 <div className="visit-chart-bar-completed" style={{ height: `${completedH}%` }} />

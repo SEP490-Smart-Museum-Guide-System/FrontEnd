@@ -90,7 +90,7 @@ export default function RoleDashboard({ onNavigate }) {
       const caseMatch = openCases.find(c => c.id === item.id);
       return {
         title: item.subject,
-        subtitle: `${caseMatch?.museumName ? `${caseMatch.museumName} · ` : ''}Khách: ${item.visitorId?.slice(0, 8)}... · ${item.createdAt?.slice(0, 10)}`,
+        subtitle: `${caseMatch?.museumName ? `${caseMatch.museumName} · ` : ''}Khách: ${item.visitorId?.slice(0, 8)}... · ${item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : ''}`,
         badge: (st === 'new' || st === 'open') ? 'Mới' : st === 'inprogress' ? 'Đang xử lý' : 'Đã xử lý',
         status: 'pending'
       };

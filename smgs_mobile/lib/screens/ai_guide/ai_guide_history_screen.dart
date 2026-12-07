@@ -307,9 +307,16 @@ class _AiGuideHistoryScreenState extends State<AiGuideHistoryScreen>
                               style: AppTextStyles.sectionTitle.copyWith(fontSize: 14, color: VisitorColors.burgundy),
                             ),
                           ),
-                          Text(
-                            msg.createdAt.toLocal().toString().substring(0, 16),
-                            style: AppTextStyles.caption.copyWith(color: VisitorColors.secondaryText, fontSize: 11),
+                          Builder(
+                            builder: (_) {
+                              final local = msg.createdAt.toLocal();
+                              final formatted =
+                                  '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                              return Text(
+                                formatted,
+                                style: AppTextStyles.caption.copyWith(color: VisitorColors.secondaryText, fontSize: 11),
+                              );
+                            },
                           ),
                         ],
                       ),

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { backend } from '../../services/backend';
+import { isoToViDate } from '../../utils/viDate';
 import { ErrorNotice, LoadState, useData } from '../common/BusinessUI';
 import { useApp } from '../../context/AppContext';
 import {
@@ -271,7 +272,7 @@ export function RefundsPanel() {
                 <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-600)' }}>
                   <span>Bảo tàng: <strong>{item.museumName || `Bảo tàng #${item.museumId}`}</strong></span>
                   <span>Mã đơn: <code title={item.orderId}>#{shortOrder(item.orderId)}</code></span>
-                  <span>Ngày tham quan: <strong>{item.visitDate}</strong></span>
+                  <span>Ngày tham quan: <strong>{isoToViDate(item.visitDate) || item.visitDate}</strong></span>
                   {item.requestedAt && (
                     <span>Ngày gửi yêu cầu: <strong>{new Date(item.requestedAt).toLocaleString('vi-VN')}</strong></span>
                   )}

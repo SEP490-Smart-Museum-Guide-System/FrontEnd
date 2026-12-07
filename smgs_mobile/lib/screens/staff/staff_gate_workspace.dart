@@ -24,6 +24,18 @@ typedef StaffTicketChecker = Future<AdmissionCheckInReceipt> Function({
 });
 typedef StaffQrImagePicker = Future<String?> Function();
 
+String _formatVisitDate(String raw) {
+  final clean = raw.trim();
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(clean);
+  if (match != null) {
+    return '${match[3]}/${match[2]}/${match[1]}';
+  }
+  final dt = DateTime.tryParse(clean);
+  if (dt == null) return clean;
+  final local = dt.toLocal();
+  return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+}
+
 class StaffGateWorkspace extends StatefulWidget {
   const StaffGateWorkspace({
     super.key,
@@ -1023,7 +1035,7 @@ class _StaffGateWorkspaceState extends State<StaffGateWorkspace> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Còn lại: ${entry.remainingAfter} / ${entry.totalQuantity} lượt · Ngày vé: ${entry.visitDate}',
+              'Còn lại: ${entry.remainingAfter} / ${entry.totalQuantity} lượt · Ngày vé: ${_formatVisitDate(entry.visitDate)}',
               style: AppTextStyles.bodyMedium,
             ),
             const SizedBox(height: 4),
@@ -1252,7 +1264,7 @@ class _TicketCheckInSheetState extends State<_TicketCheckInSheet> {
             icon: Icons.event_busy_rounded,
             title: 'CHƯA THỂ CHECK-IN',
             subtitle:
-                'Vé chỉ dùng đúng ngày tham quan (${ticket.visitDate}), đã thanh toán và chưa hủy.',
+                'Vé chỉ dùng đúng ngày tham quan (${_formatVisitDate(ticket.visitDate)}), đã thanh toán và chưa hủy.',
           ),
         const SizedBox(height: 14),
         _buildTicketMetricsCard(ticket),
@@ -1381,7 +1393,7 @@ class _TicketCheckInSheetState extends State<_TicketCheckInSheet> {
           const Divider(height: 1),
           const SizedBox(height: 10),
           Text(
-            'Ngày tham quan: ${ticket.visitDate}',
+            'Ngày tham quan: ${_formatVisitDate(ticket.visitDate)}',
             style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(height: 4),
