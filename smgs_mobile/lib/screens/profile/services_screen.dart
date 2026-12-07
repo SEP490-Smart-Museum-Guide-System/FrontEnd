@@ -252,7 +252,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     return [orders, passes];
   }
 
-  void _onSelectProduct(Map<String, dynamic> product) {
+  void _onSelectProduct(Map<String, dynamic> product, {bool initialCustomSeatsMode = false}) {
     if (AppServices.auth.user == null) {
       showDialog<void>(
         context: context,
@@ -289,6 +289,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
       ServiceCheckoutScreen(
         museumId: _museumId ?? '1',
         product: product,
+        initialCustomSeatsMode: initialCustomSeatsMode,
       ),
     );
   }
@@ -768,7 +769,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          (AppLocalizations.current.isEn ? 'Visitors: ${_selectedDigitalProduct?['seats'] ?? 1} · Valid for ${_selectedDigitalProduct?['validityHours'] ?? 24} hours after payment' : 'Áp dụng: ${_selectedDigitalProduct?['seats'] ?? 1} người · Thời hạn: ${_selectedDigitalProduct?['validityHours'] ?? 24} giờ sau thanh toán'),
+                          (AppLocalizations.current.isEn ? 'Visitors: ${_selectedDigitalProduct?['seats'] ?? 1} · Valid for ${_selectedDigitalProduct?['validityHours'] ?? 24} hours from visit date' : 'Áp dụng: ${_selectedDigitalProduct?['seats'] ?? 1} người · Thời hạn: ${_selectedDigitalProduct?['validityHours'] ?? 24} giờ tính từ ngày tham quan'),
                           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.deepBurgundy),
                         ),
                         const SizedBox(height: 6),
@@ -951,7 +952,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     Text(p['name'] as String? ?? 'Gói dịch vụ', style: AppTextStyles.cardTitle),
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.current.isEn ? 'Visitors: $seats · Valid for $validityHours hours after payment' : 'Áp dụng: $seats người · Thời hạn: $validityHours giờ sau thanh toán',
+                      AppLocalizations.current.isEn ? 'Visitors: $seats · Valid for $validityHours hours from visit date' : 'Áp dụng: $seats người · Thời hạn: $validityHours giờ tính từ ngày tham quan',
                       style: AppTextStyles.caption,
                     ),
                     const SizedBox(height: 12),
@@ -986,6 +987,49 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
               ),
             );
           }),
+        if (products.isNotEmpty)
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.groups_outlined, size: 20, color: AppColors.deepBurgundy),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Không có gói phù hợp số lượng đoàn?',
+                        style: AppTextStyles.cardTitle,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Tự nhập số lượng khách (1–1000 người). Hệ thống tính giá theo đơn giá/người, cấp 1 pass cho người mua và mã nhóm đủ cho các thành viên còn lại.',
+                  style: AppTextStyles.caption,
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.deepBurgundy,
+                      side: const BorderSide(color: AppColors.deepBurgundy),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    icon: const Icon(Icons.edit_note_rounded, size: 18),
+                    label: const Text('Nhập số lượng đoàn tùy chỉnh'),
+                    onPressed: () {
+                      final sorted = [...products]
+                        ..sort((a, b) => _asInt(a['seats'], fallback: 1).compareTo(_asInt(b['seats'], fallback: 1)));
+                      _onSelectProduct(sorted.first, initialCustomSeatsMode: true);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -2052,6 +2096,7 @@ class ServiceCheckoutScreen extends StatefulWidget {
     this.quantity = 1,
     this.ticketName,
     this.ticketPrice = 0.0,
+    this.initialCustomSeatsMode = false,
   });
 
   final String museumId;
@@ -2065,6 +2110,7 @@ class ServiceCheckoutScreen extends StatefulWidget {
   final int quantity;
   final String? ticketName;
   final double ticketPrice;
+  final bool initialCustomSeatsMode;
 
   @override
   State<ServiceCheckoutScreen> createState() => _ServiceCheckoutScreenState();
@@ -2081,15 +2127,38 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
   Map<String, dynamic>? _voucher;
   late String _checkoutRequestId;
   String? _submittedPayloadSignature;
+  bool _useCustomSeats = false;
+  late final TextEditingController _customSeatsCtrl;
+
+  int get _baseSeats => ((_effectiveProduct['seats'] as num?)?.toInt() ?? 1).clamp(1, 1000);
+
+  double get _unitDigitalPrice {
+    final basePrice = (_effectiveProduct['price'] as num?)?.toDouble() ?? 0.0;
+    return basePrice / _baseSeats;
+  }
+
+  int? get _parsedCustomSeats {
+    final v = int.tryParse(_customSeatsCtrl.text.trim());
+    if (v == null || v < 1 || v > 1000) return null;
+    return v;
+  }
 
   @override
   void initState() {
     super.initState();
     _checkoutRequestId = ScanRequest.uuid();
+    _useCustomSeats = widget.initialCustomSeatsMode && !widget.isAdmissionOrder;
+    _customSeatsCtrl = TextEditingController(text: '$_baseSeats');
     if (widget.visitDate != null) {
       _visitDate = widget.visitDate!;
     }
     _loadWallet();
+  }
+
+  @override
+  void dispose() {
+    _customSeatsCtrl.dispose();
+    super.dispose();
   }
 
   void _resetCheckoutSession([VoidCallback? mutate]) {
@@ -2152,6 +2221,12 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
     final name = (user?.name != null && user!.name.trim().isNotEmpty) ? user.name.trim() : 'Khách tham quan';
     final email = user?.email ?? '';
 
+    final customSeats = (!widget.isAdmissionOrder && _useCustomSeats) ? _parsedCustomSeats : null;
+    if (!widget.isAdmissionOrder && _useCustomSeats && customSeats == null) {
+      setState(() => _error = 'Vui lòng nhập số lượng khách hợp lệ từ 1 đến 1000.');
+      return;
+    }
+
     setState(() {
       _busy = true;
       _error = null;
@@ -2175,6 +2250,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
           productId,
           widget.digitalProductId,
           widget.quantity,
+          customSeats,
           dateStr,
           _voucher?['id'],
           name,
@@ -2207,7 +2283,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
           );
           order = Map<String, dynamic>.from(res as Map);
         } else {
-          // Đặt riêng gói số
+          // Đặt riêng gói số (hỗ trợ customSeats khi số lượng đoàn không khớp gói có sẵn)
           final res = await BackendApi.request(
             'commerce/orders',
             method: 'POST',
@@ -2215,6 +2291,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
               'checkoutRequestId': _checkoutRequestId,
               'productId': productId,
               'visitDate': dateStr,
+              if (customSeats != null) 'customSeats': customSeats,
               'buyerName': name,
               if (_voucher != null) 'voucherId': _voucher!['id'],
               'buyerDetails': {
@@ -2285,9 +2362,12 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
         final rawMessage = e.toString().replaceFirst('Exception: ', '');
         setState(() {
           if (_order == null && e is BackendResponseException && e.statusCode == 409) {
-            _checkoutConflict = true;
+            final isDuplicatePaidOrder = rawMessage.toLowerCase().contains('đã đặt và thanh toán');
+            _checkoutConflict = !isDuplicatePaidOrder;
             _checkoutRetry = false;
-            _error = '$rawMessage Vui lòng khởi tạo phiên đặt đơn mới để tiếp tục.';
+            _error = isDuplicatePaidOrder
+                ? '$rawMessage Vui lòng chọn ngày tham quan khác hoặc xem lại đơn hàng trong mục Vé của tôi.'
+                : '$rawMessage Vui lòng khởi tạo phiên đặt đơn mới để tiếp tục.';
           } else if (_order == null &&
               (e is! BackendResponseException || e.statusCode >= 500)) {
             _checkoutConflict = false;
@@ -2309,9 +2389,15 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
   Widget build(BuildContext context) {
     final p = _effectiveProduct;
     final ticketSubtotal = widget.isAdmissionOrder ? (widget.ticketPrice * widget.quantity) : 0.0;
+    final customSeatsVal = (!widget.isAdmissionOrder && _useCustomSeats) ? _parsedCustomSeats : null;
+    final effectiveSeats = (!widget.isAdmissionOrder && _useCustomSeats)
+        ? (customSeatsVal ?? 0)
+        : _baseSeats;
     final digitalSubtotal = (widget.isAdmissionOrder && widget.digitalProductId == null)
         ? 0.0
-        : ((p['price'] as num?)?.toDouble() ?? 0.0);
+        : (!widget.isAdmissionOrder && _useCustomSeats)
+            ? (_unitDigitalPrice * effectiveSeats).roundToDouble()
+            : ((p['price'] as num?)?.toDouble() ?? 0.0);
     final voucher = _voucher;
     final eligibleSubtotal = voucher?['target'] == 'ticket' ? ticketSubtotal : digitalSubtotal;
     final value = (voucher?['discountValue'] as num?) ?? 0;
@@ -2364,8 +2450,120 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
                 ],
               ] else ...[
                 _buildDetailRow('Gói dịch vụ:', p['name'] as String? ?? 'Dịch vụ bảo tàng'),
-                _buildDetailRow('Số người áp dụng:', '${p['seats'] ?? 1} người'),
-                _buildDetailRow('Thời hạn dịch vụ:', '${p['validityHours'] ?? 24} giờ sau thanh toán'),
+                _buildDetailRow(
+                  'Số người áp dụng:',
+                  _useCustomSeats
+                      ? '${customSeatsVal ?? '—'} người (Tùy chỉnh)'
+                      : '$_baseSeats người',
+                ),
+                _buildDetailRow('Thời hạn dịch vụ:', '${p['validityHours'] ?? 24} giờ tính từ ngày tham quan'),
+                if (_order == null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.antiqueIvory,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: _useCustomSeats ? AppColors.deepBurgundy : AppColors.mutedGold.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Tùy chỉnh số lượng đoàn',
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.darkBrown),
+                                  ),
+                                  Text(
+                                    'Đơn giá: ${_formatPrice(_unitDigitalPrice)} VND/người',
+                                    style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: _useCustomSeats,
+                              activeThumbColor: AppColors.deepBurgundy,
+                              onChanged: _busy
+                                  ? null
+                                  : (val) => _resetCheckoutSession(() {
+                                        _useCustomSeats = val;
+                                        if (val && _parsedCustomSeats == null) {
+                                          _customSeatsCtrl.text = '$_baseSeats';
+                                        }
+                                      }),
+                            ),
+                          ],
+                        ),
+                        if (_useCustomSeats) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'Giảm',
+                                onPressed: _busy || (customSeatsVal ?? 1) <= 1
+                                    ? null
+                                    : () {
+                                        final next = ((customSeatsVal ?? _baseSeats) - 1).clamp(1, 1000);
+                                        _customSeatsCtrl.text = '$next';
+                                        _resetCheckoutSession();
+                                      },
+                                icon: const Icon(Icons.remove_circle_outline, color: AppColors.deepBurgundy),
+                              ),
+                              Expanded(
+                                child: TextField(
+                                  controller: _customSeatsCtrl,
+                                  enabled: !_busy,
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    hintText: '1 - 1000',
+                                    suffixText: 'người',
+                                    border: OutlineInputBorder(),
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  ),
+                                  onChanged: (_) => _resetCheckoutSession(),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Tăng',
+                                onPressed: _busy || (customSeatsVal ?? 1) >= 1000
+                                    ? null
+                                    : () {
+                                        final next = ((customSeatsVal ?? _baseSeats) + 1).clamp(1, 1000);
+                                        _customSeatsCtrl.text = '$next';
+                                        _resetCheckoutSession();
+                                      },
+                                icon: const Icon(Icons.add_circle_outline, color: AppColors.deepBurgundy),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            customSeatsVal == null
+                                ? 'Vui lòng nhập số nguyên từ 1 đến 1000.'
+                                : customSeatsVal > 1
+                                    ? 'Gồm 1 pass cho người mua và mã nhóm đủ cho ${customSeatsVal - 1} thành viên còn lại.'
+                                    : 'Gồm 1 pass cho người mua.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: customSeatsVal == null ? AppColors.deepBurgundy : AppColors.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ],
 
               const SizedBox(height: 10),

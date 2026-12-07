@@ -175,7 +175,7 @@ test('commerce config saves real resource IDs and confirms payment before invoic
   await page.getByRole('button', { name: 'Thêm gói dịch vụ', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Tên', { exact: true }).fill('Gói mới');
   await page.getByLabel('Giá', { exact: true }).fill('12000');
-  await page.getByLabel('Thời hạn tính từ lúc thanh toán (giờ)').fill('24');
+  await page.getByLabel('Thời hạn tính từ ngày tham quan (giờ)').fill('24');
   await page.getByRole('checkbox', { name: 'Thuyết minh hiện vật', exact: true }).check();
   await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click();
   await expect.poll(() => f.state.products.length).toBe(1);

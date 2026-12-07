@@ -501,7 +501,7 @@ class _MuseumDetailScreenState extends State<MuseumDetailScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Áp dụng: ${p['seats'] ?? 1} người · Thời hạn: ${p['validityHours'] ?? 24}h sau thanh toán',
+                                  'Áp dụng: ${p['seats'] ?? 1} người · Thời hạn: ${p['validityHours'] ?? 24} giờ tính từ ngày tham quan',
                                   style: AppTextStyles.caption.copyWith(color: AppColors.secondaryText),
                                 ),
                                 const SizedBox(height: 10),
