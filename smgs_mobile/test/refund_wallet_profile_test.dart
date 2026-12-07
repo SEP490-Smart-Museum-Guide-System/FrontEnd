@@ -413,6 +413,9 @@ void main() {
       );
       expect(find.text('Hỗ trợ & hoàn tiền'), findsOneWidget);
       expect(find.text('Góp ý trải nghiệm'), findsNothing);
+      expect(find.text('Nhập mã xác thực email'), findsNothing);
+      expect(find.text('Gửi lại email xác thực'), findsNothing);
+      expect(find.text('Đổi mật khẩu'), findsNothing);
     }, () => MockClient((_) async => http.Response(jsonEncode({'data': []}), 200)));
   });
 
