@@ -558,7 +558,9 @@ export default function CurationCenter() {
                           }}>
                             {(item.activeVisitorCount || 0) > 0
                               ? `🟢 ${item.activeVisitorCount} khách đang đi`
-                              : '⚪ 0 khách đang đi (Có thể gỡ)'}
+                              : (item.tourActiveVisitorCount || 0) > 0
+                                ? '⚪ 0 khách đang đi'
+                                : '⚪ 0 khách đang đi (Có thể gỡ)'}
                           </span>
                         )}
                         <span>· Người nộp: {submitterDisplay} · {dateDisplay}</span>
@@ -584,38 +586,46 @@ export default function CurationCenter() {
                     >
                       <Eye size={14} /> Thẩm định
                     </button>
-                    {item.type === 'new_tour' && item.tourId && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        title={(item.activeVisitorCount || 0) > 0
-                          ? `Đang có ${item.activeVisitorCount} khách tham quan trên tuyến này`
-                          : 'Giám tuyển gỡ bỏ hành trình này'}
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          if ((item.activeVisitorCount || 0) > 0) {
-                            alertAppDialog(
-                              `Hiện đang có ${item.activeVisitorCount} khách tham quan trực tiếp trên hành trình "${item.title}". Vui lòng đợi khách hoàn thành hoặc dừng chuyến tham quan trước khi gỡ bỏ hành trình này.`,
-                              { title: 'Đang có khách tham quan trực tiếp' }
-                            );
-                            return;
-                          }
-                          if (await confirmAppDialog(`Hiện không có khách nào đang đi trên tuyến này. Với quyền Giám tuyển, bạn có chắc chắn muốn gỡ bỏ và xóa toàn bộ hành trình "${item.title}" khỏi bảo tàng không?`, { title: 'Giám tuyển gỡ bỏ hành trình', destructive: true, confirmText: 'Gỡ bỏ hành trình' })) {
-                            await deleteTour(item.tourId);
-                          }
-                        }}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          color: (item.activeVisitorCount || 0) > 0 ? 'var(--color-charcoal-400)' : 'var(--color-danger)',
-                          borderColor: (item.activeVisitorCount || 0) > 0 ? 'var(--color-paper-border)' : 'var(--color-danger)',
-                          opacity: (item.activeVisitorCount || 0) > 0 ? 0.75 : 1
-                        }}
-                      >
-                        <Trash2 size={14} /> {(item.activeVisitorCount || 0) > 0 ? `Đang có ${item.activeVisitorCount} khách` : 'Gỡ hành trình'}
-                      </button>
-                    )}
+                    {item.type === 'new_tour' && item.tourId && (() => {
+                      const versionActive = item.activeVisitorCount || 0;
+                      const totalTourActive = Math.max(item.tourActiveVisitorCount || 0, versionActive);
+                      return (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          title={versionActive > 0
+                            ? `Đang có ${versionActive} khách tham quan trên phiên bản này`
+                            : totalTourActive > 0
+                              ? `Phiên bản này có 0 khách, nhưng phiên bản trước của tuyến này đang có ${totalTourActive} khách đi`
+                              : 'Giám tuyển gỡ bỏ hành trình này'}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (totalTourActive > 0) {
+                              alertAppDialog(
+                                versionActive > 0
+                                  ? `Hiện đang có ${versionActive} khách tham quan trực tiếp trên phiên bản v${item.versionNo} của hành trình "${item.title}". Vui lòng đợi khách hoàn thành hoặc dừng chuyến tham quan trước khi gỡ bỏ hành trình này.`
+                                  : `Phiên bản v${item.versionNo} hiện có 0 khách, nhưng phiên bản trước của hành trình "${item.title}" vẫn đang có ${totalTourActive} khách tham quan trực tiếp. Hệ thống giữ nguyên phiên bản cũ cho khách đi nốt trước khi cho phép gỡ toàn bộ hành trình.`,
+                                { title: 'Đang có khách tham quan trực tiếp' }
+                              );
+                              return;
+                            }
+                            if (await confirmAppDialog(`Hiện không có khách nào đang đi trên tuyến này. Với quyền Giám tuyển, bạn có chắc chắn muốn gỡ bỏ và xóa toàn bộ hành trình "${item.title}" khỏi bảo tàng không?`, { title: 'Giám tuyển gỡ bỏ hành trình', destructive: true, confirmText: 'Gỡ bỏ hành trình' })) {
+                              await deleteTour(item.tourId);
+                            }
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            color: totalTourActive > 0 ? 'var(--color-charcoal-400)' : 'var(--color-danger)',
+                            borderColor: totalTourActive > 0 ? 'var(--color-paper-border)' : 'var(--color-danger)',
+                            opacity: totalTourActive > 0 ? 0.75 : 1
+                          }}
+                        >
+                          <Trash2 size={14} /> {versionActive > 0 ? `Đang có ${versionActive} khách` : totalTourActive > 0 ? `Đang có ${totalTourActive} khách (bản cũ)` : 'Gỡ hành trình'}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </article>
               );
@@ -1308,22 +1318,25 @@ export default function CurationCenter() {
                   Đóng
                 </button>
                 {selected.type === 'new_tour' && selected.tourId && (() => {
-                  const activeVisitors = tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0;
+                  const versionActive = tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0;
+                  const totalTourActive = Math.max(selected.tourActiveVisitorCount || 0, versionActive);
                   return (
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       style={{
-                        color: activeVisitors > 0 ? 'var(--color-charcoal-400)' : 'var(--color-danger)',
-                        borderColor: activeVisitors > 0 ? 'var(--color-paper-border)' : 'var(--color-danger)',
+                        color: totalTourActive > 0 ? 'var(--color-charcoal-400)' : 'var(--color-danger)',
+                        borderColor: totalTourActive > 0 ? 'var(--color-paper-border)' : 'var(--color-danger)',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '6px'
                       }}
                       onClick={async () => {
-                        if (activeVisitors > 0) {
+                        if (totalTourActive > 0) {
                           alertAppDialog(
-                            `Hiện đang có ${activeVisitors} khách tham quan trực tiếp trên hành trình "${selected.title}". Vui lòng đợi khách hoàn thành hoặc dừng chuyến tham quan trước khi gỡ bỏ hành trình này.`,
+                            versionActive > 0
+                              ? `Hiện đang có ${versionActive} khách tham quan trực tiếp trên phiên bản v${selected.versionNo} của hành trình "${selected.title}". Vui lòng đợi khách hoàn thành hoặc dừng chuyến tham quan trước khi gỡ bỏ hành trình này.`
+                              : `Phiên bản v${selected.versionNo} hiện có 0 khách, nhưng phiên bản trước của hành trình "${selected.title}" vẫn đang có ${totalTourActive} khách tham quan trực tiếp. Hệ thống giữ nguyên phiên bản cũ cho khách đi nốt trước khi cho phép gỡ toàn bộ hành trình.`,
                             { title: 'Đang có khách tham quan trực tiếp' }
                           );
                           return;
@@ -1334,7 +1347,7 @@ export default function CurationCenter() {
                         }
                       }}
                     >
-                      <Trash2 size={14} /> {activeVisitors > 0 ? `${activeVisitors} khách đang đi` : 'Gỡ hành trình'}
+                      <Trash2 size={14} /> {versionActive > 0 ? `Đang có ${versionActive} khách` : totalTourActive > 0 ? `Đang có ${totalTourActive} khách (bản cũ)` : 'Gỡ hành trình'}
                     </button>
                   );
                 })()}
