@@ -29,11 +29,10 @@ void main() {
         await tester.pumpWidget(host(const ServicesScreen()));
         await tester.pumpAndSettle();
 
-        expect(find.text('VÉ VÀO CỔNG BẢO TÀNG'), findsOneWidget);
         expect(find.text('Vé tham quan tiêu chuẩn'), findsOneWidget);
-        expect(find.text('40.000 VND/người'), findsOneWidget);
-        expect(find.text('GÓI THUYẾT MINH AI & 3D'), findsOneWidget);
-        expect(find.text('TỔNG THANH TOÁN'), findsOneWidget);
+        expect(find.text('40.000 VND'), findsOneWidget);
+        expect(find.text('/người'), findsOneWidget);
+        expect(find.text('Thêm Gói AI & 3D'), findsOneWidget);
         expect(find.text('Đặt vé ngay'), findsOneWidget);
 
         // Verify counter: starts at 1
@@ -45,8 +44,8 @@ void main() {
         // Subtotal: 2 * 40k = 80k + 50k = 130k
         expect(find.text('130.000 VND'), findsOneWidget);
 
-        // Uncheck digital package: total becomes 80k
-        await tester.tap(find.byType(Checkbox));
+        // Toggle off digital package: total becomes 80k
+        await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
         expect(find.text('80.000 VND'), findsOneWidget);
       }, () => MockClient((request) async {
@@ -95,7 +94,7 @@ void main() {
       }));
     });
 
-    testWidgets('allows selecting different digital packages via dropdown when multiple exist', (tester) async {
+    testWidgets('allows selecting different digital packages via visual tier cards when multiple exist', (tester) async {
       await tester.binding.setSurfaceSize(const Size(800, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await http.runWithClient(() async {
@@ -104,14 +103,11 @@ void main() {
 
         // Starts with hihi (20.000 VND): 40.000 ticket + 20.000 digital = 60.000 VND
         expect(find.text('60.000 VND'), findsOneWidget);
-        expect(find.text('Chọn gói thuyết minh & AI'), findsOneWidget);
+        expect(find.text('hihi'), findsOneWidget);
+        expect(find.text('Combo 3 người'), findsOneWidget);
 
-        // Tap dropdown to pick Combo 3 người (50.000 VND)
-        await tester.tap(find.text('Chọn gói thuyết minh & AI'));
-        await tester.pumpAndSettle();
-
-        final comboOption = find.text('Combo 3 người (3 người) · 50.000 VND').last;
-        await tester.tap(comboOption);
+        // Tap visual tier card to pick Combo 3 người (50.000 VND)
+        await tester.tap(find.text('Combo 3 người'));
         await tester.pumpAndSettle();
 
         // New total: 40.000 ticket + 50.000 digital = 90.000 VND
@@ -183,25 +179,20 @@ void main() {
         await tester.pumpWidget(host(const ServicesScreen()));
         await tester.pumpAndSettle();
 
-        // Switch to digital-only mode and verify VND format and cleaned-up card UI
-        await tapText(tester, 'Đã có vé cổng tại quầy? Chỉ mua riêng Gói thuyết minh số >');
+        // Switch to digital-only mode via top segmented control and verify clean pass list
+        await tapText(tester, 'Chỉ Gói số');
         expect(find.text('70.000 VND'), findsOneWidget);
         expect(find.text('150.000 VND'), findsOneWidget);
         expect(find.text('70000.0 VND'), findsNothing);
         expect(find.text('Tư liệu số & Thuyết minh'), findsNothing);
         expect(find.text('Quyền lợi'), findsNothing);
+        expect(find.text('Mua gói ngay'), findsOneWidget);
 
-        // Return to combo mode
-        await tapText(tester, 'Quay lại đặt Vé vào cổng kèm Gói số');
+        // Return to combo mode via top segmented control
+        await tapText(tester, 'Vé + Gói số');
 
-        // Open dropdown and select custom digital user count option
-        final dropdown = find.byType(DropdownButtonFormField<int>).last;
-        await tester.ensureVisible(dropdown);
-        await tester.pumpAndSettle();
-        await tester.tap(dropdown);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Tùy chọn số người dùng gói số (35.000 VND/người)').last);
-        await tester.pumpAndSettle();
+        // Select custom group tile
+        await tapText(tester, 'Đoàn tùy chỉnh');
 
         // Enter 6 custom digital users: 40.000 ticket + 6 * 35.000 (210.000) = 250.000 VND
         await tester.enterText(find.byKey(const ValueKey('combo-custom-seats-input')), '6');

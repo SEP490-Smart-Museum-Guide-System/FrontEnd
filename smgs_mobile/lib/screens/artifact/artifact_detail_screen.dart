@@ -143,6 +143,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           museumId: widget.artifact.museumId.isEmpty
               ? null
               : widget.artifact.museumId,
+          initialDigitalOnly: true,
         ),
       ),
     );
