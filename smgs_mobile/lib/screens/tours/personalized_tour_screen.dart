@@ -155,11 +155,10 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   Future<List<Map<String, dynamic>>?> _loadSaved() async {
     var curatedFailed = false;
     final combined = <Map<String, dynamic>>[];
-    final parsedMuseumId = int.tryParse(_museumId);
     final hiddenIds = await PersonalizedTourApi.getHiddenIds();
 
     try {
-      final savedRoutes = await VisitorExperienceApi.getSavedRoutes(museumId: parsedMuseumId);
+      final savedRoutes = await VisitorExperienceApi.getSavedRoutes();
       final seenTourKeys = <String>{};
       for (final r in savedRoutes) {
         final tourKey = '${r['tourId'] ?? r['title'] ?? ''}';
