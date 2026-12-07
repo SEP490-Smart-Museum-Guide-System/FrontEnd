@@ -126,6 +126,8 @@ export function complaintView(c) {
   const cleanBody = rawBody
     .replace(/^\[Loại:[^\]]*\]\s*/gim, '')
     .trim();
+  const museumId = c.museumId ?? null;
+  const museumName = c.museumName || (museumId ? `Bảo tàng #${museumId}` : '');
   return {
     ...c,
     type,
@@ -135,7 +137,9 @@ export function complaintView(c) {
     detail: cleanBody,
     visitor: visitorDisplay,
     visitorName: visitorDisplay,
-    museum: '',
+    museumId,
+    museumName,
+    museum: museumName,
     priority: '',
     note: c.resolutionNote || '',
     status: ({ Open: 'new', New: 'new', InProgress: 'in_progress', Resolved: 'resolved', Closed: 'closed' })[c.status] || 'new'

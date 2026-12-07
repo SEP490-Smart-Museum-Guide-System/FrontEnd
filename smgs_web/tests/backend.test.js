@@ -60,11 +60,26 @@ test('reviewView and complaintView convert raw GUIDs to user-friendly visitor la
     subject: 'Yêu cầu kiểm tra & hoàn tiền đơn hàng',
     body: '[Loại: Hoàn tiền]\n[Mã đơn: #9426bd35-1111-2222-3333-444444444444]\nKhách đổi lịch',
     visitorId: '50c0fccd-a4e3-4e27-b372-985970f78a9f',
+    museumId: 7,
+    museumName: 'Bảo tàng Lịch sử Quốc gia',
     status: 'New'
   });
   assert.equal(refundComplaint.type, 'refund');
   assert.equal(refundComplaint.orderRef, '9426bd35-1111-2222-3333-444444444444');
+  assert.equal(refundComplaint.museumId, 7);
+  assert.equal(refundComplaint.museumName, 'Bảo tàng Lịch sử Quốc gia');
+  assert.equal(refundComplaint.museum, 'Bảo tàng Lịch sử Quốc gia');
   assert.equal(refundComplaint.detail.includes('[Loại:'), false);
+
+  const fallbackMuseumComplaint = complaintView({
+    id: 5,
+    subject: 'Hoàn vé',
+    body: '[Loại: Hoàn tiền]\n[Mã đơn: #11112222-1111-2222-3333-444444444444]\nĐổi kế hoạch',
+    visitorId: '50c0fccd-a4e3-4e27-b372-985970f78a9f',
+    museumId: 9,
+    status: 'New'
+  });
+  assert.equal(fallbackMuseumComplaint.museumName, 'Bảo tàng #9');
 
   const techComplaint = complaintView({
     id: 4,

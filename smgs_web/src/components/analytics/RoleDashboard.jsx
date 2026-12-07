@@ -87,15 +87,16 @@ export default function RoleDashboard({ onNavigate }) {
     listAction: ['Mở trung tâm hỗ trợ', 'support'],
     rows: d?.complaints?.recentPendingComplaints?.length ? d.complaints.recentPendingComplaints.map(item => {
       const st = String(item.status || '').toLowerCase();
+      const caseMatch = openCases.find(c => c.id === item.id);
       return {
         title: item.subject,
-        subtitle: `Khách: ${item.visitorId?.slice(0, 8)}... · ${item.createdAt?.slice(0, 10)}`,
+        subtitle: `${caseMatch?.museumName ? `${caseMatch.museumName} · ` : ''}Khách: ${item.visitorId?.slice(0, 8)}... · ${item.createdAt?.slice(0, 10)}`,
         badge: (st === 'new' || st === 'open') ? 'Mới' : st === 'inprogress' ? 'Đang xử lý' : 'Đã xử lý',
         status: 'pending'
       };
     }) : openCases.slice(0, 5).map(item => ({
       title: item.title,
-      subtitle: `${item.museum} · ${item.createdAt}`,
+      subtitle: `${item.museum ? `${item.museum} · ` : ''}${item.createdAt}`,
       badge: item.status === 'new' ? 'Mới' : 'Đang xử lý', status: 'pending'
     })),
     asideTitle: 'Chất lượng vận hành & AI',

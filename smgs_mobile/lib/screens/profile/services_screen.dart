@@ -234,12 +234,16 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
   }
 
   Future<List<List<Map<String, dynamic>>>> _loadPassesAndTickets() async {
-    final results = await Future.wait([
+    final catalogFuture = AppServices.catalog.museums.isEmpty
+        ? AppServices.catalog.load().catchError((_) {})
+        : Future<void>.value();
+    final results = await Future.wait<dynamic>([
       BackendApi.list('commerce/orders/me'),
       BackendApi.list('commerce/passes/me'),
+      catalogFuture,
     ]);
-    final orders = results[0].map((e) => Map<String, dynamic>.from(e)).toList();
-    final passes = results[1].map((e) => Map<String, dynamic>.from(e)).toList();
+    final orders = (results[0] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final passes = (results[1] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
     await Future.wait(
       orders.map((o) async {
@@ -1385,6 +1389,8 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             } else {
               final isCancelled =
                   o['status'] == 'cancelled' || ticket['cancelledAt'] != null;
+              final refundedAmount = (o['refundedAmount'] as num?)?.toDouble() ?? 0;
+              final isRefunded = isCancelled && refundedAmount > 0;
               final quantity = _asInt(ticket['quantity'] ?? o['seats'], fallback: 1);
               final used = _asInt(ticket['used']);
               final remaining = ticket['remaining'] != null
@@ -1393,16 +1399,20 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
               final visitDate = _formatDateOnly(ticket['visitDate'] ?? o['visitDate']);
               expiredEntries.add((
                 title: o['productName']?.toString() ?? 'Vé vào cổng',
-                subtitle: 'Ngày: $visitDate · Đã dùng $used/$quantity lượt',
-                badgeLabel: isCancelled
-                    ? 'Đã hủy'
-                    : (remaining <= 0 ? 'Đã dùng hết' : 'Hết hạn'),
-                badgeBg: isCancelled
-                    ? const Color(0xFFFFEBEE)
-                    : Colors.grey.shade200,
-                badgeFg: isCancelled
-                    ? const Color(0xFFC62828)
-                    : Colors.grey.shade800,
+                subtitle: isRefunded
+                    ? 'Ngày: $visitDate · Đã hoàn ${_formatPrice(refundedAmount)} VND vào ví'
+                    : 'Ngày: $visitDate · Đã dùng $used/$quantity lượt',
+                badgeLabel: isRefunded
+                    ? 'Đã hoàn tiền'
+                    : (isCancelled
+                        ? 'Đã hủy'
+                        : (remaining <= 0 ? 'Đã dùng hết' : 'Hết hạn')),
+                badgeBg: isRefunded
+                    ? const Color(0xFFE8F5E9)
+                    : (isCancelled ? const Color(0xFFFFEBEE) : Colors.grey.shade200),
+                badgeFg: isRefunded
+                    ? const Color(0xFF2E7D32)
+                    : (isCancelled ? const Color(0xFFC62828) : Colors.grey.shade800),
                 orderId: orderId,
               ));
             }
@@ -1417,39 +1427,48 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             } else {
               final seats = _asInt(o['seats'], fallback: 1);
               final refundedAmount = (o['refundedAmount'] as num?)?.toDouble() ?? 0;
+              final isRefunded = isCancelled && refundedAmount > 0;
               expiredEntries.add((
                 title: o['productName']?.toString() ?? 'Gói thuyết minh số',
-                subtitle: isCancelled && refundedAmount > 0
+                subtitle: isRefunded
                     ? '${_formatDateOnly(o['visitDate'] ?? o['createdAt'])} · Đã hoàn ${_formatPrice(refundedAmount)} VND vào ví'
                     : 'Gói $seats người · ${_formatDateOnly(o['visitDate'] ?? o['createdAt'])}',
-                badgeLabel: isCancelled ? 'Đã hủy' : 'Hết hạn',
-                badgeBg: isCancelled
-                    ? const Color(0xFFFFEBEE)
-                    : Colors.grey.shade200,
-                badgeFg: isCancelled
-                    ? const Color(0xFFC62828)
-                    : Colors.grey.shade800,
+                badgeLabel: isRefunded
+                    ? 'Đã hoàn tiền'
+                    : (isCancelled ? 'Đã hủy' : 'Hết hạn'),
+                badgeBg: isRefunded
+                    ? const Color(0xFFE8F5E9)
+                    : (isCancelled ? const Color(0xFFFFEBEE) : Colors.grey.shade200),
+                badgeFg: isRefunded
+                    ? const Color(0xFF2E7D32)
+                    : (isCancelled ? const Color(0xFFC62828) : Colors.grey.shade800),
                 orderId: orderId,
               ));
             }
           }
         }
 
-        final activeExtraPasses = passes.where((p) {
-          final orderId = (p['orderId'] ?? '').toString();
-          return p['isValid'] == true && !representedOrderIds.contains(orderId);
-        }).toList();
+        final nowUtc = DateTime.now().toUtc();
+        final activeExtraPasses = <Map<String, dynamic>>[];
 
         for (final p in passes) {
           final orderId = (p['orderId'] ?? '').toString();
-          if (p['isValid'] != true && !representedOrderIds.contains(orderId)) {
+          if (representedOrderIds.contains(orderId)) continue;
+          final expiresAt = DateTime.tryParse('${p['expiresAt'] ?? ''}');
+          final isExpiredByTime = expiresAt != null && !expiresAt.toUtc().isAfter(nowUtc);
+          if (p['isValid'] == true && !isExpiredByTime) {
+            activeExtraPasses.add(p);
+          } else {
+            final museumName = _resolveMuseumName(p);
             expiredEntries.add((
               title: (p['productName'] ?? 'Gói thuyết minh số').toString(),
-              subtitle: 'Hết hạn: ${_formatDateTime(p['expiresAt'])}',
+              subtitle: museumName.isNotEmpty
+                  ? '$museumName · Hết hạn: ${_formatDateTime(p['expiresAt'])}'
+                  : 'Hết hạn: ${_formatDateTime(p['expiresAt'])}',
               badgeLabel: 'Hết hạn',
               badgeBg: Colors.grey.shade200,
               badgeFg: Colors.grey.shade800,
-              orderId: orderId.isNotEmpty ? orderId : null,
+              orderId: null,
             ));
           }
         }
@@ -2095,9 +2114,22 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     );
   }
 
+  String _resolveMuseumName(Map<String, dynamic> item) {
+    final explicit = (item['museumName'] ?? '').toString().trim();
+    if (explicit.isNotEmpty) return explicit;
+    final museumId = (item['museumId'] ?? '').toString().trim();
+    if (museumId.isEmpty) return '';
+    return AppServices.catalog.museums
+            .where((m) => m.id == museumId)
+            .firstOrNull
+            ?.name ??
+        'Bảo tàng #$museumId';
+  }
+
   Widget _buildPassCard(Map<String, dynamic> p) {
     final rawId = (p['id'] ?? '').toString();
     final shortPassId = rawId.length > 8 ? '#${rawId.split('-').first.toUpperCase()}' : '#$rawId';
+    final museumName = _resolveMuseumName(p);
     final nowUtc = DateTime.now().toUtc();
     final claimedAt = DateTime.tryParse('${p['claimedAt'] ?? ''}');
     final expiresAt = DateTime.tryParse('${p['expiresAt'] ?? ''}');
@@ -2205,6 +2237,32 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                 color: AppColors.darkBrown,
               ),
             ),
+            if (museumName.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.museum_outlined,
+                    size: 13.5,
+                    color: AppColors.secondaryText,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      museumName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTextStyles.sansFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.secondaryText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (claimedAt != null) ...[
               const SizedBox(height: 4),
               Text(

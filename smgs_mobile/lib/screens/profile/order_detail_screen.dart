@@ -87,6 +87,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  String _todayLocalYmd() {
+    final now = DateTime.now();
+    return '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+  }
+
+  String _formatDateTime(dynamic raw) {
+    if (raw == null) return '';
+    final dt = DateTime.tryParse(raw.toString());
+    if (dt == null) return raw.toString();
+    final local = dt.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
   String _formatAmount(dynamic amount, dynamic currency) {
     if (amount == null) return '0 ${currency ?? 'VND'}';
     if (amount is num) {
@@ -134,7 +149,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           final order = data[0] as Map<String, dynamic>;
           final admissionTicket = data.length > 1 ? data[1] as Map<String, dynamic>? : null;
           final orderItems = data.length > 2 ? data[2] as Map<String, dynamic>? : null;
-          final isPaid = order['status'] == 'paid';
+          final isPaid = order['status'] == 'paid' || order['status'] == 'succeeded';
+          final kind = (order['productKind'] ?? '').toString();
+          final hasDigitalItem = orderItems?['digitalAmount'] != null &&
+              ((orderItems!['digitalAmount'] as num) > 0);
+          final isCombinedOrder = kind == 'admission_and_digital' ||
+              (kind.isEmpty && orderItems?['ticketAmount'] != null && hasDigitalItem);
+          final canCancelPaidDigitalOrder = isPaid &&
+              !isCombinedOrder &&
+              admissionTicket == null &&
+              order['cancelledAt'] == null &&
+              order['digitalCancelledAt'] == null;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -402,58 +427,86 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           if (order['status'] == 'pending')
-                            TextButton.icon(
-                              onPressed: () async {
-                                final confirmed = await showDialog<bool>(
-                                  context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: const Text('Hủy đơn hàng?'),
-                                    content: const Text('Bạn có chắc muốn hủy đơn hàng này không? Tiền đã trừ từ ví (nếu có) sẽ được hoàn lại.'),
-                                    actions: [
-                                      TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Không')),
-                                      TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Hủy đơn', style: TextStyle(color: Colors.red))),
-                                    ],
-                                  ),
-                                );
-                                if (confirmed == true && mounted) {
-                                  try {
-                                    final res = await BackendApi.request('commerce/orders/${widget.orderId}/cancel', method: 'POST');
-                                    final msg = res is Map ? res['message']?.toString() ?? 'Đã hủy đơn hàng.' : 'Đã hủy đơn.';
-                                    if (mounted && context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-                                      reload();
+                            Flexible(
+                              child: TextButton.icon(
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Hủy đơn hàng?'),
+                                      content: const Text('Bạn có chắc muốn hủy đơn hàng này không? Tiền đã trừ từ ví (nếu có) sẽ được hoàn lại.'),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Không')),
+                                        TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Hủy đơn', style: TextStyle(color: Colors.red))),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed == true && mounted) {
+                                    try {
+                                      final res = await BackendApi.request('commerce/orders/${widget.orderId}/cancel', method: 'POST');
+                                      final msg = res is Map ? res['message']?.toString() ?? 'Đã hủy đơn hàng.' : 'Đã hủy đơn.';
+                                      if (mounted && context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                                        reload();
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text(BackendApi.formatErrorMessage(e))),
+                                        );
+                                      }
                                     }
-                                  } catch (e) {
-                                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
                                   }
-                                }
-                              },
+                                },
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                ),
+                                icon: const Icon(Icons.cancel_outlined, size: 15, color: Colors.red),
+                                label: const Text('Hủy đơn', overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600, fontSize: 12)),
+                              ),
+                            )
+                          else if (canCancelPaidDigitalOrder)
+                            Flexible(
+                              child: TextButton.icon(
+                                onPressed: () => _handleCancelItem(
+                                  isTicket: false,
+                                  useOrderCancelEndpoint: true,
+                                  amount: (order['amount'] as num?)?.toDouble() ?? 0,
+                                  currency: (order['currency'] ?? 'VND').toString(),
+                                  visitDateStr: order['visitDate']?.toString(),
+                                  reload: reload,
+                                ),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                ),
+                                icon: const Icon(Icons.cancel_outlined, size: 15, color: Colors.red),
+                                label: const Text('Hủy đơn', overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600, fontSize: 12)),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          Flexible(
+                            child: TextButton.icon(
+                              onPressed: reload,
                               style: TextButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 padding: const EdgeInsets.symmetric(horizontal: 6),
                               ),
-                              icon: const Icon(Icons.cancel_outlined, size: 15, color: Colors.red),
-                              label: const Text('Hủy đơn', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600, fontSize: 12)),
-                            )
-                          else
-                            const SizedBox.shrink(),
-                          TextButton.icon(
-                            onPressed: reload,
-                            style: TextButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                            ),
-                            icon: const Icon(
-                              Icons.sync_rounded,
-                              size: 15,
-                              color: AppColors.deepBurgundy,
-                            ),
-                            label: const Text(
-                              'Cập nhật',
-                              style: TextStyle(
+                              icon: const Icon(
+                                Icons.sync_rounded,
+                                size: 15,
                                 color: AppColors.deepBurgundy,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
+                              ),
+                              label: const Text(
+                                'Cập nhật',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.deepBurgundy,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ),
@@ -637,7 +690,35 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final used = ticket['used'] ?? 0;
     final remaining = ticket['remaining'] ?? (quantity - used);
     final canCheckIn = ticket['canCheckIn'] == true;
-    final isCancelled = order['status'] == 'cancelled';
+    final isCancelled = order['status'] == 'cancelled' || ticket['cancelledAt'] != null;
+    final remainingInt = remaining is num ? remaining.toInt() : (int.tryParse('$remaining') ?? 0);
+    final rawVisitDate = visitDate.trim();
+    final isFutureVisit = rawVisitDate.length >= 10 &&
+        rawVisitDate.substring(0, 10).compareTo(_todayLocalYmd()) > 0;
+    final String badgeText;
+    final Color badgeBg;
+    final Color badgeFg;
+    if (isCancelled) {
+      badgeText = 'Đã hủy';
+      badgeBg = const Color(0xFFFFEBEE);
+      badgeFg = const Color(0xFFC62828);
+    } else if (remainingInt <= 0) {
+      badgeText = 'Đã dùng hết';
+      badgeBg = Colors.white24;
+      badgeFg = Colors.white;
+    } else if (canCheckIn) {
+      badgeText = 'Hợp lệ vào cổng';
+      badgeBg = const Color(0xFFE8F5E9);
+      badgeFg = const Color(0xFF2E7D32);
+    } else if (isFutureVisit) {
+      badgeText = 'Sắp tới';
+      badgeBg = const Color(0xFFFFF8E1);
+      badgeFg = const Color(0xFFF57F17);
+    } else {
+      badgeText = 'Quá hạn';
+      badgeBg = Colors.white24;
+      badgeFg = Colors.white;
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -688,22 +769,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: isCancelled
-                          ? const Color(0xFFFFEBEE)
-                          : (canCheckIn ? const Color(0xFFE8F5E9) : Colors.white24),
+                      color: badgeBg,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      isCancelled
-                          ? 'Đã hủy'
-                          : (canCheckIn ? 'Hợp lệ vào cổng' : 'Đã dùng hết'),
+                      badgeText,
                       style: TextStyle(
                         fontFamily: AppTextStyles.sansFamily,
                         fontSize: 10.5,
                         fontWeight: FontWeight.bold,
-                        color: isCancelled
-                            ? const Color(0xFFC62828)
-                            : (canCheckIn ? const Color(0xFF2E7D32) : Colors.white),
+                        color: badgeFg,
                       ),
                     ),
                   ),
@@ -869,8 +944,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final digitalAmount = orderItems['digitalAmount'];
     final ticketCancelled = orderItems['ticketCancelledAt'] != null;
     final digitalCancelled = orderItems['digitalCancelledAt'] != null;
+    final ticketQuantity = ticket?['quantity'] ?? order['seats'] ?? 1;
     final used = ticket?['used'] ?? 0;
     final isPaid = order['status'] == 'paid' || order['status'] == 'succeeded';
+    final kind = (order['productKind'] ?? '').toString();
+    final hasDigitalItem = digitalAmount != null && (digitalAmount as num) > 0;
+    final isCombinedOrder = kind == 'admission_and_digital' ||
+        (kind.isEmpty && ticketAmount != null && hasDigitalItem);
+    final visitDateStr = ticket?['visitDate']?.toString() ?? order['visitDate']?.toString();
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -904,11 +985,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Vé vào cổng (${order['seats'] ?? 1} người)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                      Text('Vé vào cổng ($ticketQuantity người)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
                       const SizedBox(height: 2),
                       Text(
                         ticketCancelled
-                            ? 'Đã hủy (${orderItems['ticketCancelledAt']}) · Hoàn ${_formatAmount(orderItems['ticketRefundedAmount'], currency)} vào ví'
+                            ? 'Đã hủy (${_formatDateTime(orderItems['ticketCancelledAt'])}) · Hoàn ${_formatAmount(orderItems['ticketRefundedAmount'], currency)} vào ví'
                             : (used > 0 ? 'Đã check-in $used lượt (Không thể hủy)' : 'Chưa check-in'),
                         style: TextStyle(
                           fontSize: 11.5,
@@ -933,9 +1014,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ),
                   onPressed: () => _handleCancelItem(
                     isTicket: true,
+                    useOrderCancelEndpoint: !isCombinedOrder,
                     amount: (ticketAmount as num).toDouble(),
                     currency: currency.toString(),
-                    visitDateStr: ticket?['visitDate']?.toString() ?? order['visitDate']?.toString(),
+                    visitDateStr: visitDateStr,
                     reload: reload,
                   ),
                   child: const Text('Hủy vé vào cổng', style: TextStyle(fontSize: 12)),
@@ -962,7 +1044,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       const SizedBox(height: 2),
                       Text(
                         digitalCancelled
-                            ? 'Đã hủy gói số (${orderItems['digitalCancelledAt']}) · Hoàn ${_formatAmount(orderItems['digitalRefundedAmount'], currency)} vào ví'
+                            ? 'Đã hủy gói số (${_formatDateTime(orderItems['digitalCancelledAt'])}) · Hoàn ${_formatAmount(orderItems['digitalRefundedAmount'], currency)} vào ví'
                             : 'Đang hoạt động',
                         style: TextStyle(
                           fontSize: 11.5,
@@ -987,9 +1069,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ),
                   onPressed: () => _handleCancelItem(
                     isTicket: false,
+                    useOrderCancelEndpoint: !isCombinedOrder,
                     amount: (digitalAmount).toDouble(),
                     currency: currency.toString(),
-                    visitDateStr: null,
+                    visitDateStr: visitDateStr,
                     reload: reload,
                   ),
                   child: const Text('Hủy gói thuyết minh', style: TextStyle(fontSize: 12)),
@@ -1004,29 +1087,31 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   Future<void> _handleCancelItem({
     required bool isTicket,
+    bool useOrderCancelEndpoint = false,
     required double amount,
     required String currency,
     String? visitDateStr,
     required VoidCallback reload,
   }) async {
     String refundNotice = '';
-    if (isTicket && visitDateStr != null) {
+    if (visitDateStr != null && visitDateStr.trim().isNotEmpty) {
       try {
-        final visitDate = DateTime.parse(visitDateStr);
+        final parsed = DateTime.parse(visitDateStr.trim());
+        final visitDay = DateTime(parsed.year, parsed.month, parsed.day);
         final now = DateTime.now();
-        final days = visitDate.difference(DateTime(now.year, now.month, now.day)).inDays;
+        final days = visitDay.difference(DateTime(now.year, now.month, now.day)).inDays;
         if (days >= 3) {
-          refundNotice = 'Hủy trước >= 3 ngày: Hoàn 100% (${_formatAmount(amount, currency)}) vào Ví SMGS.';
+          refundNotice = 'Hủy trước ≥ 3 ngày: Hoàn 100% (${_formatAmount(amount, currency)}) vào Ví SMGS.';
         } else if (days == 2) {
           refundNotice = 'Hủy trước đúng 2 ngày: Hoàn 50% (${_formatAmount(amount / 2, currency)}) vào Ví SMGS.';
         } else {
-          refundNotice = 'Hủy trước <= 1 ngày: Hoàn 0% vào Ví SMGS theo chính sách.';
+          refundNotice = 'Hủy trước ≤ 1 ngày: Hoàn 0% vào Ví SMGS theo chính sách.';
         }
       } catch (_) {
         refundNotice = 'Tiền hoàn sẽ được tính theo chính sách thời hạn và ghi có vào Ví SMGS.';
       }
     } else {
-      refundNotice = 'Tiền hoàn của gói số sẽ được tính theo chính sách và ghi có vào Ví SMGS.';
+      refundNotice = 'Tiền hoàn sẽ được tính theo chính sách và ghi có vào Ví SMGS.';
     }
 
     final confirmed = await showDialog<bool>(
@@ -1076,9 +1161,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     if (confirmed != true || !mounted) return;
 
     try {
-      final endpoint = isTicket
-          ? 'commerce/orders/${widget.orderId}/items/ticket/cancel'
-          : 'commerce/orders/${widget.orderId}/items/digital/cancel';
+      final endpoint = useOrderCancelEndpoint
+          ? 'commerce/orders/${widget.orderId}/cancel'
+          : (isTicket
+              ? 'commerce/orders/${widget.orderId}/items/ticket/cancel'
+              : 'commerce/orders/${widget.orderId}/items/digital/cancel');
       final res = await BackendApi.request(endpoint, method: 'POST', body: {});
       final msg = res is Map ? res['message']?.toString() ?? 'Đã hủy thành công.' : 'Đã hủy.';
       if (mounted) {
@@ -1087,9 +1174,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
-        final err = e.toString().replaceFirst('Exception: ', '');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi: $err'), backgroundColor: AppColors.deepBurgundy),
+          SnackBar(content: Text(BackendApi.formatErrorMessage(e)), backgroundColor: AppColors.deepBurgundy),
         );
       }
     }

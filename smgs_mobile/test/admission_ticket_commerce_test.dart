@@ -731,6 +731,274 @@ void main() {
         }));
       },
     );
+
+    testWidgets(
+      'PurchasedServicesScreen shows museum name on redeemed passes, moves expired-by-time passes to history, and does not open friend OrderDetail on tap',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(host(const PurchasedServicesScreen()));
+          await tester.pumpAndSettle();
+
+          // Active redeemed pass resolves museum name from catalog and displays it cleanly.
+          expect(find.text('Gói Bạn Thân'), findsOneWidget);
+          expect(find.text('Bảo tàng Lịch sử Quốc gia'), findsOneWidget);
+          expect(find.text('Đang có hiệu lực'), findsOneWidget);
+
+          // Expired-by-time redeemed pass moves to collapsed history section even if isValid was true.
+          expect(find.text('Gói Hết Giờ'), findsNothing);
+          final expiredHeader = find.text('Vé đã hết hạn / Đã sử dụng (1)');
+          expect(expiredHeader, findsOneWidget);
+          await tester.ensureVisible(expiredHeader);
+          await tester.pumpAndSettle();
+          await tester.tap(expiredHeader);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Gói Hết Giờ'), findsOneWidget);
+          expect(find.textContaining('Bảo tàng Lịch sử Quốc gia · Hết hạn:'), findsOneWidget);
+
+          // Tapping expired redeemed pass must NOT open OrderDetailScreen (Friend B does not own Friend A's order).
+          await tester.tap(find.text('Gói Hết Giờ'));
+          await tester.pumpAndSettle();
+          expect(find.text('Chi tiết đơn hàng'), findsNothing);
+          expect(find.text('Không tìm thấy đơn hàng của bạn.'), findsNothing);
+          expect(tester.takeException(), isNull);
+        }, () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.contains('/commerce/passes/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'pass-redeem-active',
+                    'orderId': 'friend-a-order-1',
+                    'museumId': 'museum_national',
+                    'productName': 'Gói Bạn Thân',
+                    'claimedAt': '2020-01-01T00:00:00Z',
+                    'expiresAt': '2099-12-31T17:00:00Z',
+                    'isValid': true,
+                  },
+                  {
+                    'id': 'pass-redeem-expired',
+                    'orderId': 'friend-a-order-2',
+                    'museumId': 'museum_national',
+                    'productName': 'Gói Hết Giờ',
+                    'claimedAt': '2020-01-01T00:00:00Z',
+                    'expiresAt': '2020-01-01T23:59:59Z',
+                    'isValid': true,
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        }));
+      },
+    );
+
+    testWidgets(
+      'OrderDetailScreen shows Sắp tới on future admission-only order and cancels via /cancel endpoint',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(420, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        String? cancelPath;
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(host(const OrderDetailScreen(orderId: 'admission-only-1')));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Sắp tới'), findsOneWidget);
+          expect(find.text('Đã dùng hết'), findsNothing);
+          expect(find.text('Vé vào cổng (2 người)'), findsOneWidget);
+
+          await tapText(tester, 'Hủy vé vào cổng');
+          expect(find.textContaining('Hoàn 100% (80.000 VND)'), findsOneWidget);
+          await tapText(tester, 'Xác nhận hủy');
+
+          expect(cancelPath, '/api/commerce/orders/admission-only-1/cancel');
+          expect(tester.takeException(), isNull);
+        }, () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.contains('/commerce/orders/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'admission-only-1',
+                    'productName': 'Vé vào cổng tiêu chuẩn',
+                    'productKind': 'admission',
+                    'amount': 80000,
+                    'currency': 'VND',
+                    'status': 'paid',
+                    'seats': 2,
+                    'visitDate': '2099-12-15',
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/admission-ticket')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'code': 'TICK-FUTURE-2',
+                  'visitDate': '2099-12-15',
+                  'museumId': 1,
+                  'quantity': 2,
+                  'used': 0,
+                  'remaining': 2,
+                  'canCheckIn': false,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/items') && request.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'ticketAmount': 80000,
+                  'digitalAmount': 0,
+                  'ticketCancelledAt': null,
+                  'digitalCancelledAt': null,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.endsWith('/cancel') && request.method == 'POST') {
+            cancelPath = path;
+            return http.Response(jsonEncode({'data': {'message': 'Đã hủy đơn.'}}), 200);
+          }
+          return http.Response(jsonEncode({'data': []}), 200);
+        }));
+      },
+    );
+
+    testWidgets(
+      'OrderDetailScreen allows cancelling paid digital-only orders and uses ticket quantity on custom-seat combo',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(420, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        String? cancelPath;
+
+        // 1. Paid digital-only order
+        await http.runWithClient(() async {
+          await tester.pumpWidget(host(const OrderDetailScreen(orderId: 'digital-only-1')));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Hủy đơn'), findsOneWidget);
+          await tapText(tester, 'Hủy đơn');
+          expect(find.textContaining('Hoàn 100% (70.000 VND)'), findsOneWidget);
+          await tapText(tester, 'Xác nhận hủy');
+          expect(cancelPath, '/api/commerce/orders/digital-only-1/cancel');
+          expect(tester.takeException(), isNull);
+        }, () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.contains('/commerce/orders/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'digital-only-1',
+                    'productName': 'Gói Bạn Thân',
+                    'productKind': 'digital',
+                    'amount': 70000,
+                    'currency': 'VND',
+                    'status': 'paid',
+                    'seats': 2,
+                    'visitDate': '2099-12-15',
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/admission-ticket') || path.contains('/items')) {
+            return http.Response(jsonEncode({'message': 'Not found'}), 404);
+          }
+          if (path.endsWith('/cancel') && request.method == 'POST') {
+            cancelPath = path;
+            return http.Response(jsonEncode({'data': {'message': 'Đã hủy gói số.'}}), 200);
+          }
+          return http.Response(jsonEncode({'data': []}), 200);
+        }));
+
+        // 2. Combined order with 2 admission tickets and 6 custom digital seats
+        await http.runWithClient(() async {
+          await tester.pumpWidget(host(const OrderDetailScreen(orderId: 'combo-custom-1')));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Vé vào cổng (2 người)'), findsOneWidget);
+          await tapText(tester, 'Hủy gói thuyết minh');
+          expect(find.textContaining('Hoàn 100% (210.000 VND)'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }, () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.contains('/commerce/orders/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'combo-custom-1',
+                    'productName': 'Vé tiêu chuẩn + Gói số',
+                    'productKind': 'admission_and_digital',
+                    'amount': 290000,
+                    'currency': 'VND',
+                    'status': 'paid',
+                    'seats': 6,
+                    'visitDate': '2099-12-15',
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/admission-ticket')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'code': 'TICK-COMBO-2',
+                  'visitDate': '2099-12-15',
+                  'museumId': 1,
+                  'quantity': 2,
+                  'used': 0,
+                  'remaining': 2,
+                  'canCheckIn': false,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (path.contains('/items')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'ticketAmount': 80000,
+                  'digitalAmount': 210000,
+                  'ticketCancelledAt': null,
+                  'digitalCancelledAt': null,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(jsonEncode({'data': []}), 200);
+        }));
+      },
+    );
   });
 
   group('Checkout Idempotency & Error Handling (ServiceCheckoutScreen)', () {

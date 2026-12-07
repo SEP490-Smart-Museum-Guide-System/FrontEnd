@@ -63,6 +63,7 @@ String backendStatus(dynamic value) =>
       'rejected': 'Đã từ chối',
       'pending': 'Chờ xử lý',
       'paid': 'Đã thanh toán',
+      'cancelled': 'Đã hủy',
       'succeeded': 'Thành công',
       'failed': 'Thất bại',
       'in_progress': 'Đang thực hiện',

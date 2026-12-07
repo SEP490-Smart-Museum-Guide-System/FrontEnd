@@ -81,7 +81,9 @@ void main() {
 
       expect(find.text('Vé cổng Bảo tàng TP.HCM'), findsOneWidget);
       expect(find.text('Gói Bạn Thân'), findsOneWidget);
-      expect(find.text('Đã hủy'), findsNWidgets(2));
+      expect(find.text('Đã hoàn tiền'), findsNWidgets(2));
+      expect(find.textContaining('Đã hoàn 50.000 VND vào ví'), findsOneWidget);
+      expect(find.textContaining('Đã hoàn 70.000 VND vào ví'), findsOneWidget);
     }, () => MockClient((request) async {
       final path = request.url.path;
       if (path.endsWith('/commerce/orders/me')) {
@@ -141,39 +143,67 @@ void main() {
     }));
   });
 
-  testWidgets('SupportRefundScreen filters out cancelled & <2-day orders, tags [Loại: Hoàn tiền], and hides marker in UI', (tester) async {
+  testWidgets('SupportRefundScreen lists 3 order types, opens policy modal, blocks <2-day with modal popup, and submits 50%/100% cleanly', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     String? postedBody;
+    var postCount = 0;
     final submittedTickets = <Map<String, dynamic>>[];
 
     await http.runWithClient(() async {
       await tester.pumpWidget(host(const SupportRefundScreen()));
       await tester.pumpAndSettle();
 
-      // Open order dropdown — only the >= 3 days paid order is selectable; cancelled and <2-day are filtered out.
+      // Policy card is compact and opens full terms modal on tap
+      expect(find.text('Chính sách & điều khoản hoàn tiền'), findsNothing);
+      await tester.tap(find.text('Chính sách hoàn tiền vào ví SMGS'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chính sách & điều khoản hoàn tiền'), findsOneWidget);
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
+
+      // Open order dropdown — shows <2-day, 50%, and 100% orders, while filtering out cancelled/refunded orders
       await tester.tap(find.byType(DropdownButtonFormField<String?>));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Đơn Đủ Điều Kiện'), findsWidgets);
+      expect(find.textContaining('Đơn Hoàn 50%'), findsWidgets);
+      expect(find.textContaining('Đơn Sát Ngày'), findsWidgets);
       expect(find.textContaining('Đơn Đã Hoàn'), findsNothing);
-      expect(find.textContaining('Đơn Sát Ngày'), findsNothing);
 
-      // Select eligible order
-      await tester.tap(find.textContaining('#aaaaaaaa').last);
+      // Case 1: Select <2-day order -> submit -> warning modal blocks submission
+      await tester.tap(find.textContaining('#bbbbbbbb').last);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Đủ điều kiện hoàn 100%'), findsOneWidget);
-      expect(find.textContaining('1 đơn còn dưới 2 ngày'), findsOneWidget);
+      expect(find.textContaining('Đủ điều kiện hoàn'), findsNothing);
+      expect(find.textContaining('Lưu ý:'), findsNothing);
 
       await tester.enterText(find.byType(TextFormField).first, 'Yêu cầu hoàn vé');
       await tester.enterText(find.byType(TextFormField).last, 'Đổi kế hoạch');
       await tester.tap(find.text('Gửi yêu cầu hỗ trợ'));
       await tester.pumpAndSettle();
 
+      expect(find.text('Không đủ điều kiện hoàn tiền'), findsOneWidget);
+      expect(postCount, 0);
+      await tester.tap(find.text('Đã hiểu'));
+      await tester.pumpAndSettle();
+
+      // Case 2: Select 100% eligible order -> no green box, submits cleanly with SnackBar
+      await tester.tap(find.byType(DropdownButtonFormField<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('#aaaaaaaa').last);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Đủ điều kiện hoàn 100%'), findsNothing);
+
+      await tester.tap(find.text('Gửi yêu cầu hỗ trợ'));
+      await tester.pumpAndSettle();
+
+      expect(postCount, 1);
       expect(postedBody, isNotNull);
       expect(postedBody!, startsWith('[Loại: Hoàn tiền]\n[Mã đơn: #aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa]\n'));
+      expect(find.text('Đã gửi yêu cầu tới bộ phận hỗ trợ.'), findsOneWidget);
       expect(find.textContaining('[Loại:'), findsNothing);
       expect(find.textContaining('[Mã đơn: #aaaaaaaa]'), findsOneWidget);
     }, () => MockClient((request) async {
@@ -202,6 +232,15 @@ void main() {
                 'visitDate': _isoDate(1),
               },
               {
+                'id': 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+                'productName': 'Đơn Hoàn 50%',
+                'amount': 100000,
+                'refundedAmount': 0,
+                'currency': 'VND',
+                'status': 'paid',
+                'visitDate': _isoDate(2),
+              },
+              {
                 'id': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
                 'productName': 'Đơn Đủ Điều Kiện',
                 'amount': 120000,
@@ -224,6 +263,7 @@ void main() {
         );
       }
       if (path.endsWith('/complaints') && request.method == 'POST') {
+        postCount++;
         final decoded = jsonDecode(request.body) as Map<String, dynamic>;
         postedBody = decoded['body']?.toString();
         submittedTickets.add({
@@ -242,7 +282,7 @@ void main() {
     }));
   });
 
-  testWidgets('SupportRefundScreen ignores expired or digitalCancelled orders when counting pending refunds', (tester) async {
+  testWidgets('SupportRefundScreen ignores expired or digitalCancelled orders and omits inline orange/red notice clutter', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -250,7 +290,7 @@ void main() {
       await tester.pumpWidget(host(const SupportRefundScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.byType(DropdownButtonFormField<String?>), findsNothing);
+      expect(find.text('Chưa có đơn hàng cần hoàn'), findsOneWidget);
       expect(
         find.text('Đơn hàng đủ điều kiện của bạn đang có yêu cầu hoàn tiền chờ duyệt bên dưới.'),
         findsNothing,
@@ -258,7 +298,7 @@ void main() {
       expect(find.textContaining('còn dưới 2 ngày'), findsNothing);
       expect(
         find.textContaining('Hiện bạn chưa có đơn hàng đã thanh toán nào đủ điều kiện hoàn tiền'),
-        findsOneWidget,
+        findsNothing,
       );
     }, () => MockClient((request) async {
       final path = request.url.path;
@@ -324,7 +364,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Góp ý về hiện vật: Trống đồng'), findsOneWidget);
-      expect(find.text('Chọn đơn hàng đủ điều kiện hoàn tiền'), findsNothing);
+      expect(find.text('Chọn đơn hàng cần hoàn tiền'), findsNothing);
     }, () => MockClient((_) async => http.Response(jsonEncode({'data': []}), 200)));
   });
 

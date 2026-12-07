@@ -223,7 +223,7 @@ export function RefundsPanel() {
             type="text"
             className="form-input"
             style={{ width: '210px', minHeight: '38px', padding: '6px 12px', fontSize: '0.8rem' }}
-            placeholder="Tìm mã đơn (vd: 7fc845ba), khách..."
+            placeholder="Tìm bảo tàng, mã đơn, khách..."
             value={orderSearch}
             onChange={e => setOrderSearch(e.target.value)}
           />
@@ -252,7 +252,7 @@ export function RefundsPanel() {
               <article className="card operations-case" key={item.orderId} style={{ marginBottom: '16px' }}>
                 <div className="operations-case-top">
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span className="operations-tag">{item.museumName}</span>
+                    <span className="operations-tag">{item.museumName || `Bảo tàng #${item.museumId}`}</span>
                     {item.complaintId && (
                       <span className="operations-tag" style={{ background: '#F4EAE4', color: '#6B2D2F' }}>
                         Yêu cầu #{item.complaintId}
@@ -269,6 +269,7 @@ export function RefundsPanel() {
                 </h2>
 
                 <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-600)' }}>
+                  <span>Bảo tàng: <strong>{item.museumName || `Bảo tàng #${item.museumId}`}</strong></span>
                   <span>Mã đơn: <code title={item.orderId}>#{shortOrder(item.orderId)}</code></span>
                   <span>Ngày tham quan: <strong>{item.visitDate}</strong></span>
                   {item.requestedAt && (
@@ -387,7 +388,9 @@ export function RefundsPanel() {
 }
 
 export function ReconciliationPanel() {
-  const { setActiveTab } = useApp();
+  const { setActiveTab, museums = [] } = useApp();
+  const resolveMuseumName = museumId =>
+    museums.find(m => m.id === museumId)?.name || `Bảo tàng #${museumId}`;
   const staffDash = useData('staff-reconciliation', signal => backend('dashboard/staff', { signal }), null);
   const refundsData = useData('staff-reconciliation-refunds', signal => backend('commerce/refunds?scope=refunded&page=1&pageSize=20', { signal }), { items: [] });
 
@@ -462,7 +465,7 @@ export function ReconciliationPanel() {
                     {failedPayments.length ? failedPayments.map(f => (
                       <tr key={f.attemptId}>
                         <td><code title={f.orderId}>#{shortOrder(f.orderId)}</code></td>
-                        <td>#{f.museumId}</td>
+                        <td>{resolveMuseumName(f.museumId)}</td>
                         <td>{f.productName}</td>
                         <td>{money(f.amount, f.currency)}</td>
                         <td style={{ color: 'var(--color-danger)' }}>{f.failureReason || 'Không rõ lý do'}</td>

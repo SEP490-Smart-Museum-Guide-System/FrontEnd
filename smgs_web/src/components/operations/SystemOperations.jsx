@@ -385,6 +385,9 @@ export default function SystemOperations({ mode = 'support' }) {
             <div className="operations-case-top">
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <span className="operations-tag">{typeLabels[item.type] || 'Yêu cầu hỗ trợ'}</span>
+                {item.museumName && (
+                  <span className="operations-tag">{item.museumName}</span>
+                )}
                 {orderRef && (
                   <span className="operations-tag" style={{ background: '#F4EAE4', color: '#6B2D2F' }}>
                     Đơn #{orderRef.slice(0, 8)}
@@ -406,6 +409,7 @@ export default function SystemOperations({ mode = 'support' }) {
 
             <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>
               <span>Mã hồ sơ: <strong>#{item.id}</strong></span>
+              {item.museumName && <span>Bảo tàng: <strong>{item.museumName}</strong></span>}
               <span>Khách hàng: <strong>{item.visitor}</strong></span>
               <span>Ngày gửi: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'}</span>
             </div>
@@ -764,6 +768,9 @@ function ComplaintDetail({ id, onClose }) {
               <h3 style={{ margin: '0 0 6px' }}>{data.data.subject}</h3>
               <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{data.data.body}</p>
               <div style={{ fontSize: '0.85rem', color: 'var(--color-charcoal-600)', display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+                {(data.data.museumName || data.data.museumId) && (
+                  <span>Bảo tàng: <strong>{data.data.museumName || `Bảo tàng #${data.data.museumId}`}</strong></span>
+                )}
                 {data.data.visitorName && <span>Khách hàng: <strong>{data.data.visitorName}</strong></span>}
                 <span>Trạng thái: <strong>{statusMap[data.data.status] || data.data.status}</strong></span>
                 <span>Ngày gửi: {new Date(data.data.createdAt).toLocaleString('vi-VN')}</span>
