@@ -34,7 +34,12 @@ void main() {
         await tester.pumpWidget(host(const VoucherScreen()));
         await tester.pumpAndSettle();
         expect(find.text('Điểm có thể đổi: 50'), findsOneWidget);
-        await tapText(tester, 'Đổi điểm');
+        await tapText(tester, 'Đã hết hạn (1)');
+        expect(find.text('Ưu đãi cũ'), findsOneWidget);
+        expect(find.text('Đổi'), findsNothing);
+        await tapText(tester, 'Có thể dùng');
+        expect(find.text('Ưu đãi cũ'), findsNothing);
+        await tapText(tester, 'Đổi');
         expect(redeemed, isFalse);
         expect(find.textContaining('hạn dùng dự kiến'), findsOneWidget);
         await tapText(tester, 'Xác nhận đổi');
@@ -46,7 +51,10 @@ void main() {
           case '/api/gamification/me/points':
             return reply({'points': redeemed ? 0 : 50});
           case '/api/vouchers/me':
-            return reply(redeemed ? [{...offer, 'id': 12}] : []);
+            return reply([
+              {...offer, 'name': 'Ưu đãi cũ', 'expiresAt': '2020-01-01T00:00:00Z'},
+              if (redeemed) {...offer, 'id': 12},
+            ]);
           case '/api/vouchers':
             return reply([offer]);
           case '/api/vouchers/5/redeem':
