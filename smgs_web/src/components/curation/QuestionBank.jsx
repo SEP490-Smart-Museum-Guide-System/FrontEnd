@@ -78,9 +78,53 @@ export default function QuestionBank({ imported, onOpenAI }) {
     }
   }
 
-  return <div><PageTitle description="Chuẩn bị câu hỏi, kiểm duyệt đáp án và xuất bản bộ câu hỏi cho khách tham quan.">Ngân hàng câu hỏi</PageTitle>{currentRole === 'administrator' && <select className="form-select" aria-label="Bảo tàng đang quản lý" value={currentMuseum?.id || ''} onChange={e => setSelectedMuseumId(Number(e.target.value))}><option value="" disabled>Chọn bảo tàng</option>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}
-    <div className="business-toolbar"><select className="form-select" aria-label="Hiện vật" value={selected} onChange={e => { setArtifactId(e.target.value); setModal(null); }}><option value="">Chọn hiện vật</option>{scoped.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select><button className="btn btn-secondary" onClick={data.reload}>Tải lại</button>{selected && <><button className="btn btn-primary" onClick={() => setModal({ type: 'question', value: null })}>Thêm câu hỏi</button><button className="btn btn-secondary" onClick={() => setModal({ type: 'quiz' })}>Tạo bộ câu hỏi</button></>}</div>
-    {selected && canGenerate && onOpenAI && <button className="btn btn-gold" onClick={() => onOpenAI(scoped.find(a => String(a.id) === selected))}>AI gợi ý câu hỏi</button>}
+  return (
+    <div>
+      <PageTitle description="Chuẩn bị câu hỏi, kiểm duyệt đáp án và xuất bản bộ câu hỏi cho khách tham quan.">
+        Ngân hàng câu hỏi
+      </PageTitle>
+
+      {currentRole === 'administrator' && (
+        <div style={{ marginBottom: 14, maxWidth: 360 }}>
+          <select className="form-select" aria-label="Bảo tàng đang quản lý" value={currentMuseum?.id || ''} onChange={e => setSelectedMuseumId(Number(e.target.value))}>
+            <option value="" disabled>Chọn bảo tàng</option>
+            {museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </div>
+      )}
+
+      <section className="card business-card" style={{ padding: '14px 18px', marginBottom: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 260px', minWidth: 220 }}>
+            <select
+              className="form-select"
+              aria-label="Hiện vật"
+              style={{ maxWidth: 320 }}
+              value={selected}
+              onChange={e => { setArtifactId(e.target.value); setModal(null); }}
+            >
+              <option value="">-- Chọn hiện vật --</option>
+              {scoped.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <button className="btn btn-secondary" onClick={data.reload}>Tải lại</button>
+          </div>
+          {selected && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {canGenerate && onOpenAI && (
+                <button className="btn btn-gold" onClick={() => onOpenAI(scoped.find(a => String(a.id) === selected))}>
+                  ✨ AI gợi ý câu hỏi
+                </button>
+              )}
+              <button className="btn btn-primary" onClick={() => setModal({ type: 'question', value: null })}>
+                + Thêm câu hỏi
+              </button>
+              <button className="btn btn-secondary" onClick={() => setModal({ type: 'quiz' })}>
+                + Tạo bộ câu hỏi
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
     {imported && String(imported.artifactId) === selected && (
       <section className="card business-card" style={{ border: '1.5px solid var(--color-gold-500, #C4A482)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
@@ -106,22 +150,169 @@ export default function QuestionBank({ imported, onOpenAI }) {
         ))}
       </section>
     )}
-    <ErrorNotice>{action.error}</ErrorNotice><LoadState resource={data}><div className="business-grid question-bank-columns">
-      <section>
-        <div className="question-bank-column-heading">
-          <h3 style={{ margin: 0 }}>Câu hỏi ({data.data[0].length})</h3>
-          {canReview && pendingQuestions.length > 1 && (
-            <button className="btn btn-primary btn-sm" disabled={batchBusy} onClick={handleApproveAllPending}>
-              {batchBusy ? 'Đang duyệt…' : `Phê duyệt tất cả (${pendingQuestions.length} câu)`}
-            </button>
-          )}
-        </div>
-        {!data.data[0].length && <Empty>Chưa có câu hỏi.</Empty>}
-        {data.data[0].map(q => <article key={q.id} className="card business-card"><strong>{q.content}</strong><p>{statusLabels[q.status] || q.status}</p><ol>{q.options.map(o => <li key={o.id}>{o.content}{o.isCorrect ? ' ✓ Đáp án đúng' : ''}</li>)}</ol><p>{q.explanation}</p>{q.reviewNote && <p>Nhận xét: {q.reviewNote}</p>}<div className="business-actions">{q.status !== 'approved' && <button className="btn btn-secondary btn-sm" onClick={() => setModal({ type: 'question', value: q })}>Chỉnh sửa</button>}{canReview && q.status !== 'approved' && <button className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'review', value: q })}>Thẩm định</button>}</div></article>)}
-      </section>
-      <section><div className="question-bank-column-heading"><h3>Bộ câu hỏi</h3></div>{!data.data[1].length && <Empty>Chưa có bộ câu hỏi.</Empty>}{data.data[1].map(q => <article key={q.id} className="card business-card"><h4>{q.title}</h4><p>{statusLabels[q.status] || q.status} · {q.questionsPerAttempt} câu mỗi lượt</p><p>{q.questions.length} câu trong bộ</p>{canReview && q.status !== 'published' && <button className="btn btn-primary" disabled={action.busy} onClick={async () => { if (await confirmAppDialog('Xuất bản bộ câu hỏi này cho khách?', { title: 'Xác nhận xuất bản', confirmText: 'Xuất bản' })) action.run(() => backend(`question-bank/quizzes/${q.id}/publish`, { method: 'POST' }), data.reload); }}>Xuất bản</button>}</article>)}</section></div></LoadState>
+    <ErrorNotice>{action.error}</ErrorNotice>
+    <LoadState resource={data}>
+      <div className="business-grid question-bank-columns" style={{ gap: 20, alignItems: 'start' }}>
+        <section>
+          <div className="question-bank-column-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#2C1810' }}>Câu hỏi</h3>
+              <span style={{ fontSize: 12, fontWeight: 600, padding: '2px 10px', borderRadius: 999, background: '#F5EDE8', color: '#6F221F' }}>
+                {data.data[0].length}
+              </span>
+            </div>
+            {canReview && pendingQuestions.length > 1 && (
+              <button className="btn btn-primary btn-sm" disabled={batchBusy} onClick={handleApproveAllPending}>
+                {batchBusy ? 'Đang duyệt…' : `Phê duyệt tất cả (${pendingQuestions.length} câu)`}
+              </button>
+            )}
+          </div>
+          {!data.data[0].length && <Empty>Chưa có câu hỏi.</Empty>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {data.data[0].map((q, qIdx) => {
+              const isApproved = q.status === 'approved';
+              const isRejected = q.status === 'rejected';
+              const badgeStyle = isApproved
+                ? { background: '#ECFDF3', color: '#027A48', border: '1px solid #ABEFC6' }
+                : isRejected
+                  ? { background: '#FEF3F2', color: '#B42318', border: '1px solid #FECDCA' }
+                  : { background: '#FFFAEB', color: '#B54708', border: '1px solid #FEDF89' };
+              return (
+                <article key={q.id} className="card business-card" style={{ padding: '16px 18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 6, background: '#F5EDE8', color: '#6F221F' }}>
+                        Câu {qIdx + 1} · {(q.languageCode || 'vi').toUpperCase()}
+                      </span>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, padding: '2px 9px', borderRadius: 999, ...badgeStyle }}>
+                        {statusLabels[q.status] || q.status}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {q.status !== 'approved' && (
+                        <button className="btn btn-secondary btn-sm" onClick={() => setModal({ type: 'question', value: q })}>
+                          Chỉnh sửa
+                        </button>
+                      )}
+                      {canReview && q.status !== 'approved' && (
+                        <button className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'review', value: q })}>
+                          Thẩm định
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: 14.5, fontWeight: 700, color: '#2C1810', marginBottom: 10, lineHeight: 1.45 }}>
+                    {q.content}
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: q.explanation || q.reviewNote ? 12 : 0 }}>
+                    {q.options.map((o, oIdx) => (
+                      <div
+                        key={o.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          padding: '7px 10px',
+                          borderRadius: 8,
+                          fontSize: 13,
+                          background: o.isCorrect ? '#ECFDF3' : '#FAF7F5',
+                          border: `1px solid ${o.isCorrect ? '#ABEFC6' : '#EDE2DC'}`,
+                          color: o.isCorrect ? '#065F46' : '#3E2E26',
+                          fontWeight: o.isCorrect ? 600 : 400,
+                        }}
+                      >
+                        <span>
+                          <strong style={{ marginRight: 6 }}>{String.fromCharCode(65 + oIdx)}.</strong>
+                          {o.content}
+                        </span>
+                        {o.isCorrect && (
+                          <span style={{ flexShrink: 0, fontSize: 11.5, fontWeight: 700, color: '#027A48' }}>
+                            ✓ Đáp án đúng
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {q.explanation && (
+                    <div style={{ padding: '8px 12px', borderRadius: 8, background: '#FAF7F5', borderLeft: '3px solid #C4A482', fontSize: 12.5, color: '#5C4A42', lineHeight: 1.45 }}>
+                      <strong>Giải thích:</strong> {q.explanation}
+                    </div>
+                  )}
+                  {q.reviewNote && (
+                    <div style={{ marginTop: 6, fontSize: 12, color: '#7A6860', fontStyle: 'italic' }}>
+                      Nhận xét thẩm định: {q.reviewNote}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        <section>
+          <div className="question-bank-column-heading" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#2C1810' }}>Bộ câu hỏi</h3>
+            <span style={{ fontSize: 12, fontWeight: 600, padding: '2px 10px', borderRadius: 999, background: '#F5EDE8', color: '#6F221F' }}>
+              {data.data[1].length}
+            </span>
+          </div>
+          {!data.data[1].length && <Empty>Chưa có bộ câu hỏi.</Empty>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {data.data[1].map(q => {
+              const isPub = q.status === 'published';
+              return (
+                <article key={q.id} className="card business-card" style={{ padding: '16px 18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#2C1810' }}>{q.title}</h4>
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        padding: '2px 9px',
+                        borderRadius: 999,
+                        background: isPub ? '#ECFDF3' : '#F3F4F6',
+                        color: isPub ? '#027A48' : '#4B5563',
+                        border: `1px solid ${isPub ? '#ABEFC6' : '#E5E7EB'}`,
+                      }}
+                    >
+                      {statusLabels[q.status] || q.status}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: canReview && !isPub ? 12 : 0 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 999, background: '#FAF7F5', border: '1px solid #EDE2DC', color: '#5C4A42' }}>
+                      {q.questionsPerAttempt} câu mỗi lượt
+                    </span>
+                    <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 999, background: '#FAF7F5', border: '1px solid #EDE2DC', color: '#5C4A42' }}>
+                      {q.questions.length} câu trong bộ
+                    </span>
+                  </div>
+                  {canReview && !isPub && (
+                    <button
+                      className="btn btn-primary btn-sm"
+                      disabled={action.busy}
+                      onClick={async () => {
+                        if (await confirmAppDialog('Xuất bản bộ câu hỏi này cho khách?', { title: 'Xác nhận xuất bản', confirmText: 'Xuất bản' })) {
+                          action.run(() => backend(`question-bank/quizzes/${q.id}/publish`, { method: 'POST' }), data.reload);
+                        }
+                      }}
+                    >
+                      Xuất bản bộ câu hỏi
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </LoadState>
     {modal && selected && <QuestionModal key={`${modal.type}:${modal.value?.id || 'new'}:${selected}`} modal={modal} artifactId={selected} questions={data.data[0]} onClose={() => setModal(null)} onSaved={() => { if (modal.draftIndex != null) setSavedDrafts(p => [...p, modal.draftIndex]); setModal(null); data.reload(); }} />}
-  </div>;
+  </div>);
 }
 function QuestionModal({ modal, artifactId, questions, onClose, onSaved }) {
   const q = modal.value, seed = modal.draft || q;
