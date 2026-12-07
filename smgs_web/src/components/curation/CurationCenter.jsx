@@ -1037,54 +1037,56 @@ export default function CurationCenter() {
                 <div>
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                    gridTemplateColumns: selected.currentVersion ? 'repeat(auto-fit, minmax(340px, 1fr))' : '1fr',
                     gap: '16px'
                   }}>
-                    {/* Left Column: Current Published Version */}
-                    <article style={{
-                      border: '1px solid var(--color-paper-border)',
-                      borderRadius: '10px',
-                      padding: '16px',
-                      background: 'var(--color-paper-card)'
-                    }}>
-                      <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingBottom: '10px',
-                        marginBottom: '12px',
-                        borderBottom: '1px solid var(--color-paper-border)'
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{
-                            width: '8px',
-                            height: '8px',
-                            borderRadius: '50%',
-                            background: 'var(--color-charcoal-400)'
-                          }} />
-                          <strong style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-800)' }}>
-                            BẢN HIỆN TẠI (Đang xuất bản)
-                          </strong>
-                        </div>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>v1.0 Live</span>
-                      </div>
-
-                      <div style={{
-                        fontSize: '0.85rem',
-                        lineHeight: 1.6,
-                        color: 'var(--color-charcoal-700)',
-                        whiteSpace: 'pre-line',
-                        background: '#FFF',
-                        padding: '12px 14px',
-                        borderRadius: '6px',
+                    {/* Left Column: Current Published Version (only shown when a live version exists) */}
+                    {selected.currentVersion && (
+                      <article style={{
                         border: '1px solid var(--color-paper-border)',
-                        minHeight: '130px',
-                        maxHeight: '240px',
-                        overflowY: 'auto'
+                        borderRadius: '10px',
+                        padding: '16px',
+                        background: 'var(--color-paper-card)'
                       }}>
-                        {selected.currentVersion || 'Hiện chưa có nội dung được phê duyệt trước đây cho phân mục này.'}
-                      </div>
-                    </article>
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingBottom: '10px',
+                          marginBottom: '12px',
+                          borderBottom: '1px solid var(--color-paper-border)'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{
+                              width: '8px',
+                              height: '8px',
+                              borderRadius: '50%',
+                              background: 'var(--color-charcoal-400)'
+                            }} />
+                            <strong style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-800)' }}>
+                              BẢN HIỆN TẠI (Đang xuất bản)
+                            </strong>
+                          </div>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>v1.0 Live</span>
+                        </div>
+
+                        <div style={{
+                          fontSize: '0.85rem',
+                          lineHeight: 1.6,
+                          color: 'var(--color-charcoal-700)',
+                          whiteSpace: 'pre-line',
+                          background: '#FFF',
+                          padding: '12px 14px',
+                          borderRadius: '6px',
+                          border: '1px solid var(--color-paper-border)',
+                          minHeight: '130px',
+                          maxHeight: '240px',
+                          overflowY: 'auto'
+                        }}>
+                          {selected.currentVersion}
+                        </div>
+                      </article>
+                    )}
 
                     {/* Right Column: Proposed Revision */}
                     <article style={{
@@ -1110,7 +1112,7 @@ export default function CurationCenter() {
                             background: 'var(--color-success)'
                           }} />
                           <strong style={{ fontSize: '0.875rem', color: 'var(--color-burgundy-900)' }}>
-                            NỘI DUNG ĐỆ TRÌNH (Bản đề xuất sửa đổi)
+                            {selected.currentVersion ? 'NỘI DUNG ĐỆ TRÌNH (Bản đề xuất sửa đổi)' : 'NỘI DUNG ĐỆ TRÌNH (Xuất bản lần đầu)'}
                           </strong>
                         </div>
                         <span style={{
