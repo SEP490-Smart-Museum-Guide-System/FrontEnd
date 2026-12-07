@@ -255,6 +255,8 @@ export default function TourManager() {
     }
     const data = {
       title: trimmedTitle,
+      titleEn: tourForm.titleEn?.trim(),
+      descriptionEn: tourForm.descriptionEn?.trim(),
       duration: `${parsedMinutes} phút`,
       theme: (tourForm.selectedTopics || []).join(', '),
       isPaidGuide: false,
@@ -314,6 +316,8 @@ export default function TourManager() {
     setEditingTour(tour);
     setTourForm({
       title: editSource?.title || tour.title,
+      titleEn: editSource?.titleEn ?? '',
+      descriptionEn: editSource?.descriptionEn ?? '',
       duration: sourceDuration,
       selectedTopics: getTourTopicNames({ ...tour, artifacts: sourceArtifacts }),
       description: editSource?.description ?? (tour.description || ''),
@@ -916,6 +920,12 @@ export default function TourManager() {
 
                   {/* Description */}
                   <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Tên hành trình tiếng Anh
+                      <input className="form-input" lang="en" maxLength={200} value={tourForm.titleEn ?? ''} onChange={e => setTourForm(prev => ({ ...prev, titleEn: e.target.value }))} />
+                    </label>
+                    <label className="form-label">Mô tả tiếng Anh
+                      <textarea className="form-input" lang="en" maxLength={4000} value={tourForm.descriptionEn ?? ''} onChange={e => setTourForm(prev => ({ ...prev, descriptionEn: e.target.value }))} />
+                    </label>
                     <label className="form-label">Mô tả lộ trình</label>
                     <textarea
                       className="form-textarea"

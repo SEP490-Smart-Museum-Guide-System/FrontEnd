@@ -1316,7 +1316,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     bool isPreviewForNextVisit = false,
   }) {
     return BackendPanel(
-      resourceKey: 'published-tours:$museumId',
+      resourceKey: 'published-tours:${context.l10n.locale.languageCode}:$museumId',
       load: () async {
         try {
           final tours = await BackendApi.list('tours?museumId=$museumId');

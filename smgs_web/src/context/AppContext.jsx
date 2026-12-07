@@ -306,7 +306,7 @@ function DataProvider({ children, session, login, endSession }) {
       method: 'PUT',
       body: tourPayload(tourData)
     }), 'Đã lưu bản nháp phiên bản hành trình.');
-  const tourPayload = t => ({ title: t.title, description: t.description || '', estimatedMinutes: parseInt(t.duration, 10), artifactIds: t.artifacts.map(requireId) });
+  const tourPayload = t => ({ title: t.title, titleEn: t.titleEn, descriptionEn: t.descriptionEn, description: t.description || '', estimatedMinutes: parseInt(t.duration, 10), artifactIds: t.artifacts.map(requireId) });
   const addTour = t => mutate(() => backend(`tours?museumId=${requireId(t.museumId)}`, { method: 'POST', body: tourPayload(t) }), 'Đã tạo bản nháp hành trình.');
   const updateTour = t => mutate(() => backend(`tours/${requireId(t.id)}`, { method: 'PUT', body: { revision: t.revision, tour: tourPayload(t) } }), 'Đã lưu bản nháp hành trình.');
   const publishTour = t => mutate(() => backend(`tours/${requireId(t.id)}/publish`, { method: 'POST', body: { revision: t.revision } }), 'Đã xuất bản hành trình.');

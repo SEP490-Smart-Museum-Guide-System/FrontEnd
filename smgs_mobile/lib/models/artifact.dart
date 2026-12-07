@@ -68,7 +68,7 @@ class Artifact {
         .toList();
     final id = json['id']?.toString() ?? '';
     final name = json['name'] as String? ?? 'Hiện vật di sản';
-    final galleryName = json['galleryName'] as String? ?? 'Phòng trưng bày';
+    final galleryName = json['galleryName'] as String? ?? (AppPreferences.instance.language == 'en' ? 'Exhibition gallery' : 'Phòng trưng bày');
     final lang = AppPreferences.instance.language;
     final contentsList = (json['contents'] as List? ?? []).whereType<Map>();
     final matchedContent = contentsList.firstWhere(

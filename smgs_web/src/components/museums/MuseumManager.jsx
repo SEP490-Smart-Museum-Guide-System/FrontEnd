@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import MuseumMapPreview from './MuseumMapPreview';
 import MuseumStaffAssignModal from './MuseumStaffAssignModal';
+import DisplayTranslations from './DisplayTranslations';
 import MuseumTranslationModal from './MuseumTranslationModal';
 import { ShieldCheck } from 'lucide-react';
 
@@ -776,6 +777,7 @@ export default function MuseumManager() {
         document.body
       )}
 
+      {activeMuseum && ['administrator', 'museumStaff'].includes(currentRole) && <DisplayTranslations key={activeMuseum.id} museumId={activeMuseum.id} />}
       {isTranslatingMuseum && activeMuseum && (
         <MuseumTranslationModal
           museum={activeMuseum}

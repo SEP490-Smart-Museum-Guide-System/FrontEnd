@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
+import '../core/localization/app_localizations.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/theme/visitor_colors.dart';
 import 'heritage_decoration.dart';
@@ -127,7 +128,7 @@ class MuseumPage extends StatelessWidget {
               surfaceTintColor: Colors.transparent,
               foregroundColor: AppColors.darkBrown,
               elevation: 0,
-              title: const Text('Cẩm nang bảo tàng'),
+              title: Text(context.l10n.isEn ? 'Museum Handbook' : 'Cẩm nang bảo tàng'),
             ),
             body: body,
           )

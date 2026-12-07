@@ -778,6 +778,9 @@ export default function CurationCenter() {
                             </span>
                           );
                         })()}
+                        {(tourVersionDetail?.titleEn || tourVersionDetail?.descriptionEn) && <section lang="en">
+                          <strong>{tourVersionDetail.titleEn}</strong><p>{tourVersionDetail.descriptionEn}</p>
+                        </section>}
                         {tourVersionDetail?.publicAt && (
                           <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '12px', background: '#EFF6FF', color: '#1D4ED8', fontWeight: '600', border: '1px solid #BFDBFE' }}>
                             Công bố: {formatCurationDate(tourVersionDetail.publicAt)}

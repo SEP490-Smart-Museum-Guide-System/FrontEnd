@@ -100,6 +100,7 @@ abstract class PremiumCatalog {
 }
 
 class BackendCatalogService implements CatalogService {
+  int _request = 0;
   List<Museum> _museums = [];
   List<Artifact> _artifacts = [];
   @override
@@ -115,12 +116,12 @@ class BackendCatalogService implements CatalogService {
       'Chưa có thông tin bảo tàng';
   @override
   Future<void> load() async {
-    _museums = [];
-    _artifacts = [];
+    final request = ++_request;
     final results = await Future.wait([
       BackendApi.list('museums'),
       BackendApi.list('artifacts'),
     ]);
+    if (request != _request) return;
     _museums = results[0].map(Museum.fromBackendJson).toList();
     _artifacts = results[1].map(Artifact.fromBackendJson).toList();
   }

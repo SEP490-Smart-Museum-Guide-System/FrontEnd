@@ -659,7 +659,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
 
         if (_selectedTab == 0)
         BackendPanel(
-          resourceKey: 'published-tours:${widget.museumId}:${widget.maxMinutes}',
+          resourceKey: 'published-tours:${l10n.locale.languageCode}:${widget.museumId}:${widget.maxMinutes}',
           load: () => BackendApi.list('tours?museumId=${widget.museumId}'),
           builder: (data, reload) {
             final rows = (data as List)
@@ -1216,7 +1216,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return BackendPanel(
-      resourceKey: 'tour:${widget.tourId}:${widget.savedRoute?['tourVersionId'] ?? 'latest'}',
+      resourceKey: 'tour:${l10n.locale.languageCode}:${widget.tourId}:${widget.savedRoute?['tourVersionId'] ?? 'latest'}',
       load: () async {
         final res = await BackendApi.request('tours/${widget.tourId}');
         final rawItems = (res is Map ? res['items'] as List? : null) ?? const [];
@@ -1499,7 +1499,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    '${items.length} điểm dừng',
+                                    l10n.isEn ? '${items.length} stops' : '${items.length} điểm dừng',
                                     style: AppTextStyles.bodyMedium.copyWith(
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.antiqueIvory,

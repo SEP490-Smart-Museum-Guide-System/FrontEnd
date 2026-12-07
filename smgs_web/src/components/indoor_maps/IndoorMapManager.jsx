@@ -95,7 +95,7 @@ export default function IndoorMapManager() {
   function change(update) { setMap(prev => typeof update === 'function' ? update(prev) : update); setDirty(true); setRoute(null); }
   function update(kind, id, patch) { change(prev => ({ ...prev, [kind]: prev[kind].map(item => item.id === id ? { ...item, ...patch } : item) })); }
   async function save() {
-    const result = await indoorApi(`indoor-maps/${map.id}/draft`, { method: 'PUT', body: { revision: map.revision, nodes: map.nodes.map(n => ({ ...n, connectorCode: n.connectorCode?.trim() || null })), markers: map.markers, edges: map.edges } });
+    const result = await indoorApi(`indoor-maps/${map.id}/draft`, { method: 'PUT', body: { revision: map.revision, nameEn: map.nameEn, nodes: map.nodes.map(n => ({ ...n, connectorCode: n.connectorCode?.trim() || null })), markers: map.markers, edges: map.edges } });
     setMap(result); setDirty(false); return result;
   }
   function select(kind, id, connect = true) {
@@ -205,6 +205,7 @@ export default function IndoorMapManager() {
         </div>
       </div>}
       {map && <>
+        <label>Tên sơ đồ tiếng Anh<input lang="en" maxLength={200} value={map.nameEn ?? ''} onChange={e => change({ ...map, nameEn: e.target.value })} /></label>
         <div className="indoor-row"><h2>{map.name}</h2><span>{map.publishedAt ? 'Có bản đã xuất bản' : 'Bản nháp'} · Phiên bản {map.revision}{dirty ? ' · Chưa lưu' : ''}</span></div>
         <div className="indoor-row indoor-box">
           <label>Ảnh sơ đồ (PNG/JPG/WebP, tối đa 10 MB)<input type="file" accept=".png,.jpg,.jpeg,.webp" disabled={dirty || busy} onChange={e => { const file = e.target.files[0]; e.target.value = ''; run(() => upload(file)); }} /></label>
@@ -231,6 +232,7 @@ export default function IndoorMapManager() {
               </select></label>
               <p>{map.floorId ? `Tầng: ${structure?.floors.find(f => f.id === map.floorId)?.name || map.name}` : 'Mặt bằng chung của bảo tàng'}</p>
               {item && selected.kind !== 'edges' && <>
+                <label>Tên tiếng Anh<input lang="en" maxLength={200} value={item.labelEn ?? ''} onChange={e => update(selected.kind, item.id, { labelEn: e.target.value })} /></label>
                 <label>Tên<input maxLength={200} value={item.label} onChange={e => update(selected.kind, item.id, { label: e.target.value })} /></label>
                 <label>Loại<select value={item.type} onChange={e => update(selected.kind, item.id, { type: e.target.value, ...(selected.kind === 'markers' ? { artifactId: null, galleryId: null } : { connectorCode: null }) })}>{item.type === 'qr' && <option value="qr">{selected.kind === 'nodes' ? 'Điểm dẫn đường cũ' : 'QR riêng cũ — hãy đổi loại'}</option>}{Object.entries(selected.kind === 'nodes' ? nodeTypes : markerTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
                 {map.floorId && selected.kind === 'nodes' && ['stair', 'elevator'].includes(item.type) && <>

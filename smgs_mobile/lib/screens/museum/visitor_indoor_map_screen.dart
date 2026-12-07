@@ -6,6 +6,7 @@ import 'dart:async';
 import '../../services/museum_presence_api.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../core/localization/app_localizations.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../models/indoor_map.dart';
 import '../../models/artifact.dart';
@@ -85,7 +86,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           _routeNodeIds = [];
           _fromNodeId = null;
           _routeError =
-              'Vị trí đã cũ. Hãy quét QR tại vị trí đang đứng để tiếp tục chỉ đường.';
+              (AppLocalizations.current.isEn ? 'Your location is out of date. Scan a nearby QR code to resume navigation.' : 'Vị trí đã cũ. Hãy quét QR tại vị trí đang đứng để tiếp tục chỉ đường.');
         }
       });
     });
@@ -125,8 +126,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
             mapData.imageKey!,
           );
         } catch (_) {
-          throw const FormatException(
-            'Chưa tải được ảnh sơ đồ. Vui lòng thử lại.',
+          throw FormatException(
+            (AppLocalizations.current.isEn ? 'Could not load the floor plan image. Please try again.' : 'Chưa tải được ảnh sơ đồ. Vui lòng thử lại.'),
           );
         }
       }
@@ -136,8 +137,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         _routeSegments = [];
         _journeyDestination = null;
         _journeyTargetMapId = null;
-        throw const FormatException(
-          'Sơ đồ đã thay đổi. Hãy tải lại và tìm đường lại.',
+        throw FormatException(
+          (AppLocalizations.current.isEn ? 'The floor plan has changed. Reload it and request directions again.' : 'Sơ đồ đã thay đổi. Hãy tải lại và tìm đường lại.'),
         );
       }
       setState(() {
@@ -245,18 +246,18 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     final choice = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Kiểm tra điểm xuất phát'),
-        content: const Text(
-          'Vị trí này được ghi nhận từ lần quét QR gần nhất. Bạn có thể đã di chuyển. Hãy quét QR tại nơi đang đứng để xác nhận vị trí trước khi chỉ đường.',
+        title: Text((AppLocalizations.current.isEn ? 'Check your starting point' : 'Kiểm tra điểm xuất phát')),
+        content: Text(
+          (AppLocalizations.current.isEn ? 'This location is from your last QR scan. If you have moved, scan a nearby code to confirm your starting point.' : 'Vị trí này được ghi nhận từ lần quét QR gần nhất. Bạn có thể đã di chuyển. Hãy quét QR tại nơi đang đứng để xác nhận vị trí trước khi chỉ đường.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Dùng vị trí gần nhất'),
+            child: Text((AppLocalizations.current.isEn ? 'Use last known location' : 'Dùng vị trí gần nhất')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xác nhận lại vị trí'),
+            child: Text((AppLocalizations.current.isEn ? 'Confirm location' : 'Xác nhận lại vị trí')),
           ),
         ],
       ),
@@ -297,7 +298,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           return;
         }
         if (data['revision'] != _map!.revision) {
-          throw const FormatException('Sơ đồ đã thay đổi. Hãy tải lại sơ đồ.');
+          throw FormatException((AppLocalizations.current.isEn ? 'The floor plan has changed. Please reload it.' : 'Sơ đồ đã thay đổi. Hãy tải lại sơ đồ.'));
         }
         final nodes = (data['route']['nodeIds'] as List)
             .map((id) => id.toString())
@@ -305,7 +306,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         setState(() {
           if (nodes.isEmpty ||
               nodes.any((id) => !_map!.nodes.any((n) => n.id == id))) {
-            _routeError = 'Chưa tìm được đường đi trên sơ đồ này.';
+            _routeError = (AppLocalizations.current.isEn ? 'No route was found on this floor plan.' : 'Chưa tìm được đường đi trên sơ đồ này.');
             return;
           }
           _routeNodeIds = nodes;
@@ -442,16 +443,16 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   ),
                   TextField(
                     autofocus: true,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Tìm hiện vật hoặc phòng',
+                      hintText: (AppLocalizations.current.isEn ? 'Search for an artifact or gallery' : 'Tìm hiện vật hoặc phòng'),
                     ),
                     onChanged: (v) =>
                         refresh(() => query = v.trim().toLowerCase()),
                   ),
                   Expanded(
                     child: matches.isEmpty
-                        ? const Center(child: Text('Không tìm thấy kết quả.'))
+                        ? Center(child: Text((AppLocalizations.current.isEn ? 'No results found.' : 'Không tìm thấy kết quả.')))
                         : ListView.builder(
                             itemCount: matches.length,
                             itemBuilder: (_, i) => ListTile(
@@ -503,8 +504,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                       .firstOrNull);
     if (marker == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Chưa có điểm liên kết trên sơ đồ đã xuất bản.'),
+        SnackBar(
+          content: Text((AppLocalizations.current.isEn ? 'This location has no linked point on the published map.' : 'Chưa có điểm liên kết trên sơ đồ đã xuất bản.')),
         ),
       );
       return;
@@ -560,7 +561,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     return GestureDetector(
       onTap: () => _selectDestination(marker),
       child: Tooltip(
-        message: isStart ? 'Vị trí hiện tại của bạn' : marker.label,
+        message: isStart ? (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn') : marker.label,
         child: SizedBox.square(
           dimension: size,
           child: Stack(
@@ -748,7 +749,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           ),
           child: buildings.length > 1
               ? PopupMenuButton<String>(
-                  tooltip: 'Chọn tòa nhà',
+                  tooltip: (AppLocalizations.current.isEn ? 'Select building' : 'Chọn tòa nhà'),
                   onSelected: (b) => _switch(
                     maps.firstWhere((m) => m['buildingName'] == b)['id'],
                   ),
@@ -833,10 +834,10 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(bottom: 4),
                       child: Text(
-                        'TẦNG',
+                        (AppLocalizations.current.isEn ? 'FLOOR' : 'TẦNG'),
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
@@ -915,19 +916,19 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                 children: [
                   _mapControlButton(
                     icon: Icons.add_rounded,
-                    tooltip: 'Phóng to sơ đồ',
+                    tooltip: (AppLocalizations.current.isEn ? 'Zoom in' : 'Phóng to sơ đồ'),
                     onTap: () => _zoomBy(1.35),
                   ),
                   const SizedBox(height: 3),
                   _mapControlButton(
                     icon: Icons.remove_rounded,
-                    tooltip: 'Thu nhỏ sơ đồ',
+                    tooltip: (AppLocalizations.current.isEn ? 'Zoom out' : 'Thu nhỏ sơ đồ'),
                     onTap: () => _zoomBy(1 / 1.35),
                   ),
                   const SizedBox(height: 3),
                   _mapControlButton(
                     icon: Icons.center_focus_strong_rounded,
-                    tooltip: 'Căn giữa vừa khung hình',
+                    tooltip: (AppLocalizations.current.isEn ? 'Fit map to screen' : 'Căn giữa vừa khung hình'),
                     onTap: _fitMap,
                   ),
                 ],
@@ -936,7 +937,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
             const SizedBox(height: 10),
             _mapControlButton(
               icon: Icons.qr_code_scanner_rounded,
-              tooltip: 'Quét QR xác định vị trí đang đứng',
+              tooltip: (AppLocalizations.current.isEn ? 'Scan QR to locate yourself' : 'Quét QR xác định vị trí đang đứng'),
               onTap: _scan,
               primary: true,
             ),
@@ -960,8 +961,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Vị trí hiện tại của bạn',
+                    Text(
+                      (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn'),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1002,7 +1003,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
             children: [
               if (_segmentIndex > 0)
                 IconButton(
-                  tooltip: 'Xem đoạn trước',
+                  tooltip: (AppLocalizations.current.isEn ? 'Previous segment' : 'Xem đoạn trước'),
                   onPressed: () => _openRouteSegment(_segmentIndex - 1),
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
                 ),
@@ -1017,8 +1018,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     const SizedBox(height: 2),
                     Text(
                       _segmentIndex + 1 < _routeSegments.length
-                          ? 'Đi đến ${_routeSegments[_segmentIndex]['connectorLabel']} để sang ${_routeSegments[_segmentIndex + 1]['mapName']}.'
-                          : 'Đi theo tuyến xanh đến ${_journeyDestination?.label ?? 'điểm đến'}.',
+                          ? (AppLocalizations.current.isEn ? 'Go to ${_routeSegments[_segmentIndex]['connectorLabel']} to reach ${_routeSegments[_segmentIndex + 1]['mapName']}.' : 'Đi đến ${_routeSegments[_segmentIndex]['connectorLabel']} để sang ${_routeSegments[_segmentIndex + 1]['mapName']}.')
+                          : (AppLocalizations.current.isEn ? 'Follow the blue route to ${_journeyDestination?.label ?? 'your destination'}.' : 'Đi theo tuyến xanh đến ${_journeyDestination?.label ?? 'điểm đến'}.'),
                       style: AppTextStyles.caption,
                     ),
                   ],
@@ -1027,7 +1028,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               if (_segmentIndex + 1 < _routeSegments.length)
                 TextButton(
                   onPressed: () => _openRouteSegment(_segmentIndex + 1),
-                  child: const Text('Đoạn tiếp'),
+                  child: Text((AppLocalizations.current.isEn ? 'Next segment' : 'Đoạn tiếp')),
                 ),
             ],
           ),
@@ -1054,7 +1055,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               ),
             ],
           ),
-          child: const Row(
+          child: Row(
             children: [
               Icon(
                 Icons.touch_app_rounded,
@@ -1064,7 +1065,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Chạm vào điểm ghim hiện vật để xem chỉ đường, hoặc dùng nút + / − bên phải để phóng to sơ đồ.',
+                  (AppLocalizations.current.isEn ? 'Tap an artifact pin for directions, or use + and − to zoom.' : 'Chạm vào điểm ghim hiện vật để xem chỉ đường, hoặc dùng nút + / − bên phải để phóng to sơ đồ.'),
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.35,
@@ -1112,7 +1113,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            selected.type == 'artifact' ? 'ĐIỂM TRƯNG BÀY HIỆN VẬT' : 'ĐIỂM TRÊN SƠ ĐỒ',
+                            selected.type == 'artifact' ? (AppLocalizations.current.isEn ? 'ARTIFACT LOCATION' : 'ĐIỂM TRƯNG BÀY HIỆN VẬT') : (AppLocalizations.current.isEn ? 'MAP LOCATION' : 'ĐIỂM TRÊN SƠ ĐỒ'),
                             style: const TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w800,
@@ -1146,7 +1147,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Đóng',
+                    tooltip: (AppLocalizations.current.isEn ? 'Close' : 'Đóng'),
                     visualDensity: VisualDensity.compact,
                     onPressed: () => setState(() {
                       _journeyDestination = null;
@@ -1176,8 +1177,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     ),
                     onPressed: _startDirections,
                     icon: const Icon(Icons.directions_walk_rounded, size: 19),
-                    label: const Text(
-                      'Chỉ đường đến điểm này',
+                    label: Text(
+                      (AppLocalizations.current.isEn ? 'Directions to this point' : 'Chỉ đường đến điểm này'),
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -1341,7 +1342,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         await _reloadAfterScan(result);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Đã xác nhận tại ${result['label']}.')),
+            SnackBar(content: Text((AppLocalizations.current.isEn ? 'Location confirmed at ${result['label']}.' : 'Đã xác nhận tại ${result['label']}.'))),
           );
         }
         return;
@@ -1349,7 +1350,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       final code = ArtifactScanService.extractCode(rawCode);
       final artifact = await ArtifactScanService.scan(code);
       if (artifact['museumId'] != _map!.museumId) {
-        throw const FormatException('QR thuộc bảo tàng khác.');
+        throw FormatException((AppLocalizations.current.isEn ? 'This QR code belongs to another museum.' : 'QR thuộc bảo tàng khác.'));
       }
       if (_scanRequest?.code != code ||
           _scanRequest?.visitId != widget.visitId) {
@@ -1373,8 +1374,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           recordedAt.difference(confirmedAt).abs() >=
               const Duration(milliseconds: 1) ||
           location['artifactId'].toString() != artifact['id'].toString()) {
-        throw const FormatException(
-          'Hiện vật chưa có vị trí hợp lệ trên sơ đồ.',
+        throw FormatException(
+          (AppLocalizations.current.isEn ? 'This artifact has no valid map location.' : 'Hiện vật chưa có vị trí hợp lệ trên sơ đồ.'),
         );
       }
       _prepareMapAfterScan(location['mapId']);
@@ -1442,7 +1443,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Sơ đồ bảo tàng',
+              (AppLocalizations.current.isEn ? 'Museum floor plan' : 'Sơ đồ bảo tàng'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -1456,8 +1457,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   ? widget.museumName
                   : [
                       _hasLocationScan
-                          ? 'Vị trí hiện tại của bạn'
-                          : 'Vị trí ghi nhận gần nhất',
+                          ? (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn')
+                          : (AppLocalizations.current.isEn ? 'Last known location' : 'Vị trí ghi nhận gần nhất'),
                       _lastPosition?['buildingName'],
                       _lastPosition?['floorName'],
                       _lastPosition?['galleryName'],
@@ -1477,7 +1478,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               backgroundColor: VisitorColors.surface1,
               shape: const CircleBorder(),
             ),
-            tooltip: 'Tìm hiện vật hoặc phòng',
+            tooltip: (AppLocalizations.current.isEn ? 'Search for an artifact or gallery' : 'Tìm hiện vật hoặc phòng'),
             icon: const Icon(Icons.search),
             onPressed: _map == null ? null : _search,
           ),
@@ -1513,8 +1514,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.deepBurgundy,
                       ),
-                      child: const Text(
-                        'Thử lại',
+                      child: Text(
+                        (AppLocalizations.current.isEn ? 'Retry' : 'Thử lại'),
                         style: TextStyle(color: Colors.white),
                       ),
                     ),
@@ -1701,8 +1702,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                             ),
                                             child: Text(
                                               _manualStart
-                                                  ? 'Điểm xuất phát chọn tay'
-                                                  : 'Vừa xác nhận: ${position.label}',
+                                                  ? (AppLocalizations.current.isEn ? 'Selected starting point' : 'Điểm xuất phát chọn tay')
+                                                  : (AppLocalizations.current.isEn ? 'Just confirmed: ${position.label}' : 'Vừa xác nhận: ${position.label}'),
                                               textAlign: TextAlign.center,
                                               style: const TextStyle(
                                                 color: Color(0xFF1749A8),
@@ -1806,8 +1807,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                   VisitorRadius.xs,
                                 ),
                               ),
-                              child: const Text(
-                                'Quét mã QR tại vị trí bạn đang đứng để xác định điểm xuất phát.',
+                              child: Text(
+                                (AppLocalizations.current.isEn ? 'Scan a QR code nearby to set your starting point.' : 'Quét mã QR tại vị trí bạn đang đứng để xác định điểm xuất phát.'),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Colors.white,

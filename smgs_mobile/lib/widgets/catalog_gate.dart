@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/app_services.dart';
+import '../core/localization/app_localizations.dart';
 import '../navigation/main_navigation.dart';
 import 'museum_ui.dart';
 
@@ -10,7 +11,17 @@ class CatalogGate extends StatefulWidget {
 }
 
 class _CatalogGateState extends State<CatalogGate> {
-  late Future<void> _load = AppServices.catalog.load();
+  late Future<void> _load;
+  String? _language;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = context.l10n.locale.languageCode;
+    if (_language == language) return;
+    _language = language;
+    _load = AppServices.catalog.load();
+  }
   @override
   Widget build(BuildContext context) => FutureBuilder<void>(
     future: _load,

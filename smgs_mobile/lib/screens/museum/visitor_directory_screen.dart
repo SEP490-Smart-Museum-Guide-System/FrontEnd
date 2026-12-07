@@ -49,7 +49,7 @@ class _VisitorDirectoryScreenState extends State<VisitorDirectoryScreen> {
             ...Map<String, dynamic>.from(m),
             'buildingName': m['buildingName'] ?? room?['buildingName'],
             'floorName': m['floorName'] ?? room?['floorName'],
-            'levelNo': room?['levelNo'],
+            'levelNo': m['levelNo'] ?? room?['levelNo'],
           };
         }).toList()..sort((a, b) {
           final building = (a['buildingName'] ?? '').toString().compareTo(
@@ -94,7 +94,7 @@ class _VisitorDirectoryScreenState extends State<VisitorDirectoryScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: BackendPanel(
-        resourceKey: 'directory:${widget.museumId}',
+        resourceKey: 'directory:${widget.museumId}:${l10n.locale.languageCode}',
         load: _loadDirectory,
         builder: (raw, reload) {
           final directory = Map<String, dynamic>.from(raw);
