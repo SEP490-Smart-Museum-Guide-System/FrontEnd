@@ -2291,7 +2291,7 @@ class _ServiceCheckoutScreenState extends State<ServiceCheckoutScreen> {
               'checkoutRequestId': _checkoutRequestId,
               'productId': productId,
               'visitDate': dateStr,
-              if (customSeats != null) 'customSeats': customSeats,
+              'customSeats': ?customSeats,
               'buyerName': name,
               if (_voucher != null) 'voucherId': _voucher!['id'],
               'buyerDetails': {
