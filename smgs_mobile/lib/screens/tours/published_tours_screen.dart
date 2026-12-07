@@ -312,10 +312,55 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
     );
   }
 
+  String _localizedRecExplanation(Map<String, dynamic> rec, AppLocalizations l10n) {
+    final raw = (rec['explanation'] ?? '').toString();
+    if (!l10n.isEn) return raw;
+    final matchedIds = (rec['matchedTopicIds'] as List?)
+            ?.map((e) => e is int ? e : int.tryParse('$e'))
+            .whereType<int>()
+            .toList() ??
+        const <int>[];
+    final requestedCount = _selectedTopicIds.length;
+    final estMinutes = rec['estimatedMinutes'] is num ? (rec['estimatedMinutes'] as num).round() : _availableMinutes;
+    final stopCount = (rec['artifactIds'] as List?)?.length ?? 0;
+    final matchedNames = <String>[];
+    for (final id in matchedIds) {
+      final t = _topics.firstWhere(
+        (m) => m['id'] == id,
+        orElse: () => <String, dynamic>{},
+      );
+      final name = (t['name'] ?? t['nameEn'] ?? '').toString().trim();
+      if (name.isNotEmpty) matchedNames.add(name);
+    }
+    final topicPart = requestedCount == 0
+        ? 'Suitable for general exploration'
+        : matchedIds.isNotEmpty
+            ? 'Matches ${matchedIds.length}/$requestedCount selected topic${requestedCount > 1 ? 's' : ''}'
+                '${matchedNames.isNotEmpty ? ' (${matchedNames.join(', ')})' : ''}'
+            : 'Does not match selected topics';
+    return '$topicPart. Estimated duration $estMinutes/$_availableMinutes mins ($stopCount stops).';
+  }
+
   Widget _buildRecommendationResultView(BuildContext context, AppLocalizations l10n) {
     final recs = (_recommendationResult!['recommendations'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final fallbackExplanation = _recommendationResult!['fallbackExplanation'] as String?;
+    final fallbackCode = _recommendationResult!['fallbackCode'] as String?;
+    final rawFallbackExplanation = _recommendationResult!['fallbackExplanation'] as String?;
     final fallbackSuggestion = _recommendationResult!['fallbackSuggestion'] as Map<String, dynamic>?;
+    String? fallbackExplanation = rawFallbackExplanation;
+    if (l10n.isEn) {
+      final sugTitle = (fallbackSuggestion?['title'] ?? 'Suggested Tour').toString();
+      final sugMins = fallbackSuggestion?['estimatedMinutes'] is num
+          ? (fallbackSuggestion!['estimatedMinutes'] as num).round()
+          : 0;
+      if (fallbackCode == 'NO_PUBLIC_TOUR') {
+        fallbackExplanation = 'This museum currently has no published tour versions.';
+      } else if (fallbackCode == 'TIME_TOO_SHORT' && fallbackSuggestion != null) {
+        final extra = (sugMins - _availableMinutes).clamp(1, 1440);
+        fallbackExplanation = 'No tour fits within $_availableMinutes mins. Shortest tour is "$sugTitle" ($sugMins mins, needs $extra more mins).';
+      } else if (fallbackCode == 'NO_INTEREST_MATCH' && fallbackSuggestion != null) {
+        fallbackExplanation = 'No tour within $_availableMinutes mins matches your selected topics. Suggested highlight tour: "$sugTitle" ($sugMins mins).';
+      }
+    }
 
     if (recs.isNotEmpty) {
       final rec = recs.first;
@@ -323,7 +368,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
       final tourVersionId = rec['tourVersionId'] as int;
       final totalScore = rec['totalScore'] is num ? (rec['totalScore'] as num).toDouble() : 1.0;
       final matchPercent = (totalScore * 100).toInt().clamp(0, 100);
-      final explanation = (rec['explanation'] ?? '').toString();
+      final explanation = _localizedRecExplanation(rec, l10n);
       final artifactCount = (rec['artifactIds'] as List?)?.length ?? 0;
 
       return Container(

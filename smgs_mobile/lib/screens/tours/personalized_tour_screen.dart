@@ -2450,10 +2450,70 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     );
   }
 
+  String _localizedRecExplanation(Map<String, dynamic> rec, AppLocalizations l10n) {
+    final raw = (rec['explanation'] ?? '').toString();
+    if (!l10n.isEn) return raw;
+
+    final matchedIds = (rec['matchedTopicIds'] as List?)
+            ?.map((e) => e is int ? e : int.tryParse('$e'))
+            .whereType<int>()
+            .toList() ??
+        const <int>[];
+    final requestedCount = _selectedTopicIds.length;
+    final estMinutes = rec['estimatedMinutes'] is num ? (rec['estimatedMinutes'] as num).round() : _minutes;
+    final stopCount = (rec['artifactIds'] as List?)?.length ?? 0;
+
+    final matchedNames = <String>[];
+    for (final id in matchedIds) {
+      final t = _topicsMap.firstWhere(
+        (m) => m['id'] == id,
+        orElse: () => <String, dynamic>{},
+      );
+      final name = (t['name'] ?? t['nameEn'] ?? '').toString().trim();
+      if (name.isNotEmpty) matchedNames.add(name);
+    }
+
+    final topicPart = requestedCount == 0
+        ? 'Suitable for general exploration'
+        : matchedIds.isNotEmpty
+            ? 'Matches ${matchedIds.length}/$requestedCount selected topic${requestedCount > 1 ? 's' : ''}'
+                '${matchedNames.isNotEmpty ? ' (${matchedNames.join(', ')})' : ''}'
+            : 'Does not match selected topics';
+    final timePart = 'Estimated duration $estMinutes/$_minutes mins ($stopCount stops)';
+    return '$topicPart. $timePart.';
+  }
+
+  String _localizedFallbackExplanation(
+    Map<String, dynamic> result,
+    Map<String, dynamic>? suggestion,
+    AppLocalizations l10n,
+  ) {
+    final raw = result['fallbackExplanation'] as String?;
+    if (!l10n.isEn) {
+      return raw ?? 'Không tìm thấy tour có sẵn phù hợp với yêu cầu.';
+    }
+    final code = result['fallbackCode'] as String?;
+    final sugTitle = (suggestion?['title'] ?? 'Suggested Tour').toString();
+    final sugMins = suggestion?['estimatedMinutes'] is num
+        ? (suggestion!['estimatedMinutes'] as num).round()
+        : 0;
+    if (code == 'NO_PUBLIC_TOUR') {
+      return 'This museum currently has no published tour versions.';
+    }
+    if (code == 'TIME_TOO_SHORT' && suggestion != null) {
+      final extra = (sugMins - _minutes).clamp(1, 1440);
+      return 'No tour fits within $_minutes mins. Shortest tour is "$sugTitle" ($sugMins mins, needs $extra more mins).';
+    }
+    if (code == 'NO_INTEREST_MATCH' && suggestion != null) {
+      return 'No tour within $_minutes mins matches your selected topics. Suggested highlight tour: "$sugTitle" ($sugMins mins).';
+    }
+    return raw ?? 'No matching curated tour found.';
+  }
+
   Widget _buildCuratedResultCard(BuildContext context, AppLocalizations l10n, int? museumId) {
     final recs = (_curatedRecommendation!['recommendations'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final fallbackExplanation = _curatedRecommendation!['fallbackExplanation'] as String?;
     final fallbackSuggestion = _curatedRecommendation!['fallbackSuggestion'] as Map<String, dynamic>?;
+    final fallbackExplanation = _localizedFallbackExplanation(_curatedRecommendation!, fallbackSuggestion, l10n);
 
     if (recs.isEmpty) {
       final fbTourId = fallbackSuggestion?['tourId'] as int?;
@@ -2476,7 +2536,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    fallbackExplanation ?? (l10n.isEn ? 'No matching curated tour found.' : 'Không tìm thấy tour có sẵn phù hợp với yêu cầu.'),
+                    fallbackExplanation,
                     style: AppTextStyles.bodyMedium,
                   ),
                 ),
@@ -2577,7 +2637,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     final tourVersionId = rec['tourVersionId'] as int;
     final totalScore = rec['totalScore'] is num ? (rec['totalScore'] as num).toDouble() : 1.0;
     final matchPercent = (totalScore * 100).toInt().clamp(0, 100);
-    final explanation = (rec['explanation'] ?? '').toString();
+    final explanation = _localizedRecExplanation(rec, l10n);
     final recArtifactIds = (rec['artifactIds'] as List?) ?? const [];
     final artifactCount = recArtifactIds.length;
     final recCoverUrl = _resolveArtifactImageUrl(recArtifactIds);
@@ -3903,6 +3963,34 @@ class _PersonalizedTourDetailScreenState
     );
   }
 
+  String _localizeAiStopReason(Map<String, dynamic> stop, AppLocalizations l10n) {
+    final raw = (stop['reason'] ?? '').toString().trim();
+    if (!l10n.isEn || raw.isEmpty) return raw;
+
+    final matched = (stop['matchedInterests'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    if (raw.startsWith('Phù hợp sở thích:')) {
+      final detail = raw.substring('Phù hợp sở thích:'.length).trim();
+      final topicText = detail.isNotEmpty ? detail : matched.join(', ');
+      return topicText.isNotEmpty
+          ? 'Matches your interest: $topicText'
+          : 'Matches your selected interests';
+    }
+    if (raw.contains('Gợi ý bổ sung')) {
+      return 'Recommended highlight for this itinerary';
+    }
+    if (raw.contains('thời gian')) {
+      return 'Fits your available schedule';
+    }
+    if (matched.isNotEmpty) {
+      return 'Matches your interest: ${matched.join(', ')}';
+    }
+    return raw;
+  }
+
   Widget _buildStationNode(
     Map<String, dynamic> stop,
     int orderNo,
@@ -3914,9 +4002,18 @@ class _PersonalizedTourDetailScreenState
         .where((a) => a.id == artifactId)
         .firstOrNull;
 
-    final gallery = stop['galleryName'] as String? ?? (l10n.isEn ? 'Gallery' : 'Gian trưng bày');
-    final name = stop['name'] as String? ?? (l10n.isEn ? 'Artifact' : 'Hiện vật');
-    final reason = stop['reason'] as String? ?? '';
+    final rawGallery = (stop['galleryName'] as String? ?? '').trim();
+    final gallery = l10n.isEn
+        ? (artifact != null && artifact.location.trim().isNotEmpty
+            ? artifact.location.trim()
+            : (rawGallery == 'Chưa có thông tin phòng' || rawGallery.isEmpty
+                ? 'Gallery'
+                : rawGallery))
+        : (rawGallery.isNotEmpty ? rawGallery : 'Gian trưng bày');
+    final name = (l10n.isEn && artifact != null && artifact.name.trim().isNotEmpty)
+        ? artifact.name.trim()
+        : (stop['name'] as String? ?? (l10n.isEn ? 'Artifact' : 'Hiện vật'));
+    final reason = _localizeAiStopReason(stop, l10n);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
