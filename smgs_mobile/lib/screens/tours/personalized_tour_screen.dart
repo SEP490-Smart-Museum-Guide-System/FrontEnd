@@ -3342,8 +3342,19 @@ class _PersonalizedTourDetailScreenState
     final interests = (_plan['interests'] as List).cast<String>();
     final estMinutes = _plan['estimatedMinutes'] as num? ?? 0;
     final availMinutes = _plan['availableMinutes'] as num? ?? 60;
-    final museumName = _plan['museumName'] as String? ?? (l10n.isEn ? 'Museum' : 'Bảo tàng');
     final museumId = _plan['museumId'];
+    final catalogMuseumName = museumId != null
+        ? AppServices.catalog.museums
+              .where((m) => m.id == '$museumId')
+              .firstOrNull
+              ?.name
+        : null;
+    final rawMuseumName = _plan['museumName'] as String?;
+    final museumName = (catalogMuseumName != null && catalogMuseumName.trim().isNotEmpty)
+        ? catalogMuseumName.trim()
+        : (rawMuseumName != null && rawMuseumName.trim().isNotEmpty)
+            ? rawMuseumName.trim()
+            : (l10n.isEn ? 'Museum' : 'Bảo tàng');
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -3973,11 +3984,21 @@ class _PersonalizedTourDetailScreenState
             .toList() ??
         const <String>[];
     if (raw.startsWith('Phù hợp sở thích:')) {
-      final detail = raw.substring('Phù hợp sở thích:'.length).trim();
+      var detail = raw.substring('Phù hợp sở thích:'.length).trim();
+      final hasSameRoom = detail.contains('Cùng phòng với điểm trước');
+      final hasSameFloor = detail.contains('Cùng tầng với điểm trước');
+      detail = detail
+          .replaceAll(RegExp(r'Cùng phòng với điểm trước[^.]*\.?'), '')
+          .replaceAll(RegExp(r'Cùng tầng với điểm trước[^.]*\.?'), '')
+          .trim();
       final topicText = detail.isNotEmpty ? detail : matched.join(', ');
-      return topicText.isNotEmpty
+      final base = topicText.isNotEmpty
           ? 'Matches your interest: $topicText'
           : 'Matches your selected interests';
+      final suffix = hasSameRoom
+          ? ' Same gallery as the previous stop.'
+          : (hasSameFloor ? ' Same floor as the previous stop.' : '');
+      return '$base$suffix';
     }
     if (raw.contains('Gợi ý bổ sung')) {
       return 'Recommended highlight for this itinerary';
