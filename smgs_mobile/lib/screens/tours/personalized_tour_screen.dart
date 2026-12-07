@@ -1,4 +1,3 @@
-import '../../widgets/heritage_decoration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../widgets/earned_badges.dart';
@@ -3357,7 +3356,7 @@ class _PersonalizedTourDetailScreenState
             ? rawMuseumName.trim()
             : (l10n.isEn ? 'Museum' : 'Bảo tàng');
 
-    return CustomPaint(foregroundPainter: const HeritageEdgePainter(), child: Scaffold(
+    return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -3719,7 +3718,7 @@ class _PersonalizedTourDetailScreenState
                 ],
               ),
             ),
-    ));
+    );
   }
 
   Widget _buildHeroItineraryCard(

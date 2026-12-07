@@ -1,4 +1,3 @@
-import '../../widgets/heritage_decoration.dart';
 import 'package:flutter/material.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../services/app_preferences.dart';
@@ -1323,7 +1322,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               '';
         }
 
-        return CustomPaint(foregroundPainter: const HeritageEdgePainter(), child: Scaffold(
+        return Scaffold(
           backgroundColor: Colors.white,
           appBar: AppBar(
             backgroundColor: Colors.white,
@@ -1913,7 +1912,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               ),
             ),
           ),
-        ));
+        );
       },
     );
   }
