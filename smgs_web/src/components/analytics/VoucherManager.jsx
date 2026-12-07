@@ -7,19 +7,107 @@ export default function VoucherManager() {
   const { museums } = useApp();
   const offers = useData('voucher-offers', signal => backend('vouchers/manage', { signal }), []);
   const [editing, setEditing] = useState(null);
-  return <section className="card business-card">
-    <h3>Voucher đổi bằng điểm</h3>
-    <button className="btn btn-primary" onClick={() => setEditing({ target: 'ticket' })}>Tạo voucher</button>
-    <LoadState resource={offers}>
-      {offers.data.length === 0 && <p>Chưa có voucher.</p>}
-      {offers.data.map(offer => <div className="business-toolbar" key={offer.id}>
-        <span>{offer.name} · {offer.pointsCost} điểm · {offer.isActive && (!offer.redeemThrough || new Date(`${offer.redeemThrough}T23:59:59.999+07:00`) >= new Date()) ? 'Đang mở đổi' : 'Đã đóng đổi'}</span>
-        <button className="btn btn-secondary" onClick={() => setEditing(offer)}>Chỉnh sửa</button>
-      </div>)}
-    </LoadState>
-    {editing && <VoucherForm offer={editing} museums={museums} onClose={() => setEditing(null)}
-      onSaved={() => { setEditing(null); offers.reload(); }} />}
-  </section>;
+  const isOfferOpen = offer => offer.isActive && (!offer.redeemThrough || new Date(`${offer.redeemThrough}T23:59:59.999+07:00`) >= new Date());
+
+  return (
+    <section className="card business-card" style={{ padding: '20px 24px', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#2C1810' }}>Voucher đổi bằng điểm</h3>
+            <span style={{ fontSize: 12, fontWeight: 600, padding: '2px 10px', borderRadius: 999, background: '#F5EDE8', color: '#6F221F' }}>
+              {offers.data.length} voucher
+            </span>
+          </div>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#7A6860' }}>
+            Quản lý các ưu đãi vé tham quan và dịch vụ số mà khách có thể đổi từ điểm tích lũy.
+          </p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setEditing({ target: 'ticket' })}>+ Tạo voucher</button>
+      </div>
+
+      <LoadState resource={offers}>
+        {offers.data.length === 0 ? (
+          <div style={{ padding: '24px 16px', textAlign: 'center', color: '#7A6860', background: '#FAF7F5', borderRadius: 10, border: '1px dashed #E5D8D0' }}>
+            Chưa có voucher nào. Bấm <strong>+ Tạo voucher</strong> để thêm ưu đãi mới.
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto', border: '1px solid #EDE2DC', borderRadius: 10 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
+              <thead>
+                <tr style={{ background: '#FAF7F5', borderBottom: '1px solid #EDE2DC', textAlign: 'left', color: '#6B564D' }}>
+                  <th style={{ padding: '10px 14px', fontWeight: 600 }}>Tên voucher</th>
+                  <th style={{ padding: '10px 14px', fontWeight: 600 }}>Phạm vi</th>
+                  <th style={{ padding: '10px 14px', fontWeight: 600 }}>Điểm đổi</th>
+                  <th style={{ padding: '10px 14px', fontWeight: 600 }}>Trạng thái</th>
+                  <th style={{ padding: '10px 14px', fontWeight: 600, textAlign: 'right' }}>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {offers.data.map((offer, idx) => {
+                  const open = isOfferOpen(offer);
+                  return (
+                    <tr
+                      key={offer.id}
+                      style={{
+                        borderBottom: idx < offers.data.length - 1 ? '1px solid #F3EAE5' : 'none',
+                        background: '#FFFFFF',
+                      }}
+                    >
+                      <td style={{ padding: '12px 14px', fontWeight: 600, color: '#2C1810' }}>{offer.name}</td>
+                      <td style={{ padding: '12px 14px', color: '#5C4A42' }}>
+                        {offer.target === 'digital' ? 'Dịch vụ của app' : 'Vé bảo tàng'}
+                      </td>
+                      <td style={{ padding: '12px 14px' }}>
+                        <span style={{ fontWeight: 700, color: '#6F221F' }}>{offer.pointsCost}</span>{' '}
+                        <span style={{ color: '#7A6860', fontSize: 12.5 }}>điểm</span>
+                      </td>
+                      <td style={{ padding: '12px 14px' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            padding: '3px 10px',
+                            borderRadius: 999,
+                            background: open ? '#ECFDF3' : '#F3F4F6',
+                            color: open ? '#027A48' : '#4B5563',
+                            border: `1px solid ${open ? '#ABEFC6' : '#E5E7EB'}`,
+                          }}
+                        >
+                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: open ? '#12B76A' : '#9CA3AF' }} />
+                          {open ? 'Đang mở đổi' : 'Đã đóng đổi'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                        <button className="btn btn-secondary" style={{ padding: '5px 12px', fontSize: 12.5 }} onClick={() => setEditing(offer)}>
+                          Chỉnh sửa
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </LoadState>
+
+      {editing && (
+        <VoucherForm
+          offer={editing}
+          museums={museums}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            offers.reload();
+          }}
+        />
+      )}
+    </section>
+  );
 }
 
 function VoucherForm({ offer, museums, onClose, onSaved }) {

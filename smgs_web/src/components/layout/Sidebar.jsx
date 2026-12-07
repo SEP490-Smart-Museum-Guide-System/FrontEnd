@@ -50,7 +50,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
             { id: 'topics', label: 'Chủ đề hiện vật', icon: Layers },
             { id: 'question_bank', label: 'Ngân hàng câu hỏi', icon: CheckSquare },
             { id: 'ai_studio', label: 'Xưởng nội dung AI', icon: Sparkles },
-            { id: 'badges', label: 'Huy hiệu khám phá', icon: Sparkles },
+            { id: 'badges', label: 'Điểm thưởng & Voucher', icon: Sparkles },
           ]
         },
         {
