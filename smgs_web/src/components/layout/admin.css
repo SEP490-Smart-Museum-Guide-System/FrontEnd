@@ -353,6 +353,12 @@ body:has(.app-container:is([data-role="administrator"], [data-role="museumStaff"
 .studio-manual-card .form-input { background: #fff; }
 .studio-manual-error { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: .8rem; }
 .studio-manual-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: auto; padding-top: 12px; border-top: 1px solid #ebe3d6; }
+.studio-manual-batch-bar { margin-top: 18px; padding: 16px 18px; border-radius: 14px; border: 1px solid #dccbb3; background: linear-gradient(135deg, #fcfaf6 0%, #f6efe4 100%); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.studio-manual-batch-info { display: grid; gap: 8px; flex: 1 1 320px; min-width: 0; }
+.studio-manual-batch-title { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--color-burgundy-900); }
+.studio-manual-batch-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.studio-manual-batch-hint { margin: 0; font-size: .78rem; color: var(--muted); line-height: 1.4; }
+.studio-manual-batch-btn { white-space: nowrap; }
 
 /* Integrated TTS voice synthesizer card */
 @keyframes smgsWavePulse {

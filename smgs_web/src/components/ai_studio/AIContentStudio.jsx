@@ -90,42 +90,25 @@ async function sendNarration({ artifact, languageCode, title, output, narrationA
   throw new Error(result.error);
 }
 
-function ManualNarration({ artifact, languageCode, prefill = null, submitToCuration, onSubmitted }) {
+function createManualDraft(prefill = null) {
+  return {
+    title: prefill?.title || '',
+    output: prefill?.text || '',
+    audio: null,
+    status: 'editing',
+    error: '',
+    prefill,
+  };
+}
+
+function ManualNarrationCard({ artifact, languageCode, draft, disabled, onUpdate, onSubmit }) {
   const isEn = languageCode === 'en';
   const language = isEn ? 'tiếng Anh' : 'tiếng Việt';
-  const [title, setTitle] = useState(() => prefill?.title || '');
-  const [output, setOutput] = useState(() => prefill?.text || '');
-  const [audio, setAudio] = useState(null);
-  const [status, setStatus] = useState('editing');
-  const [error, setError] = useState('');
-  const submissionAttempt = useRef({});
+  const { title, output, audio, status, error, prefill } = draft;
   const saving = status === 'saving';
+  const locked = disabled || saving;
   const sourceTextSnapshot = (prefill?.text || '').trim();
   const canKeepExistingAudio = Boolean(!audio && prefill?.existingAudioUrl && output.trim() === sourceTextSnapshot);
-
-  async function submit() {
-    if (!artifact || saving || status === 'sent' || !title.trim() || !output.trim()) return;
-    setStatus('saving');
-    setError('');
-    try {
-      await sendNarration({
-        artifact,
-        languageCode,
-        title,
-        output,
-        narrationAudio: audio,
-        existingAudioUrl: canKeepExistingAudio ? prefill.existingAudioUrl : null,
-        submissionAttempt,
-        submitToCuration,
-        isAiGenerated: false,
-      });
-      setStatus('sent');
-      onSubmitted?.();
-    } catch (err) {
-      setError(err.message || 'Không gửi được bản thuyết minh.');
-      setStatus('editing');
-    }
-  }
 
   return (
     <section className="studio-manual-form studio-manual-card" aria-label={`Bản thuyết minh ${language}`}>
@@ -164,9 +147,9 @@ function ManualNarration({ artifact, languageCode, prefill = null, submitToCurat
           className="form-input"
           maxLength={200}
           value={title}
-          disabled={saving}
+          disabled={locked}
           placeholder={isEn ? 'Nhập tiêu đề hiện vật bằng tiếng Anh…' : 'Nhập tiêu đề hiện vật bằng tiếng Việt…'}
-          onChange={e => { setTitle(e.target.value); setStatus('editing'); setError(''); }}
+          onChange={e => onUpdate({ title: e.target.value, status: 'editing', error: '' })}
         />
       </div>
 
@@ -181,9 +164,9 @@ function ManualNarration({ artifact, languageCode, prefill = null, submitToCurat
           className="form-input"
           rows={6}
           value={output}
-          disabled={saving}
+          disabled={locked}
           placeholder={isEn ? 'Nhập lời thuyết minh tiếng Anh hoặc nạp bản cũ ở trên…' : 'Nhập lời thuyết minh tiếng Việt hoặc nạp bản cũ ở trên…'}
-          onChange={e => { setOutput(e.target.value); setAudio(null); setStatus('editing'); setError(''); }}
+          onChange={e => onUpdate({ output: e.target.value, audio: null, status: 'editing', error: '' })}
         />
       </div>
 
@@ -195,8 +178,8 @@ function ManualNarration({ artifact, languageCode, prefill = null, submitToCurat
           text={output}
           audioBlob={audio}
           existingAudioNote={canKeepExistingAudio ? `Đang giữ audio đã lưu từ phiên bản v${prefill.versionNo}. Bạn vẫn có thể bấm tạo giọng đọc mới nếu muốn thay thế.` : ''}
-          disabled={saving}
-          onAudioGenerated={blob => { setAudio(blob); setStatus('editing'); }}
+          disabled={locked}
+          onAudioGenerated={blob => onUpdate({ audio: blob, status: 'editing', error: '' })}
         />
       )}
 
@@ -206,11 +189,180 @@ function ManualNarration({ artifact, languageCode, prefill = null, submitToCurat
         <button type="button" className="btn btn-secondary btn-sm" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}>
           <Copy size={15} /> Sao chép
         </button>
-        <button type="button" onClick={submit} className="btn btn-primary" disabled={saving || status === 'sent' || !artifact || !title.trim() || !output.trim()}>
+        <button type="button" onClick={onSubmit} className="btn btn-primary" disabled={locked || status === 'sent' || !artifact || !title.trim() || !output.trim()}>
           <Send size={15} /> {saving ? 'Đang gửi…' : status === 'sent' ? 'Đã gửi chờ thẩm định' : `Gửi bản ${language} để kiểm duyệt`}
         </button>
       </div>
     </section>
+  );
+}
+
+function ManualNarrationWorkspace({ artifact, prefills, submitToCuration, onSubmitted, showToast }) {
+  const [drafts, setDrafts] = useState(() => ({
+    vi: createManualDraft(prefills.vi),
+    en: createManualDraft(prefills.en),
+  }));
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchError, setBatchError] = useState('');
+  const submissionAttempt = useRef({});
+  const appliedNonces = useRef({ vi: prefills.vi?.nonce || 0, en: prefills.en?.nonce || 0 });
+
+  useEffect(() => {
+    const nextViNonce = prefills.vi?.nonce || 0;
+    const nextEnNonce = prefills.en?.nonce || 0;
+    const viChanged = nextViNonce !== appliedNonces.current.vi;
+    const enChanged = nextEnNonce !== appliedNonces.current.en;
+    if (!viChanged && !enChanged) return;
+    appliedNonces.current = { vi: nextViNonce, en: nextEnNonce };
+    setDrafts(prev => ({
+      vi: viChanged ? createManualDraft(prefills.vi) : prev.vi,
+      en: enChanged ? createManualDraft(prefills.en) : prev.en,
+    }));
+    setBatchError('');
+  }, [prefills.vi, prefills.en]);
+
+  function updateDraft(code, patch) {
+    setBatchError('');
+    setDrafts(prev => ({ ...prev, [code]: { ...prev[code], ...patch } }));
+  }
+
+  async function submitOne(code, { reload = true } = {}) {
+    const draft = drafts[code];
+    if (!artifact || draft.status === 'saving' || draft.status === 'sent' || !draft.title.trim() || !draft.output.trim()) {
+      return false;
+    }
+    const sourceTextSnapshot = (draft.prefill?.text || '').trim();
+    const canKeepExistingAudio = Boolean(
+      !draft.audio && draft.prefill?.existingAudioUrl && draft.output.trim() === sourceTextSnapshot
+    );
+    updateDraft(code, { status: 'saving', error: '' });
+    try {
+      await sendNarration({
+        artifact,
+        languageCode: code,
+        title: draft.title,
+        output: draft.output,
+        narrationAudio: draft.audio,
+        existingAudioUrl: canKeepExistingAudio ? draft.prefill.existingAudioUrl : null,
+        submissionAttempt,
+        submitToCuration,
+        isAiGenerated: false,
+      });
+      updateDraft(code, { status: 'sent', error: '' });
+      if (reload) onSubmitted?.();
+      return true;
+    } catch (err) {
+      updateDraft(code, { status: 'editing', error: err.message || 'Không gửi được bản thuyết minh.' });
+      return false;
+    }
+  }
+
+  const readyCodes = ['vi', 'en'].filter(code => drafts[code].title.trim() && drafts[code].output.trim());
+  const pendingReadyCodes = readyCodes.filter(code => drafts[code].status !== 'sent');
+  const bothReady = readyCodes.length === 2;
+  const bothSent = drafts.vi.status === 'sent' && drafts.en.status === 'sent';
+  const anySaving = batchBusy || drafts.vi.status === 'saving' || drafts.en.status === 'saving';
+
+  async function submitBoth() {
+    if (!artifact || anySaving || !bothReady || pendingReadyCodes.length === 0) return;
+    setBatchBusy(true);
+    setBatchError('');
+    const succeeded = [];
+    const failed = [];
+    try {
+      for (const code of pendingReadyCodes) {
+        const ok = await submitOne(code, { reload: false });
+        if (ok) succeeded.push(code);
+        else failed.push(code);
+      }
+      if (succeeded.length > 0) onSubmitted?.();
+      if (failed.length === 0 && succeeded.length > 0) {
+        showToast?.(
+          succeeded.length === 2
+            ? 'Đã gửi cả 2 bản thuyết minh (VI & EN) kèm audio để kiểm duyệt.'
+            : `Đã gửi bản ${succeeded[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'} để kiểm duyệt.`
+        );
+      } else if (failed.length > 0) {
+        const failedLabels = failed.map(c => (c === 'en' ? 'Tiếng Anh' : 'Tiếng Việt')).join(', ');
+        setBatchError(
+          succeeded.length > 0
+            ? `Đã gửi thành công bản ${succeeded[0] === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}, nhưng bản ${failedLabels} bị lỗi. Hãy kiểm tra và bấm gửi lại.`
+            : `Chưa gửi được bản ${failedLabels}. Hãy kiểm tra thông báo lỗi ở từng thẻ.`
+        );
+      }
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  function statusMeta(code) {
+    const d = drafts[code];
+    const sourceTextSnapshot = (d.prefill?.text || '').trim();
+    const hasAudio = Boolean(d.audio || (d.prefill?.existingAudioUrl && d.output.trim() === sourceTextSnapshot));
+    if (d.status === 'sent') return { label: 'Đã gửi duyệt', tone: 'studio-chip-ok' };
+    if (d.status === 'saving') return { label: 'Đang gửi…', tone: 'studio-chip-muted' };
+    if (!d.title.trim() || !d.output.trim()) return { label: 'Chưa nhập đủ', tone: 'studio-chip-muted' };
+    return hasAudio
+      ? { label: 'Sẵn sàng · Có audio', tone: 'studio-chip-ok' }
+      : { label: 'Sẵn sàng · Chưa có audio', tone: 'studio-chip-warn' };
+  }
+
+  return (
+    <>
+      <div className="studio-manual-grid">
+        {['vi', 'en'].map(code => (
+          <ManualNarrationCard
+            key={code}
+            artifact={artifact}
+            languageCode={code}
+            draft={drafts[code]}
+            disabled={batchBusy}
+            onUpdate={patch => updateDraft(code, patch)}
+            onSubmit={() => submitOne(code)}
+          />
+        ))}
+      </div>
+
+      <div className="studio-manual-batch-bar" role="region" aria-label="Gửi duyệt gộp hai ngôn ngữ">
+        <div className="studio-manual-batch-info">
+          <div className="studio-manual-batch-title">
+            <Languages size={16} />
+            <strong>Gửi duyệt song ngữ cùng lúc (VI + EN &amp; 2 audio)</strong>
+          </div>
+          <div className="studio-manual-batch-chips">
+            {['vi', 'en'].map(code => {
+              const meta = statusMeta(code);
+              return (
+                <span key={code} className={`studio-chip ${meta.tone}`}>
+                  <strong>{code.toUpperCase()}</strong>: {meta.label}
+                </span>
+              );
+            })}
+          </div>
+          {!bothReady && !bothSent && (
+            <p className="studio-manual-batch-hint">
+              Nhập đủ tiêu đề &amp; nội dung cả 2 bản (kèm audio TTS nếu có) để gửi duyệt 1 lần, hoặc gửi riêng từng bản ở trên.
+            </p>
+          )}
+          {batchError && <p role="alert" className="studio-manual-error">{batchError}</p>}
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary studio-manual-batch-btn"
+          disabled={!artifact || anySaving || !bothReady || pendingReadyCodes.length === 0}
+          onClick={submitBoth}
+        >
+          {batchBusy ? <Loader2 size={16} className="spin-animation" /> : <Send size={16} />}
+          {batchBusy
+            ? 'Đang gửi cả 2 bản…'
+            : bothSent
+              ? 'Đã gửi cả 2 bản chờ thẩm định'
+              : pendingReadyCodes.length === 1 && bothReady
+                ? `Gửi bản ${pendingReadyCodes[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'} còn lại`
+                : 'Gửi cả 2 bản & audio để kiểm duyệt'}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -768,6 +920,48 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     } finally { submitLock.current = false; setSaving(false); }
   }
 
+  const readyAiNarrationCodes = mode === 'narration'
+    ? DRAFT_LANGUAGES.map(l => l.code).filter(code => titles[code].trim() && outputs[code].trim() && !submittedLanguages.includes(code))
+    : [];
+
+  async function submitBothAiNarrations() {
+    if (mode !== 'narration' || !artifact || busy || saving || submitLock.current || readyAiNarrationCodes.length < 2) return;
+    submitLock.current = true;
+    setSaving(true);
+    setError('');
+    const succeeded = [];
+    const failed = [];
+    try {
+      for (const code of readyAiNarrationCodes) {
+        try {
+          await sendNarration({
+            artifact,
+            languageCode: code,
+            title: titles[code],
+            output: outputs[code],
+            narrationAudio: narrationAudioByLanguage[code],
+            submissionAttempt,
+            submitToCuration,
+            isAiGenerated: true,
+          });
+          succeeded.push(code);
+          setSubmittedLanguages(previous => [...new Set([...previous, code])]);
+        } catch (err) {
+          failed.push(`${code === 'en' ? 'English' : 'Tiếng Việt'}: ${err.message || 'Không gửi được.'}`);
+        }
+      }
+      if (succeeded.length > 0) contentHistory.reload();
+      if (failed.length === 0 && succeeded.length > 0) {
+        showToast('Đã gửi cả 2 bản thuyết minh (VI & EN) kèm audio sang Kiểm duyệt.');
+      } else if (failed.length > 0) {
+        setError(failed.join(' '));
+      }
+    } finally {
+      submitLock.current = false;
+      setSaving(false);
+    }
+  }
+
   if (!allowed) return <p role="alert">Chức năng tạo bản nháp dành cho Quản trị viên và Nhân viên bảo tàng.</p>;
   const studioLayout = allowed;
   return <div className={studioLayout ? 'admin-studio' : undefined}>
@@ -814,24 +1008,20 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         </div>
         <p className="studio-workspace-hint">
           {workspace === 'manual'
-            ? 'Nhập thuyết minh hoặc nạp bản cũ ở trên, tạo giọng đọc TTS trực tiếp rồi gửi từng bản đi kiểm duyệt.'
+            ? 'Nhập thuyết minh hoặc nạp bản cũ ở trên, tạo giọng đọc TTS rồi gửi riêng từng bản hoặc gửi gộp cả 2 bản (VI & EN) cùng lúc.'
             : 'Tùy chọn hỗ trợ AI soạn nhanh bản nháp song ngữ, tạo audio còn thiếu hoặc sinh bộ câu hỏi trắc nghiệm.'}
         </p>
       </div>
 
       <div className="studio-panel" hidden={workspace !== 'manual'}>
-        <div className="studio-manual-grid">
-          {['vi', 'en'].map(code => (
-            <ManualNarration
-              key={`${artifactId}:${code}:${manualPrefills[code]?.nonce || 0}`}
-              artifact={artifact}
-              languageCode={code}
-              prefill={manualPrefills[code]}
-              submitToCuration={submitToCuration}
-              onSubmitted={contentHistory.reload}
-            />
-          ))}
-        </div>
+        <ManualNarrationWorkspace
+          key={artifactId}
+          artifact={artifact}
+          prefills={manualPrefills}
+          submitToCuration={submitToCuration}
+          onSubmitted={contentHistory.reload}
+          showToast={showToast}
+        />
       </div>
 
       <div className="studio-panel" hidden={workspace !== 'ai'}>
@@ -1118,7 +1308,16 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             <p className="studio-warning">{studioLayout && <ShieldCheck size={16} />} AI có thể diễn giải sai. Hãy đối chiếu tên, niên đại, chất liệu và đáp án trước khi gửi.</p>
             {mode === 'narration' && DRAFT_LANGUAGES.map(({ code }) => <div key={`preview-${code}`} hidden={activeLanguage !== code}><NarrationPreview key={`${artifactId}:${code}:${outputs[code]}`} languageCode={code} artifactId={artifact.id} text={outputs[code]} audioBlob={narrationAudioByLanguage[code]} externalError={speechErrorsByLanguage[code]} disabled={busy || saving} active={activeLanguage === code} onAudioGenerated={blob => { setNarrationAudioByLanguage(previous => ({ ...previous, [code]: blob })); setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' })); }} /></div>)}
             {(!studioLayout || source?.text || evidence.length > 0) && <details><summary>Tư liệu và đoạn trích AI tham khảo</summary>{source?.contentVersionId && <p>Nội dung đã xuất bản · Phiên bản {source.versionNo}</p>}<p style={{ whiteSpace: 'pre-wrap' }}>{source?.text}</p>{[...new Set(evidence)].map((q, i) => <blockquote key={i}>{q}</blockquote>)}</details>}
-            <div className="business-actions" style={{ marginTop: 16 }}><button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép bản này</button><button className="btn btn-primary" disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim())) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button></div>
+            <div className="business-actions" style={{ marginTop: 16 }}>
+              <button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép bản này</button>
+              <button className={`btn ${mode === 'narration' && readyAiNarrationCodes.length === 2 ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim())) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button>
+              {mode === 'narration' && readyAiNarrationCodes.length === 2 && (
+                <button type="button" className="btn btn-primary" disabled={busy || saving} onClick={submitBothAiNarrations}>
+                  {saving ? <Loader2 size={16} className="spin-animation" /> : <Send size={16} />}
+                  {saving ? 'Đang gửi cả 2 bản…' : 'Gửi cả 2 bản (VI + EN) sang Kiểm duyệt'}
+                </button>
+              )}
+            </div>
           </>
         )}
         </div>
