@@ -6,44 +6,81 @@ import { getAuthToken } from '../../services/auth';
 import { DateInput, Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAction, statusLabels } from '../common/BusinessUI';
 import { confirmAppDialog } from '../common/appDialogs';
 const money = (value, currency) => `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+const ALL_COMMERCE_TABS = [
+  ['orders', 'Đơn hàng'],
+  ['admissions', 'Vé vào cổng'],
+  ['products', 'Gói thuyết minh số'],
+  ['resources', 'Nội dung & quyền'],
+  ['revenue', 'Báo cáo doanh thu'],
+  ['visits', 'Thống kê tham quan']
+];
+const STAFF_HIDDEN_TABS = new Set(['orders', 'admissions', 'products', 'resources']);
+
 export default function CommerceManager() {
   const { museums, currentMuseum, currentRole } = useApp();
   const [selected, setSelected] = useState('');
-  const museumId = currentRole === 'museumStaff' ? currentMuseum?.id : museums.find(m => String(m.id) === selected)?.id ?? museums[0]?.id;
-  return <div><PageTitle description="Cấu hình dịch vụ, theo dõi đơn mua, xác nhận đối soát và báo cáo theo từng loại tiền.">Dịch vụ & giao dịch</PageTitle>
+  const isMuseumStaff = currentRole === 'museumStaff';
+  const museumId = isMuseumStaff ? currentMuseum?.id : museums.find(m => String(m.id) === selected)?.id ?? museums[0]?.id;
+  return <div>
+    <PageTitle
+      description={isMuseumStaff
+        ? 'Theo dõi báo cáo doanh thu, đối soát đơn nguồn và thống kê tham quan theo bảo tàng.'
+        : 'Cấu hình dịch vụ, theo dõi đơn mua, xác nhận đối soát và báo cáo theo từng loại tiền.'}
+    >
+      {isMuseumStaff ? 'Doanh thu bảo tàng' : 'Dịch vụ & giao dịch'}
+    </PageTitle>
     {currentRole === 'administrator' && <select className="form-select" aria-label="Bảo tàng kinh doanh" value={museumId || ''} onChange={e => setSelected(e.target.value)}><option value="" disabled>Chọn bảo tàng</option>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}
-    {museumId ? <MuseumCommerce key={museumId} museumId={museumId} /> : <Empty>Chưa có bảo tàng để quản lý.</Empty>}
+    {museumId ? <MuseumCommerce key={`${museumId}:${isMuseumStaff ? 'staff' : 'admin'}`} museumId={museumId} isMuseumStaff={isMuseumStaff} /> : <Empty>Chưa có bảo tàng để quản lý.</Empty>}
   </div>;
 }
-function MuseumCommerce({ museumId }) {
+function MuseumCommerce({ museumId, isMuseumStaff = false }) {
   const { artifacts, reload: reloadApp, pendingNotificationTarget, setPendingNotificationTarget } = useApp();
-  const [tab, setTab] = useState('orders'), [modal, setModal] = useState(null), [orderId, setOrderId] = useState(null);
+  const visibleTabs = isMuseumStaff
+    ? ALL_COMMERCE_TABS.filter(([id]) => !STAFF_HIDDEN_TABS.has(id))
+    : ALL_COMMERCE_TABS;
+  const [tab, setTab] = useState(() => (isMuseumStaff ? 'revenue' : 'orders'));
+  const activeTab = isMuseumStaff && STAFF_HIDDEN_TABS.has(tab) ? 'revenue' : tab;
+  const [modal, setModal] = useState(null);
+  const [orderId, setOrderId] = useState(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     if (!pendingNotificationTarget) return;
     const { type, referenceType, referenceId } = pendingNotificationTarget;
     if (referenceId && (referenceType === 'PurchaseOrder' || type === 'PAYMENT_SUCCEEDED')) {
-      setTab('orders');
+      if (!isMuseumStaff) {
+        setTab('orders');
+      }
       setOrderId(String(referenceId));
       if (typeof setPendingNotificationTarget === 'function') {
         setPendingNotificationTarget(null);
       }
     }
-  }, [pendingNotificationTarget, setPendingNotificationTarget]);
-  const data = useData(`commerce:${museumId}`, signal => Promise.all([
-    backend(`commerce/museums/${museumId}/resources`, { signal }),
-    backend(`commerce/museums/${museumId}/products/manage`, { signal }),
-    allPages(`commerce/museums/${museumId}/orders`, { signal, pagedArray: true }),
-    backend(`commerce/museums/${museumId}/admission-offers/manage`, { signal })
-  ]), [[], [], [], []]);
+  }, [pendingNotificationTarget, setPendingNotificationTarget, isMuseumStaff]);
+  const data = useData(
+    `commerce:${museumId}:${isMuseumStaff ? 'staff' : 'admin'}`,
+    signal => isMuseumStaff
+      ? Promise.resolve([[], [], [], []])
+      : Promise.all([
+          backend(`commerce/museums/${museumId}/resources`, { signal }),
+          backend(`commerce/museums/${museumId}/products/manage`, { signal }),
+          allPages(`commerce/museums/${museumId}/orders`, { signal, pagedArray: true }),
+          backend(`commerce/museums/${museumId}/admission-offers/manage`, { signal })
+        ]),
+    [[], [], [], []]
+  );
   const [query, setQuery] = useState(''), action = useAction('Đã lưu thay đổi dịch vụ và giao dịch.');
-  const refresh = () => { data.reload(); reloadApp(); };
-  return <><div className="business-toolbar section-tabs" aria-label="Các mục dịch vụ">{[['orders', 'Đơn hàng'], ['admissions', 'Vé vào cổng'], ['products', 'Gói thuyết minh số'], ['resources', 'Nội dung & quyền'], ['revenue', 'Báo cáo doanh thu'], ['visits', 'Thống kê tham quan']].map(([id, name]) => <button className={`section-tab ${tab === id ? 'is-active' : ''}`} aria-pressed={tab === id} key={id} onClick={() => setTab(id)}>{name}</button>)}<button className="btn btn-secondary" onClick={data.reload}>Tải lại</button></div>
-    <ErrorNotice>{action.error}</ErrorNotice>{tab === 'revenue' ? <Revenue museumId={museumId} /> : tab === 'visits' ? <VisitReport museumId={museumId} /> : <LoadState resource={data}>
-    {tab === 'orders' && <><input className="form-input" aria-label="Tìm đơn hàng" placeholder="Tìm mã đơn, người mua, gói dịch vụ" value={query} onChange={e => setQuery(e.target.value)} /><div className="business-list">{data.data[2].filter(o => `${o.id} ${o.buyerName} ${o.productName}`.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))).map(o => <article key={o.id} className="card business-card"><h3>{o.productName}</h3><p>{o.buyerName} · {money(o.amount, o.currency)}</p><p>{statusLabels[o.status] || o.status} · {new Date(o.createdAt).toLocaleString('vi-VN')}</p><p className="business-muted">Mã đơn: {o.id}</p><button className="btn btn-secondary" onClick={() => setOrderId(o.id)}>Chi tiết đơn hàng</button></article>)}{!data.data[2].length && <Empty>Chưa có đơn hàng.</Empty>}</div></>}
-    {tab === 'admissions' && <><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}><p className="business-muted" style={{ margin: 0 }}>Cấu hình vé vào cổng bán theo lượt/người cho khách tham quan tại bảo tàng.</p><button className="btn btn-primary" onClick={() => setModal({ type: 'admission' })}>Thêm loại vé vào cổng</button></div><div className="business-grid">{(data.data[3] || []).map(a => <article key={a.id} className="card business-card"><h3>{a.name}</h3><p style={{ fontWeight: 700, color: 'var(--color-primary, #6d3032)', fontSize: '1.2rem', margin: '0.25rem 0' }}>{money(a.price, 'VND')} / người</p><p><span className={`badge badge-${a.isActive ? 'success' : 'secondary'}`}>{a.isActive ? 'Đang mở bán' : 'Tạm ẩn'}</span></p><p className="business-muted">Mã cấu hình vé: #{a.id}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'admission', value: a })}>Chỉnh sửa vé</button></article>)}</div>{!(data.data[3] || []).length && <Empty>Chưa có cấu hình vé vào cổng.</Empty>}</>}
-    {tab === 'products' && <><button className="btn btn-primary" onClick={() => setModal({ type: 'product' })}>Thêm gói dịch vụ</button><div className="business-grid">{data.data[1].map(p => <article key={p.id} className="card business-card"><h3>{p.name}</h3><p>{money(p.price, p.currency)} · {p.seats} người</p><p>{p.validityHours ? `${p.validityHours} giờ tính từ ngày tham quan` : 'Chưa cấu hình thời hạn mua'}</p><p>{p.isActive ? 'Đang bán' : 'Tạm ẩn'}</p><p>{p.resourceIds.map(id => data.data[0].find(r => r.id === id)?.name || `Nội dung #${id}`).join(', ')}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'product', value: p })}>Chỉnh sửa</button></article>)}</div>{!data.data[1].length && <Empty>Chưa có gói dịch vụ.</Empty>}</>}
-    {tab === 'resources' && <><button className="btn btn-primary" onClick={() => setModal({ type: 'resource' })}>Thêm nội dung / quyền</button><div className="business-list">{data.data[0].map(r => <article key={r.id} className="card business-card"><h3>{r.name}</h3><p>Nội dung số · {r.accessLevel === 'premium' ? 'Trả phí' : 'Miễn phí'}</p><p>{artifacts.find(a => a.id === r.artifactId)?.name || r.scopeReference || 'Toàn phạm vi dịch vụ'}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'resource', value: r })}>Chỉnh sửa</button></article>)}</div>{!data.data[0].length && <Empty>Chưa có nội dung / quyền.</Empty>}</>}
+  const refresh = () => {
+    data.reload();
+    setReloadNonce(n => n + 1);
+    reloadApp();
+  };
+  return <><div className="business-toolbar section-tabs" aria-label="Các mục dịch vụ">{visibleTabs.map(([id, name]) => <button className={`section-tab ${activeTab === id ? 'is-active' : ''}`} aria-pressed={activeTab === id} key={id} onClick={() => setTab(id)}>{name}</button>)}<button className="btn btn-secondary" onClick={refresh}>Tải lại</button></div>
+    <ErrorNotice>{action.error}</ErrorNotice>{activeTab === 'revenue' ? <Revenue key={`revenue:${museumId}:${reloadNonce}`} museumId={museumId} /> : activeTab === 'visits' ? <VisitReport key={`visits:${museumId}:${reloadNonce}`} museumId={museumId} /> : <LoadState resource={data}>
+    {activeTab === 'orders' && <><input className="form-input" aria-label="Tìm đơn hàng" placeholder="Tìm mã đơn, người mua, gói dịch vụ" value={query} onChange={e => setQuery(e.target.value)} /><div className="business-list">{data.data[2].filter(o => `${o.id} ${o.buyerName} ${o.productName}`.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))).map(o => <article key={o.id} className="card business-card"><h3>{o.productName}</h3><p>{o.buyerName} · {money(o.amount, o.currency)}</p><p>{statusLabels[o.status] || o.status} · {new Date(o.createdAt).toLocaleString('vi-VN')}</p><p className="business-muted">Mã đơn: {o.id}</p><button className="btn btn-secondary" onClick={() => setOrderId(o.id)}>Chi tiết đơn hàng</button></article>)}{!data.data[2].length && <Empty>Chưa có đơn hàng.</Empty>}</div></>}
+    {activeTab === 'admissions' && <><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}><p className="business-muted" style={{ margin: 0 }}>Cấu hình vé vào cổng bán theo lượt/người cho khách tham quan tại bảo tàng.</p><button className="btn btn-primary" onClick={() => setModal({ type: 'admission' })}>Thêm loại vé vào cổng</button></div><div className="business-grid">{(data.data[3] || []).map(a => <article key={a.id} className="card business-card"><h3>{a.name}</h3><p style={{ fontWeight: 700, color: 'var(--color-primary, #6d3032)', fontSize: '1.2rem', margin: '0.25rem 0' }}>{money(a.price, 'VND')} / người</p><p><span className={`badge badge-${a.isActive ? 'success' : 'secondary'}`}>{a.isActive ? 'Đang mở bán' : 'Tạm ẩn'}</span></p><p className="business-muted">Mã cấu hình vé: #{a.id}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'admission', value: a })}>Chỉnh sửa vé</button></article>)}</div>{!(data.data[3] || []).length && <Empty>Chưa có cấu hình vé vào cổng.</Empty>}</>}
+    {activeTab === 'products' && <><button className="btn btn-primary" onClick={() => setModal({ type: 'product' })}>Thêm gói dịch vụ</button><div className="business-grid">{data.data[1].map(p => <article key={p.id} className="card business-card"><h3>{p.name}</h3><p>{money(p.price, p.currency)} · {p.seats} người</p><p>{p.validityHours ? `${p.validityHours} giờ tính từ ngày tham quan` : 'Chưa cấu hình thời hạn mua'}</p><p>{p.isActive ? 'Đang bán' : 'Tạm ẩn'}</p><p>{p.resourceIds.map(id => data.data[0].find(r => r.id === id)?.name || `Nội dung #${id}`).join(', ')}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'product', value: p })}>Chỉnh sửa</button></article>)}</div>{!data.data[1].length && <Empty>Chưa có gói dịch vụ.</Empty>}</>}
+    {activeTab === 'resources' && <><button className="btn btn-primary" onClick={() => setModal({ type: 'resource' })}>Thêm nội dung / quyền</button><div className="business-list">{data.data[0].map(r => <article key={r.id} className="card business-card"><h3>{r.name}</h3><p>Nội dung số · {r.accessLevel === 'premium' ? 'Trả phí' : 'Miễn phí'}</p><p>{artifacts.find(a => a.id === r.artifactId)?.name || r.scopeReference || 'Toàn phạm vi dịch vụ'}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'resource', value: r })}>Chỉnh sửa</button></article>)}</div>{!data.data[0].length && <Empty>Chưa có nội dung / quyền.</Empty>}</>}
     </LoadState>}
     {modal && <CommerceForm key={`${modal.type}:${modal.value?.id || 'new'}`} modal={modal} museumId={museumId} resources={data.data[0]} artifacts={artifacts.filter(a => a.museumId === museumId)} onClose={() => setModal(null)} onSaved={() => { setModal(null); refresh(); }} />}
     {orderId && <ManagedOrder key={orderId} id={orderId} onClose={() => setOrderId(null)} />}
@@ -470,24 +507,85 @@ function Revenue({ museumId }) {
   );
 }
 
+function todayVnIso() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+}
+
+function shiftIsoDate(isoDate, deltaDays) {
+  const dt = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return isoDate;
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+function toVnUtcBounds(fromIsoDate, toIsoDate) {
+  const start = new Date(`${fromIsoDate}T00:00:00+07:00`);
+  const nextDay = shiftIsoDate(toIsoDate, 1);
+  const end = new Date(`${nextDay}T00:00:00+07:00`);
+  return {
+    fromUtc: Number.isNaN(start.getTime()) ? `${fromIsoDate}T00:00:00Z` : start.toISOString(),
+    endUtc: Number.isNaN(end.getTime()) ? toUtcEndIso(toIsoDate) : end.toISOString()
+  };
+}
+
+function formatShortViDate(isoDate) {
+  const parts = String(isoDate || '').split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}` : isoDate;
+}
+
+function buildDailySeries(fromIso, toIso, dailyStats) {
+  const stats = Array.isArray(dailyStats) ? dailyStats : [];
+  const byDate = new Map(stats.map(item => [item.date, item]));
+  const start = new Date(`${fromIso}T00:00:00Z`);
+  const end = new Date(`${toIso}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return stats;
+  const totalDays = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+  if (totalDays <= 0 || totalDays > 35) return stats;
+  const filled = [];
+  for (let i = 0; i < totalDays; i++) {
+    const dayIso = shiftIsoDate(fromIso, i);
+    const existing = byDate.get(dayIso);
+    filled.push(existing || { date: dayIso, visits: 0, completedVisits: 0 });
+  }
+  return filled;
+}
+
 function VisitReport({ museumId }) {
   const { tours, showToast } = useApp();
-  const now = new Date(), start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const [from, setFrom] = useState(start.toISOString().slice(0, 10));
-  const [to, setTo] = useState(now.toISOString().slice(0, 10));
+  const todayVn = todayVnIso();
+  const monthStartVn = `${todayVn.slice(0, 7)}-01`;
+  const [from, setFrom] = useState(monthStartVn);
+  const [to, setTo] = useState(todayVn);
   const [tourId, setTourId] = useState('');
   const [visitStatus, setVisitStatus] = useState('');
-  const [range, setRange] = useState({ from: start.toISOString().slice(0, 10), to: now.toISOString().slice(0, 10), tourId: '', visitStatus: '' });
+  const [range, setRange] = useState({ from: monthStartVn, to: todayVn, tourId: '', visitStatus: '' });
   const [exporting, setExporting] = useState(false);
 
   const museumTours = (tours || []).filter(t => String(t.museumId) === String(museumId));
-  const fromIso = `${range.from}T00:00:00Z`;
-  const endIso = toUtcEndIso(range.to);
+  const { fromUtc, endUtc } = toVnUtcBounds(range.from, range.to);
+
+  const presets = [
+    { id: 'today', label: 'Hôm nay', from: todayVn, to: todayVn },
+    { id: '7d', label: '7 ngày qua', from: shiftIsoDate(todayVn, -6), to: todayVn },
+    { id: '30d', label: '30 ngày qua', from: shiftIsoDate(todayVn, -29), to: todayVn },
+    { id: 'month', label: 'Tháng này', from: monthStartVn, to: todayVn }
+  ];
+
+  const applyPreset = preset => {
+    setFrom(preset.from);
+    setTo(preset.to);
+    setRange({ from: preset.from, to: preset.to, tourId, visitStatus });
+  };
 
   const report = useData(
     `visit-report:${museumId}:${range.from}:${range.to}:${range.tourId}:${range.visitStatus}`,
     signal => {
-      const qs = new URLSearchParams({ from: fromIso, to: endIso });
+      const qs = new URLSearchParams({ from: fromUtc, to: endUtc });
       if (range.tourId) qs.set('tourId', range.tourId);
       if (range.visitStatus) qs.set('status', range.visitStatus);
       return backend(`commerce/museums/${museumId}/visits/report?${qs.toString()}`, { signal });
@@ -506,15 +604,14 @@ function VisitReport({ museumId }) {
       showToast(errMsg, 'warning');
       return;
     }
-    const exportFromIso = `${from}T00:00:00Z`;
-    const exportEndIso = toUtcEndIso(to);
+    const exportBounds = toVnUtcBounds(from, to);
     setExporting(true);
     try {
       await downloadCsvReport(museumId, {
         reportType: 'visits',
         format: 'csv',
-        from: exportFromIso,
-        to: exportEndIso,
+        from: exportBounds.fromUtc,
+        to: exportBounds.endUtc,
         tourId: tourId ? Number(tourId) : null,
         visitStatus: visitStatus || null
       });
@@ -530,91 +627,233 @@ function VisitReport({ museumId }) {
 
   return (
     <>
-      <form className="filter-form-grid card" style={{ padding: '16px', marginBottom: '16px' }} onSubmit={e => {
-        e.preventDefault();
-        const errMsg = validateDateRange(from, to);
-        if (errMsg) {
-          showToast(errMsg, 'warning');
-          return;
-        }
-        setRange({ from, to, tourId, visitStatus });
-      }}>
-        <Field label="Từ ngày (UTC)">
-          <DateInput
-            required
-            value={from}
-            max={to || undefined}
-            onChange={nextFrom => {
-              setFrom(nextFrom);
-              if (nextFrom && to && nextFrom > to) setTo(nextFrom);
-            }}
-          />
-        </Field>
-        <Field label="Đến ngày (UTC)">
-          <DateInput
-            required
-            value={to}
-            min={from || undefined}
-            onChange={nextTo => {
-              setTo(nextTo);
-              if (nextTo && from && nextTo < from) setFrom(nextTo);
-            }}
-          />
-        </Field>
-        <Field label="Tuyến tham quan">
-          <select className="form-select" value={tourId} onChange={e => setTourId(e.target.value)}>
-            <option value="">Tất cả tuyến</option>
-            {museumTours.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
-          </select>
-        </Field>
-        <Field label="Trạng thái lượt">
-          <select className="form-select" value={visitStatus} onChange={e => setVisitStatus(e.target.value)}>
-            <option value="">Tất cả trạng thái</option>
-            <option value="InProgress">Đang tham quan</option>
-            <option value="Completed">Đã hoàn thành</option>
-          </select>
-        </Field>
-        <div className="filter-form-actions">
-          <button className="btn btn-primary" type="submit">Xem thống kê</button>
-          <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
-            {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
-          </button>
+      <div className="card" style={{ padding: '16px', marginBottom: '14px' }}>
+        <div className="visit-presets" role="group" aria-label="Chọn nhanh khoảng thời gian">
+          <span className="business-muted" style={{ marginRight: '4px' }}>Xem nhanh:</span>
+          {presets.map(p => {
+            const active = range.from === p.from && range.to === p.to;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`visit-preset-btn ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => applyPreset(p)}
+              >
+                {p.label}
+              </button>
+            );
+          })}
         </div>
-      </form>
-      <p className="business-muted">
-        Các chỉ số tính trên lượt tham quan bắt đầu trong khoảng ngày đã chọn (UTC). Lượt theo tour gồm tuyến tiêu chuẩn và lộ trình cá nhân hóa; mỗi hiện vật được tính tối đa 1 lần trong mỗi lượt.
+
+        <form className="filter-form-grid" style={{ margin: 0 }} onSubmit={e => {
+          e.preventDefault();
+          const errMsg = validateDateRange(from, to);
+          if (errMsg) {
+            showToast(errMsg, 'warning');
+            return;
+          }
+          setRange({ from, to, tourId, visitStatus });
+        }}>
+          <Field label="Từ ngày (GMT+7)">
+            <DateInput
+              required
+              value={from}
+              max={to || undefined}
+              onChange={nextFrom => {
+                setFrom(nextFrom);
+                if (nextFrom && to && nextFrom > to) setTo(nextFrom);
+              }}
+            />
+          </Field>
+          <Field label="Đến ngày (GMT+7)">
+            <DateInput
+              required
+              value={to}
+              min={from || undefined}
+              onChange={nextTo => {
+                setTo(nextTo);
+                if (nextTo && from && nextTo < from) setFrom(nextTo);
+              }}
+            />
+          </Field>
+          <Field label="Tuyến tham quan">
+            <select className="form-select" value={tourId} onChange={e => setTourId(e.target.value)}>
+              <option value="">Tất cả tuyến</option>
+              {museumTours.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </select>
+          </Field>
+          <Field label="Trạng thái lượt">
+            <select className="form-select" value={visitStatus} onChange={e => setVisitStatus(e.target.value)}>
+              <option value="">Tất cả trạng thái</option>
+              <option value="InProgress">Đang tham quan</option>
+              <option value="Completed">Đã hoàn thành</option>
+            </select>
+          </Field>
+          <div className="filter-form-actions">
+            <button className="btn btn-primary" type="submit">Xem thống kê</button>
+            <button className="btn btn-secondary" type="button" disabled={exporting} onClick={handleExport}>
+              {exporting ? 'Đang xuất CSV...' : 'Xuất báo cáo CSV'}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <p className="business-muted" style={{ marginBottom: '12px' }}>
+        Thống kê các lượt tham quan bắt đầu trong khoảng ngày đã chọn (giờ Việt Nam GMT+7). Mỗi hiện vật được tính tối đa 1 lần trong mỗi lượt.
       </p>
+
       <LoadState resource={report}>
-        {report.data && (
-          <>
-            <div className="business-grid">
-              {[
-                [report.data.totalVisits, 'Lượt tham quan'],
-                [report.data.uniqueVisitors, 'Khách duy nhất'],
-                [report.data.guidedVisits, 'Lượt theo tour (Tổng)'],
-                ...(typeof report.data.standardTourVisits === 'number'
-                  ? [[report.data.standardTourVisits, 'Lượt tour tiêu chuẩn'], [report.data.personalizedTourVisits ?? 0, 'Lượt lộ trình cá nhân hóa']]
-                  : []),
-                [report.data.completedVisits, 'Lượt hoàn thành'],
-                [report.data.artifactViews, 'Lượt ghi nhận hiện vật']
-              ].map(([value, label]) => (
-                <article className="card business-card" key={label}><p className="business-stat">{value}</p><p>{label}</p></article>
-              ))}
-            </div>
-            <p>Tỷ lệ hoàn thành: {report.data.totalVisits ? `${((report.data.completedVisits / report.data.totalVisits) * 100).toFixed(1)}%` : 'Chưa có dữ liệu'}</p>
-            <h3>Hiện vật được ghi nhận nhiều</h3>
-            {Array.isArray(report.data.popularArtifacts) && report.data.popularArtifacts.length ? (
-              <div className="business-list">
-                {report.data.popularArtifacts.map(a => (
-                  <article className="card business-card" key={a.artifactId}>
-                    <strong>{a.artifactName}</strong>
-                    <p>{a.visitCount} lượt tham quan</p>
-                  </article>
-                ))}
+        {report.data && (() => {
+          const total = report.data.totalVisits || 0;
+          const unique = report.data.uniqueVisitors || 0;
+          const guided = report.data.guidedVisits || 0;
+          const completed = report.data.completedVisits || 0;
+          const views = report.data.artifactViews || 0;
+          const standard = typeof report.data.standardTourVisits === 'number' ? report.data.standardTourVisits : guided;
+          const personalized = report.data.personalizedTourVisits ?? 0;
+          const freeVisits = Math.max(0, total - guided);
+          const completionPct = total > 0 ? (completed / total) * 100 : 0;
+          const avgArtifacts = total > 0 ? (views / total).toFixed(1) : '0';
+          const dailySeries = buildDailySeries(range.from, range.to, report.data.dailyStats);
+          const maxDailyVisits = Math.max(1, ...dailySeries.map(d => d.visits || 0));
+          const popular = Array.isArray(report.data.popularArtifacts) ? report.data.popularArtifacts : [];
+          const maxArtifactCount = Math.max(1, ...popular.map(a => a.visitCount || 0));
+
+          return (
+            <>
+              <div className="visit-kpi-grid">
+                <article className="card visit-kpi-card">
+                  <span className="visit-kpi-label">Tổng lượt tham quan</span>
+                  <span className="visit-kpi-value">{total}</span>
+                  <span className="visit-kpi-sub">{unique} khách duy nhất</span>
+                </article>
+                <article className="card visit-kpi-card">
+                  <span className="visit-kpi-label">Tỷ lệ hoàn thành</span>
+                  <span className="visit-kpi-value">{total ? `${completionPct.toFixed(1)}%` : '—'}</span>
+                  <span className="visit-kpi-sub">{completed}/{total} lượt đã hoàn thành</span>
+                  <div className="visit-progress-track" aria-hidden="true">
+                    <div className="visit-progress-fill" style={{ width: `${Math.min(100, completionPct)}%` }} />
+                  </div>
+                </article>
+                <article className="card visit-kpi-card">
+                  <span className="visit-kpi-label">Lượt có dẫn tuyến</span>
+                  <span className="visit-kpi-value">{guided}</span>
+                  <span className="visit-kpi-sub">
+                    {total ? `${((guided / total) * 100).toFixed(0)}% tổng lượt · ${freeVisits} tự do` : 'Chưa có lượt tham quan'}
+                  </span>
+                </article>
+                <article className="card visit-kpi-card">
+                  <span className="visit-kpi-label">Lượt xem hiện vật</span>
+                  <span className="visit-kpi-value">{views}</span>
+                  <span className="visit-kpi-sub">Trung bình {avgArtifacts} hiện vật/lượt</span>
+                </article>
               </div>
-            ) : <Empty>Chưa có hiện vật được ghi nhận trong khoảng đã chọn.</Empty>}
-          </>
-        )}
+
+              <div className="visit-analytics-grid">
+                <section className="card visit-panel">
+                  <div className="visit-panel-head">
+                    <h3>Xu hướng lượt tham quan theo ngày</h3>
+                    <span className="business-muted">{formatShortViDate(range.from)} – {formatShortViDate(range.to)}</span>
+                  </div>
+                  {dailySeries.some(d => d.visits > 0) ? (
+                    <>
+                      <div className="visit-chart-bars" role="img" aria-label="Biểu đồ lượt tham quan theo ngày">
+                        {dailySeries.map(d => {
+                          const totalH = d.visits > 0 ? Math.max(8, Math.round((d.visits / maxDailyVisits) * 100)) : 2;
+                          const completedH = d.visits > 0 ? Math.round((d.completedVisits / d.visits) * 100) : 0;
+                          return (
+                            <div
+                              key={d.date}
+                              className="visit-chart-col"
+                              title={`${formatShortViDate(d.date)}: ${d.visits} lượt (${d.completedVisits} hoàn thành)`}
+                            >
+                              <div className="visit-chart-bar" style={{ height: `${totalH}%` }}>
+                                <div className="visit-chart-bar-completed" style={{ height: `${completedH}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="visit-chart-labels">
+                        <span>{formatShortViDate(dailySeries[0]?.date)}</span>
+                        {dailySeries.length > 4 && (
+                          <span>{formatShortViDate(dailySeries[Math.floor(dailySeries.length / 2)]?.date)}</span>
+                        )}
+                        <span>{formatShortViDate(dailySeries[dailySeries.length - 1]?.date)}</span>
+                      </div>
+                      <div className="visit-chart-legend">
+                        <span><span className="visit-legend-dot" style={{ background: 'var(--color-burgundy-700)' }} />Đã hoàn thành</span>
+                        <span><span className="visit-legend-dot" style={{ background: '#ead8d1' }} />Đang tham quan / chưa hoàn tất</span>
+                      </div>
+                    </>
+                  ) : (
+                    <Empty>Chưa có lượt tham quan nào trong khoảng thời gian đã chọn.</Empty>
+                  )}
+                </section>
+
+                <section className="card visit-panel">
+                  <div className="visit-panel-head">
+                    <h3>Cơ cấu hình thức tham quan</h3>
+                    <span className="business-muted">{total} lượt</span>
+                  </div>
+                  <div className="visit-mix-list">
+                    {[
+                      { label: 'Tour tiêu chuẩn', count: standard, color: 'var(--color-burgundy-700)' },
+                      { label: 'Lộ trình cá nhân hóa', count: personalized, color: 'var(--color-gold-600, #a87b34)' },
+                      { label: 'Tham quan tự do (không theo tour)', count: freeVisits, color: 'var(--color-charcoal-500)' }
+                    ].map(row => {
+                      const pct = total > 0 ? (row.count / total) * 100 : 0;
+                      return (
+                        <div key={row.label}>
+                          <div className="visit-mix-row-head">
+                            <span>{row.label}</span>
+                            <strong>{row.count} lượt ({pct.toFixed(0)}%)</strong>
+                          </div>
+                          <div className="visit-progress-track">
+                            <div className="visit-progress-fill" style={{ width: `${Math.min(100, pct)}%`, background: row.color }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+
+              <section className="card visit-panel">
+                <div className="visit-panel-head">
+                  <h3>Top hiện vật được ghi nhận nhiều</h3>
+                  <span className="business-muted">{popular.length ? `${popular.length} hiện vật nổi bật` : 'Chưa có dữ liệu'}</span>
+                </div>
+                {popular.length ? (
+                  <div className="visit-rank-list">
+                    {popular.map((a, idx) => {
+                      const barPct = Math.round(((a.visitCount || 0) / maxArtifactCount) * 100);
+                      const visitShare = total > 0 ? Math.round(((a.visitCount || 0) / total) * 100) : 0;
+                      return (
+                        <div className="visit-rank-row" key={a.artifactId}>
+                          <span className={`visit-rank-badge ${idx < 3 ? 'is-top' : ''}`}>#{idx + 1}</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="visit-rank-name" title={a.artifactName}>{a.artifactName}</div>
+                            <div className="visit-progress-track">
+                              <div className="visit-progress-fill" style={{ width: `${Math.max(4, barPct)}%` }} />
+                            </div>
+                          </div>
+                          <div className="visit-rank-count">
+                            <strong>{a.visitCount} lượt</strong>
+                            <div className="business-muted" style={{ fontSize: '.75rem' }}>{visitShare}% số lượt</div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Empty>Chưa có hiện vật được ghi nhận trong khoảng đã chọn.</Empty>
+                )}
+              </section>
+            </>
+          );
+        })()}
       </LoadState>
       <ExportRequestsCard requests={requestsData.data} reportType="visits" />
     </>
