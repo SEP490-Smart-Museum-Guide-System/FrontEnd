@@ -8,7 +8,6 @@ import '../services/discovery_api_service.dart';
 import '../services/location_service.dart';
 import '../services/automatic_location_service.dart';
 import 'interactive_heritage_map.dart';
-import 'museum_arrival_panel.dart';
 import 'place_search_field.dart';
 
 class RoutePreviewSheet extends StatefulWidget {
@@ -310,13 +309,6 @@ class _RoutePreviewSheetState extends State<RoutePreviewSheet> {
                     child: const Text('Thử lại xem đường đi'),
                   ),
                 ],
-                const SizedBox(height: 8),
-                if (int.tryParse(widget.museum?.id ?? '')
-                    case final int museumId)
-                  MuseumArrivalPanel(
-                    museumId: museumId,
-                    museumName: widget.museum!.name,
-                  ),
               ],
             ),
           ),

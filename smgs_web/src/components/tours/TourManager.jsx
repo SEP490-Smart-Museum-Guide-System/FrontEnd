@@ -316,8 +316,8 @@ export default function TourManager() {
     setEditingTour(tour);
     setTourForm({
       title: editSource?.title || tour.title,
-      titleEn: editSource?.titleEn ?? '',
-      descriptionEn: editSource?.descriptionEn ?? '',
+      titleEn: (editSource ?? latestVer)?.titleEn ?? '',
+      descriptionEn: (editSource ?? latestVer)?.descriptionEn ?? '',
       duration: sourceDuration,
       selectedTopics: getTourTopicNames({ ...tour, artifacts: sourceArtifacts }),
       description: editSource?.description ?? (tour.description || ''),
