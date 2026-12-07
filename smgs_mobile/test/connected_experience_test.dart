@@ -27,7 +27,7 @@ void main() {
     var redeemed = false;
     final offer = {
       'id': 5, 'name': 'Giảm phí dịch vụ', 'target': 'digital',
-      'discountType': 'fixed', 'discountValue': 10000, 'pointsCost': 50,
+      'discountType': 'fixed', 'discountValue': 10000, 'pointsCost': 50, 'validDays': 30,
     };
     await http.runWithClient(
       () async {
@@ -35,6 +35,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Điểm có thể đổi: 50'), findsOneWidget);
         await tapText(tester, 'Đổi điểm');
+        expect(redeemed, isFalse);
+        expect(find.textContaining('hạn dùng dự kiến'), findsOneWidget);
+        await tapText(tester, 'Xác nhận đổi');
         expect(find.text('Điểm có thể đổi: 0'), findsOneWidget);
         expect(find.text('Giảm phí dịch vụ'), findsNWidgets(2));
       },
