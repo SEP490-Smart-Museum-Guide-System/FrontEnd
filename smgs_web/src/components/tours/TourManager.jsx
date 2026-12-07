@@ -37,6 +37,7 @@ export default function TourManager() {
   const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
   const [activeSection, setActiveSection] = useState('tours'); // 'tours' | 'exhibitions'
   const [isCreatingTour, setIsCreatingTour] = useState(false);
+  const [contentLang, setContentLang] = useState('vi'); // 'vi' | 'en'
   const [editingTour, setEditingTour] = useState(null);
   const [isSubmittingForm, setIsSubmittingForm] = useState(false);
   const [busyTourId, setBusyTourId] = useState(null);
@@ -233,6 +234,7 @@ export default function TourManager() {
     if (isSubmittingForm) return;
     const trimmedTitle = (tourForm.title || '').trim();
     if (!trimmedTitle) {
+      setContentLang('vi');
       alertAppDialog('Vui lòng nhập tên hành trình tham quan.', { title: 'Thiếu tên hành trình' });
       return;
     }
@@ -755,20 +757,122 @@ export default function TourManager() {
               >
                 {/* CỘT TRÁI: FORM NHẬP LIỆU */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', overflowY: 'auto', paddingRight: '6px' }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Tên hành trình *</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={tourForm.title}
-                      onChange={(e) => setTourForm(prev => ({ ...prev, title: e.target.value }))}
-                      placeholder="Ví dụ: Hành trình Di sản Đông Sơn & Triều Lý"
-                      required
-                    />
+                  {/* KHỐI 1: NỘI DUNG SONG NGỮ (TIẾNG VIỆT / ENGLISH) */}
+                  <div style={{ background: '#FAF7F2', border: '1px solid var(--color-paper-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.8125rem', fontWeight: '700', color: 'var(--color-burgundy-900)' }}>
+                        Nội dung hiển thị (Song ngữ)
+                      </span>
+                      <div style={{ display: 'inline-flex', background: '#EDE6D8', borderRadius: '8px', padding: '3px', gap: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setContentLang('vi')}
+                          style={{
+                            border: 'none',
+                            borderRadius: '6px',
+                            padding: '4px 10px',
+                            fontSize: '0.75rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            background: contentLang === 'vi' ? 'var(--color-burgundy-700)' : 'transparent',
+                            color: contentLang === 'vi' ? '#FFF' : 'var(--color-charcoal-700)',
+                            transition: 'all 0.15s'
+                          }}
+                        >
+                          <span>Tiếng Việt *</span>
+                          {tourForm.title?.trim() && (
+                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: contentLang === 'vi' ? '#86EFAC' : '#16A34A' }} />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setContentLang('en')}
+                          style={{
+                            border: 'none',
+                            borderRadius: '6px',
+                            padding: '4px 10px',
+                            fontSize: '0.75rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            background: contentLang === 'en' ? 'var(--color-burgundy-700)' : 'transparent',
+                            color: contentLang === 'en' ? '#FFF' : 'var(--color-charcoal-700)',
+                            transition: 'all 0.15s'
+                          }}
+                        >
+                          <span>English</span>
+                          {(tourForm.titleEn?.trim() || tourForm.descriptionEn?.trim()) ? (
+                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: contentLang === 'en' ? '#86EFAC' : '#16A34A' }} />
+                          ) : (
+                            <span style={{ fontSize: '0.68rem', opacity: 0.75 }}>(Tùy chọn)</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {contentLang === 'vi' ? (
+                      <>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label">Tên hành trình (Tiếng Việt) *</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            maxLength={200}
+                            value={tourForm.title}
+                            onChange={(e) => setTourForm(prev => ({ ...prev, title: e.target.value }))}
+                            placeholder="Ví dụ: Hành trình Di sản Đông Sơn & Triều Lý"
+                          />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label">Mô tả lộ trình (Tiếng Việt)</label>
+                          <textarea
+                            className="form-textarea"
+                            rows={3}
+                            maxLength={4000}
+                            value={tourForm.description}
+                            onChange={(e) => setTourForm(prev => ({ ...prev, description: e.target.value }))}
+                            placeholder="Mô tả ý nghĩa và điểm nhấn của tour này..."
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label">Tour Title (English)</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            lang="en"
+                            maxLength={200}
+                            value={tourForm.titleEn ?? ''}
+                            onChange={(e) => setTourForm(prev => ({ ...prev, titleEn: e.target.value }))}
+                            placeholder="E.g.: Dong Son & Ly Dynasty Heritage Journey"
+                          />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label">Route Description (English)</label>
+                          <textarea
+                            className="form-textarea"
+                            lang="en"
+                            rows={3}
+                            maxLength={4000}
+                            value={tourForm.descriptionEn ?? ''}
+                            onChange={(e) => setTourForm(prev => ({ ...prev, descriptionEn: e.target.value }))}
+                            placeholder="Describe the highlights and story of this tour in English..."
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
 
+                  {/* KHỐI 2: THỜI LƯỢNG & CHỦ ĐỀ */}
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Thời lượng ước tính</label>
+                    <label className="form-label">Thời lượng ước tính *</label>
                     <input
                       type="text"
                       className="form-input"
@@ -916,24 +1020,6 @@ export default function TourManager() {
                         </p>
                       )}
                     </div>
-                  </div>
-
-                  {/* Description */}
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Tên hành trình tiếng Anh
-                      <input className="form-input" lang="en" maxLength={200} value={tourForm.titleEn ?? ''} onChange={e => setTourForm(prev => ({ ...prev, titleEn: e.target.value }))} />
-                    </label>
-                    <label className="form-label">Mô tả tiếng Anh
-                      <textarea className="form-input" lang="en" maxLength={4000} value={tourForm.descriptionEn ?? ''} onChange={e => setTourForm(prev => ({ ...prev, descriptionEn: e.target.value }))} />
-                    </label>
-                    <label className="form-label">Mô tả lộ trình</label>
-                    <textarea
-                      className="form-textarea"
-                      rows={3}
-                      value={tourForm.description}
-                      onChange={(e) => setTourForm(prev => ({ ...prev, description: e.target.value }))}
-                      placeholder="Mô tả ý nghĩa và điểm nhấn của tour này..."
-                    />
                   </div>
                 </div>
 
