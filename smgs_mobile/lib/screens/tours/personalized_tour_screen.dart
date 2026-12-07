@@ -333,11 +333,15 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           resolvedVersionId = verRes['id'] as int?;
         }
         if (resolvedVersionId != null) {
-          await VisitorExperienceApi.saveRoute(
+          final savedRoute = await VisitorExperienceApi.saveRoute(
             tourVersionId: resolvedVersionId,
             availableMinutes: _minutes,
             topicIds: _selectedTopicIds.toList(),
           );
+          await PersonalizedTourApi.unhideSavedId('curated:$tourId');
+          if (savedRoute['id'] != null) {
+            await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+          }
           if (mounted) {
             final nextSaved = _loadSaved();
             setState(() {
@@ -556,6 +560,21 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       try {
         await VisitorExperienceApi.abandonVisit(activeId);
         VisitorSession.clear();
+        try {
+          final verRes = await BackendApi.request('tours/$tourId/public-version');
+          final resolvedVersionId = verRes['id'] as int?;
+          if (resolvedVersionId != null) {
+            final savedRoute = await VisitorExperienceApi.saveRoute(
+              tourVersionId: resolvedVersionId,
+              availableMinutes: _minutes,
+              topicIds: _selectedTopicIds.toList(),
+            );
+            await PersonalizedTourApi.unhideSavedId('curated:$tourId');
+            if (savedRoute['id'] != null) {
+              await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+            }
+          }
+        } catch (_) {}
         final newVisit = await VisitorExperienceApi.startVisit(
           museumId,
           tourId: tourId,
@@ -3164,6 +3183,16 @@ class _PersonalizedTourDetailScreenState
       try {
         await VisitorExperienceApi.abandonVisit(activeId);
         VisitorSession.clear();
+        if (_plan['isSaved'] != true) {
+          try {
+            final saved = await PersonalizedTourApi.save(_plan['id'] as String);
+            if (mounted) setState(() => _plan = saved);
+          } catch (_) {
+            await PersonalizedTourApi.unhideSavedId('ai:${_plan['id']}');
+          }
+        } else {
+          await PersonalizedTourApi.unhideSavedId('ai:${_plan['id']}');
+        }
         final newVisit = await VisitorExperienceApi.startVisit(
           _plan['museumId'] as int,
           personalizedTourId: _plan['id'] as String,

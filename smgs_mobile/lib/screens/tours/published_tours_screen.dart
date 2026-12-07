@@ -149,11 +149,15 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
           resolvedVersionId = verRes['id'] as int?;
         }
         if (resolvedVersionId != null) {
-          await VisitorExperienceApi.saveRoute(
+          final savedRoute = await VisitorExperienceApi.saveRoute(
             tourVersionId: resolvedVersionId,
             availableMinutes: _availableMinutes,
             topicIds: _selectedTopicIds.toList(),
           );
+          await PersonalizedTourApi.unhideSavedId('curated:$tourId');
+          if (savedRoute['id'] != null) {
+            await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+          }
         }
       } catch (_) {}
 
@@ -1048,12 +1052,15 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
           final minutes = widget.availableMinutes ??
               (tour['estimatedMinutes'] is num ? (tour['estimatedMinutes'] as num).toInt() : 60);
           if (versionId != null) {
-            await VisitorExperienceApi.saveRoute(
+            final savedRoute = await VisitorExperienceApi.saveRoute(
               tourVersionId: versionId,
               availableMinutes: minutes,
               topicIds: widget.selectedTopicIds,
             );
             await PersonalizedTourApi.unhideSavedId('curated:${widget.tourId}');
+            if (savedRoute['id'] != null) {
+              await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+            }
           }
         } catch (_) {}
 
@@ -1229,6 +1236,23 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               try {
                 await VisitorExperienceApi.abandonVisit(activeId);
                 VisitorSession.clear();
+                try {
+                  final versionRes = await BackendApi.request('tours/${widget.tourId}/public-version');
+                  final versionId = versionRes['id'] as int?;
+                  final minutes = widget.availableMinutes ??
+                      (tour['estimatedMinutes'] is num ? (tour['estimatedMinutes'] as num).toInt() : 60);
+                  if (versionId != null) {
+                    final savedRoute = await VisitorExperienceApi.saveRoute(
+                      tourVersionId: versionId,
+                      availableMinutes: minutes,
+                      topicIds: widget.selectedTopicIds,
+                    );
+                    await PersonalizedTourApi.unhideSavedId('curated:${widget.tourId}');
+                    if (savedRoute['id'] != null) {
+                      await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+                    }
+                  }
+                } catch (_) {}
                 final newVisit = await VisitorExperienceApi.startVisit(
                   museumId,
                   tourId: widget.tourId,
