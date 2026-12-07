@@ -125,8 +125,8 @@ class _VoucherScreenState extends State<VoucherScreen> {
         ? '${value ~/ 1000}K'
         : '$value';
     final target = voucher['target'] == 'ticket'
-        ? 'Vé · ${AppServices.catalog.museumName(voucher['museumId'].toString())}'
-        : 'Phí dịch vụ của app';
+        ? 'vé bảo tàng · ${AppServices.catalog.museumName(voucher['museumId'].toString())}'
+        : 'phí dịch vụ của app';
     final cost = voucher['pointsCost'] as int;
     final expires = DateTime.tryParse(voucher['expiresAt'] as String? ?? '');
     final through = voucher['redeemThrough'] as String?;
@@ -139,7 +139,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
         ? 'Đổi đến ${through.split('-').reversed.join('/')}'
         : !owned && days != null
         ? 'Dùng trong $days ngày'
-        : target;
+        : null;
     final rose = index.isEven;
     final label = expired
         ? 'Hết hạn'
@@ -215,16 +215,26 @@ class _VoucherScreenState extends State<VoucherScreen> {
                     weight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    Icon(Icons.calendar_month_outlined, size: 13, color: muted),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(validity, style: _type(11, color: muted)),
-                    ),
-                  ],
+                const SizedBox(height: 4),
+                Text(
+                  'Áp dụng cho $target',
+                  style: _type(12, color: expired ? muted : wine),
                 ),
+                if (validity != null) const SizedBox(height: 5),
+                if (validity != null)
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_month_outlined,
+                        size: 13,
+                        color: muted,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(validity, style: _type(11, color: muted)),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),

@@ -33,9 +33,11 @@ void main() {
       () async {
         await tester.pumpWidget(host(const VoucherScreen()));
         await tester.pumpAndSettle();
+        expect(find.text('Áp dụng cho phí dịch vụ của app'), findsOneWidget);
         expect(find.text('Điểm có thể đổi: 50'), findsOneWidget);
         await tapText(tester, 'Đã hết hạn (1)');
         expect(find.text('Ưu đãi cũ'), findsOneWidget);
+        expect(find.textContaining('Áp dụng cho vé bảo tàng'), findsOneWidget);
         expect(find.text('Đổi'), findsNothing);
         await tapText(tester, 'Có thể dùng');
         expect(find.text('Ưu đãi cũ'), findsNothing);
@@ -52,7 +54,7 @@ void main() {
             return reply({'points': redeemed ? 0 : 50});
           case '/api/vouchers/me':
             return reply([
-              {...offer, 'name': 'Ưu đãi cũ', 'expiresAt': '2020-01-01T00:00:00Z'},
+              {...offer, 'name': 'Ưu đãi cũ', 'target': 'ticket', 'museumId': 1, 'expiresAt': '2020-01-01T00:00:00Z'},
               if (redeemed) {...offer, 'id': 12},
             ]);
           case '/api/vouchers':
