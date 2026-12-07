@@ -30,6 +30,23 @@ function narrationTextOf(version) {
   return (version?.narrationText || version?.description || '').trim();
 }
 
+function buildDatabaseSourceText(version) {
+  if (!version) return '';
+  const desc = (version.description || '').trim();
+  const narr = (version.narrationText || '').trim();
+  const parts = [];
+  if (desc) parts.push(desc);
+  if (narr && narr !== desc) parts.push(narr);
+  return parts.join('\n\n').slice(0, 6000);
+}
+
+const DB_STATUS_LABELS = {
+  published: 'Đang xuất bản',
+  pending_review: 'Chờ duyệt',
+  rejected: 'Đã từ chối',
+  archived: 'Đã lưu trữ',
+};
+
 async function sendNarration({ artifact, languageCode, title, output, narrationAudio, existingAudioUrl = null, submissionAttempt, submitToCuration, isAiGenerated }) {
   const fingerprint = JSON.stringify([artifact.id, languageCode, title.trim(), output, existingAudioUrl || '']);
   if (submissionAttempt.current[languageCode]?.fingerprint !== fingerprint || submissionAttempt.current[languageCode]?.audioBlob !== narrationAudio) {
@@ -195,7 +212,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const artifact = available.find(a => String(a.id) === artifactId);
   const [activeLanguage, setActiveLanguage] = useState('vi');
   const [mode, setMode] = useState(initialMode);
-  const [sourceText, setSourceText] = useState('');
+  const [sourceOverride, setSourceOverride] = useState({ key: '', value: '' });
   const [count, setCount] = useState(5), [difficulty, setDifficulty] = useState('medium');
   const [outputs, setOutputs] = useState({ vi: '', en: '' });
   const [titles, setTitles] = useState({ vi: '', en: '' });
@@ -220,9 +237,16 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   );
   const viVersions = contentHistory.data.filter(row => (row.languageCode || '').toLowerCase() === 'vi').sort((a, b) => b.versionNo - a.versionNo);
   const enVersions = contentHistory.data.filter(row => (row.languageCode || '').toLowerCase() === 'en').sort((a, b) => b.versionNo - a.versionNo);
-  const hasViPublished = viVersions.some(v => v.status === 'published');
+  const publishedVi = viVersions.find(v => v.isCurrent && v.status === 'published') || viVersions.find(v => v.status === 'published') || null;
+  const hasViPublished = Boolean(publishedVi);
   const latestVi = preferredContentVersion(viVersions);
   const latestEn = preferredContentVersion(enVersions);
+  const quizDbVersion = publishedVi || latestVi || latestEn || null;
+  const quizDbText = buildDatabaseSourceText(quizDbVersion);
+  const quizDbIsPublishedVi = Boolean(publishedVi && quizDbVersion?.id === publishedVi.id);
+  const sourceKey = `${artifactId}:${mode}`;
+  const isSourceCustomized = sourceOverride.key === sourceKey;
+  const sourceText = isSourceCustomized ? sourceOverride.value : (mode === 'quiz' ? quizDbText : '');
   const output = outputs[activeLanguage];
   const title = titles[activeLanguage];
   const source = sources[activeLanguage];
@@ -365,10 +389,20 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     const startingQuizDrafts = resume ? currentQuizDraftsByLanguage : { vi: [], en: [] };
     // When generating English for an artifact that only has a pending/non-published Vietnamese version,
     // pass that Vietnamese text as supplemental source so the AI has ground truth to translate from.
-    const fallbackViText = isSingleLanguage && onlyLanguage === 'en' && !sourceText.trim() && !hasViPublished && latestVi
+    const trimmedSource = sourceText.trim();
+    const fallbackViText = isSingleLanguage && onlyLanguage === 'en' && !trimmedSource && !hasViPublished && latestVi
       ? `${latestVi.title ? `${latestVi.title}\n` : ''}${latestVi.narrationText || latestVi.description || ''}`.trim().slice(0, 6000)
       : '';
-    const effectiveSourceText = sourceText.trim() || fallbackViText;
+    // For quiz mode, the box is pre-populated from DB content; avoid duplicating published VI content
+    // that the backend StaffAiSourceReader already loads automatically.
+    let effectiveSourceText = trimmedSource || fallbackViText;
+    if (effectiveMode === 'quiz' && quizDbIsPublishedVi && quizDbText) {
+      if (trimmedSource === quizDbText) {
+        effectiveSourceText = '';
+      } else if (trimmedSource.startsWith(quizDbText)) {
+        effectiveSourceText = trimmedSource.slice(quizDbText.length).trim();
+      }
+    }
     if (resume) {
       setError('');
       setProgress('');
@@ -409,26 +443,26 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           } else {
             const existingVersion = savedVersionFor(code);
             const existingText = narrationTextOf(existingVersion);
-            let text = startingOutputs[code].trim();
-            if (!text && existingText && !force) {
-              text = existingText;
-              generatedOutputs[code] = text;
+            const initialText = startingOutputs[code].trim();
+            const shouldReuseExisting = !initialText && Boolean(existingText) && !force;
+            if (shouldReuseExisting) {
+              generatedOutputs[code] = existingText;
               audioOnlyLanguages.push(shortLabel);
-              setOutputs(previous => ({ ...previous, [code]: text }));
+              setOutputs(previous => ({ ...previous, [code]: existingText }));
               setTitles(previous => ({ ...previous, [code]: existingVersion.title || artifact.name }));
-              setSources(previous => ({ ...previous, [code]: { text } }));
+              setSources(previous => ({ ...previous, [code]: { text: existingText } }));
               setEvidenceByLanguage(previous => ({ ...previous, [code]: [] }));
             }
-            if (!text || force) {
+            if ((!initialText && !shouldReuseExisting) || force) {
               setCurrentStep(3);
               setProgress(`${resume ? 'Đang tạo tiếp' : 'Đang soạn'} bản ${label}…`);
               const response = await requestDraftWithRetry({
                 mode: effectiveMode, languageCode: code, sourceText: effectiveSourceText, audience: 'general', tone: 'vivid', difficulty, excludeQuestions: [],
               }, controller.signal, label);
               if (controller.signal.aborted) return;
-              text = response.draft.narrationText;
-              generatedOutputs[code] = text;
-              setOutputs(previous => ({ ...previous, [code]: text }));
+              const generatedText = response.draft.narrationText;
+              generatedOutputs[code] = generatedText;
+              setOutputs(previous => ({ ...previous, [code]: generatedText }));
               setTitles(previous => ({ ...previous, [code]: response.draft.title || artifact.name }));
               setSources(previous => ({ ...previous, [code]: response.source }));
               setEvidenceByLanguage(previous => ({ ...previous, [code]: response.draft.evidenceQuotes || [] }));
@@ -512,7 +546,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     {currentRole === 'administrator' && <div className="studio-museum"><Landmark size={14} /><span>{currentMuseum?.name || 'Chọn bảo tàng'}</span><ChevronDown size={12} /><select id="studio-museum" aria-label="Bảo tàng" className="form-select" value={currentMuseum?.id || ''} disabled={busy || saving} onChange={e => setSelectedMuseumId(Number(e.target.value))}>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
     {!available.length ? <div className="card business-card">Bảo tàng chưa có hiện vật đã lưu. Hãy tạo hiện vật và bổ sung tư liệu trước.</div> : <>
         <div className="form-group"><label className="form-label" htmlFor="studio-artifact">Hiện vật</label>{studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
-          <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving} onChange={e => { setArtifactId(e.target.value); setSourceText(''); setManualPrefills({ vi: null, en: null }); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving} onChange={e => { setArtifactId(e.target.value); setSourceOverride({ key: '', value: '' }); setManualPrefills({ vi: null, en: null }); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
         <ExistingArtifactContent
           key={`existing:${artifactId}`}
           artifact={artifact}
@@ -594,11 +628,54 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           <div className="form-group"><label className="form-label" htmlFor="studio-difficulty">Độ khó</label><select id="studio-difficulty" className="form-select" value={difficulty} disabled={busy || saving} onChange={e => { setDifficulty(e.target.value); invalidate(); }}><option value="easy">Dễ</option><option value="medium">Trung bình</option><option value="hard">Thử thách</option></select></div>
         </>}
         <div className="form-group">
-          <label className="form-label" htmlFor="studio-source">Tư liệu nguồn bổ sung</label>
-          <textarea id="studio-source" className="form-input" aria-describedby="studio-source-limit studio-source-help" rows={studioLayout ? 3 : 6} maxLength={6000} disabled={busy || saving} value={sourceText} onChange={e => { setSourceText(e.target.value); invalidate(); }} placeholder="Chép nội dung bảng tên, tài liệu hoặc thông tin đã kiểm chứng về hiện vật…" />
-          <small id="studio-source-limit">{sourceText.length.toLocaleString('vi-VN')}/6.000 ký tự bổ sung</small>
+          <div className="studio-field-head">
+            <label className="form-label" htmlFor="studio-source">
+              {mode === 'quiz' ? 'Tư liệu nguồn tạo câu hỏi' : 'Tư liệu nguồn bổ sung'}
+            </label>
+            {mode === 'quiz' && isSourceCustomized && quizDbText && sourceText !== quizDbText && (
+              <button
+                type="button"
+                className="studio-link-btn"
+                disabled={busy || saving}
+                onClick={() => { setSourceOverride({ key: '', value: '' }); invalidate(); }}
+              >
+                Khôi phục từ DB
+              </button>
+            )}
+          </div>
+          {mode === 'quiz' && (
+            <div className="studio-db-source-bar">
+              {contentHistory.busy ? (
+                <span className="studio-chip studio-chip-muted">Đang tải dữ liệu hiện vật từ DB…</span>
+              ) : quizDbVersion && quizDbText ? (
+                <span className="studio-chip studio-chip-ok">
+                  <CheckCircle2 size={12} /> Đã lấy từ DB · {quizDbVersion.languageCode === 'en' ? 'EN' : 'VI'} v{quizDbVersion.versionNo} ({DB_STATUS_LABELS[quizDbVersion.status] || quizDbVersion.status})
+                </span>
+              ) : (
+                <span className="studio-chip studio-chip-warn">
+                  Hiện vật chưa có nội dung trong DB — hãy nhập tư liệu bên dưới
+                </span>
+              )}
+            </div>
+          )}
+          <textarea
+            id="studio-source"
+            className="form-input"
+            aria-describedby="studio-source-limit studio-source-help"
+            rows={mode === 'quiz' ? 5 : (studioLayout ? 3 : 6)}
+            maxLength={6000}
+            disabled={busy || saving}
+            value={sourceText}
+            onChange={e => { setSourceOverride({ key: sourceKey, value: e.target.value }); invalidate(); }}
+            placeholder={mode === 'quiz'
+              ? 'Dữ liệu hiện vật từ database sẽ tự động nạp vào đây. Bạn có thể bổ sung thêm tư liệu nếu cần…'
+              : 'Chép nội dung bảng tên, tài liệu hoặc thông tin đã kiểm chứng về hiện vật…'}
+          />
+          <small id="studio-source-limit">{sourceText.length.toLocaleString('vi-VN')}/6.000 ký tự{mode === 'quiz' ? '' : ' bổ sung'}</small>
           <small id="studio-source-help">
-            Hệ thống ghép phần này với nội dung tiếng Việt đã xuất bản. Tổng tư liệu cần từ 20 đến 12.000 ký tự. AI xử lý tối đa 4.096 token mỗi lượt, tính cả chỉ dẫn và dữ liệu đi kèm. Ảnh chỉ dùng để đối chiếu.
+            {mode === 'quiz'
+              ? 'Tự động lấy từ nội dung hiện vật đang lưu trong database. Bạn có thể giữ nguyên hoặc chỉnh sửa, bổ sung thêm trước khi tạo câu hỏi.'
+              : 'Hệ thống ghép phần này với nội dung tiếng Việt đã xuất bản. Tổng tư liệu cần từ 20 đến 12.000 ký tự. AI xử lý tối đa 4.096 token mỗi lượt, tính cả chỉ dẫn và dữ liệu đi kèm. Ảnh chỉ dùng để đối chiếu.'}
           </small>
         </div>
         <div className="studio-ai-actions">

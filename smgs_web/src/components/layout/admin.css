@@ -392,6 +392,9 @@ body:has(.app-container:is([data-role="administrator"], [data-role="museumStaff"
 .studio-mode-btn.is-active { background: #fff; color: var(--wine); box-shadow: 0 1px 3px rgba(60, 40, 30, .14); }
 .studio-mode-btn:disabled { opacity: .6; cursor: not-allowed; }
 .studio-ai-config .form-input { background: #fff; }
+.studio-db-source-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.studio-link-btn { border: 0; background: transparent; padding: 0; font: inherit; font-size: .74rem; font-weight: 600; color: var(--wine); text-decoration: underline; cursor: pointer; }
+.studio-link-btn:disabled { opacity: .5; cursor: not-allowed; }
 .studio-ai-actions { display: grid; gap: 8px; margin-top: auto; padding-top: 4px; }
 .studio-ai-actions .btn { width: 100%; justify-content: center; }
 .studio-ai-result { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
