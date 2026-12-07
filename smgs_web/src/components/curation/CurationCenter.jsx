@@ -1037,39 +1037,41 @@ export default function CurationCenter() {
                 <div>
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: selected.currentVersion ? 'repeat(auto-fit, minmax(340px, 1fr))' : '1fr',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
                     gap: '16px'
                   }}>
-                    {/* Left Column: Current Published Version (only shown when a live version exists) */}
-                    {selected.currentVersion && (
-                      <article style={{
-                        border: '1px solid var(--color-paper-border)',
-                        borderRadius: '10px',
-                        padding: '16px',
-                        background: 'var(--color-paper-card)'
+                    {/* Left Column: Current Published Version OR Submission Summary */}
+                    <article style={{
+                      border: '1px solid var(--color-paper-border)',
+                      borderRadius: '10px',
+                      padding: '16px',
+                      background: 'var(--color-paper-card)'
+                    }}>
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingBottom: '10px',
+                        marginBottom: '12px',
+                        borderBottom: '1px solid var(--color-paper-border)'
                       }}>
-                        <div style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          paddingBottom: '10px',
-                          marginBottom: '12px',
-                          borderBottom: '1px solid var(--color-paper-border)'
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span style={{
-                              width: '8px',
-                              height: '8px',
-                              borderRadius: '50%',
-                              background: 'var(--color-charcoal-400)'
-                            }} />
-                            <strong style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-800)' }}>
-                              BẢN HIỆN TẠI (Đang xuất bản)
-                            </strong>
-                          </div>
-                          <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>v1.0 Live</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            background: selected.currentVersion ? 'var(--color-charcoal-400)' : 'var(--color-gold-500)'
+                          }} />
+                          <strong style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-800)' }}>
+                            {selected.currentVersion ? 'BẢN HIỆN TẠI (Đang xuất bản)' : 'THÔNG TIN HỒ SƠ ĐỆ TRÌNH'}
+                          </strong>
                         </div>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>
+                          {selected.currentVersion ? 'v1.0 Live' : 'Xuất bản lần đầu'}
+                        </span>
+                      </div>
 
+                      {selected.currentVersion ? (
                         <div style={{
                           fontSize: '0.85rem',
                           lineHeight: 1.6,
@@ -1085,8 +1087,47 @@ export default function CurationCenter() {
                         }}>
                           {selected.currentVersion}
                         </div>
-                      </article>
-                    )}
+                      ) : (
+                        <div style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '10px',
+                          background: '#FFF',
+                          padding: '14px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--color-paper-border)',
+                          fontSize: '0.84rem'
+                        }}>
+                          <div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', marginBottom: '2px' }}>Hiện vật</div>
+                            <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{selected.artifactName || selected.title || '—'}</div>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                            <div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', marginBottom: '2px' }}>Mã hồ sơ</div>
+                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>#{selected.id}</div>
+                            </div>
+                            <div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', marginBottom: '2px' }}>Ngôn ngữ</div>
+                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{selected.languageCode === 'en' ? 'EN (Tiếng Anh)' : 'VI (Tiếng Việt)'}</div>
+                            </div>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                            <div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', marginBottom: '2px' }}>Người đệ trình</div>
+                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{selected.submittedByName || 'Nhân viên Bảo tàng'}</div>
+                            </div>
+                            <div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', marginBottom: '2px' }}>Thời gian</div>
+                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{selected.submittedAt ? new Date(selected.submittedAt).toLocaleString('vi-VN') : '—'}</div>
+                            </div>
+                          </div>
+                          <div style={{ paddingTop: '8px', borderTop: '1px dashed var(--color-paper-border)', fontSize: '0.78rem', color: 'var(--color-charcoal-500)' }}>
+                            Hồ sơ này chưa có bản xuất bản trước đó. Nếu phê duyệt, nội dung bên phải sẽ được phát hành trực tiếp.
+                          </div>
+                        </div>
+                      )}
+                    </article>
 
                     {/* Right Column: Proposed Revision */}
                     <article style={{
