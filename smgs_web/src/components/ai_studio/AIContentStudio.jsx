@@ -712,7 +712,18 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       }
 
       setCurrentStep(4);
-      if (failures.length) setError(`${isSingleLanguage ? 'Chưa tạo được bản nháp.' : 'Chưa tạo đủ nội dung hai ngôn ngữ.'} ${failures.join(' ')} Nội dung đã tạo được giữ lại; bấm “Tạo tiếp” để thử phần còn thiếu.`);
+      if (failures.length) {
+        const failureHeading = isSingleLanguage
+          ? 'Chưa tạo được bản nháp.'
+          : effectiveMode === 'quiz' && quizLanguageScope === 'vi'
+            ? 'Chưa tạo đủ bộ câu hỏi Tiếng Việt.'
+            : effectiveMode === 'quiz' && quizLanguageScope === 'en'
+              ? 'Chưa tạo đủ bộ câu hỏi English.'
+              : effectiveMode === 'quiz'
+                ? 'Chưa tạo đủ bộ câu hỏi song ngữ.'
+                : 'Chưa tạo đủ nội dung hai ngôn ngữ.';
+        setError(`${failureHeading} ${failures.join(' ')} Nội dung đã tạo được giữ lại; bấm “Tạo tiếp” để thử phần còn thiếu.`);
+      }
       else if (speechFailures.length) setError(`Đã có bản thuyết minh nhưng chưa tạo đủ audio. ${speechFailures.join(' ')} Hãy bấm “Tạo lại audio” ở bản bị lỗi hoặc nút tiếp tục để thử lại.`);
       else if (effectiveMode === 'quiz') {
         const doneLabel = languagesToRun.length === 1
