@@ -30,6 +30,7 @@ class ScanScreen extends StatefulWidget {
 class _ScanScreenState extends State<ScanScreen>
     with SingleTickerProviderStateMixin {
   final GlobalKey _previewKey = GlobalKey();
+  final GlobalKey _reticleKey = GlobalKey();
   late final MobileScannerController _controller;
   late final AnimationController _laserAnim;
 
@@ -165,6 +166,107 @@ class _ScanScreenState extends State<ScanScreen>
     }
   }
 
+  /// Captures only the viewfinder area at a compact resolution (~320x320)
+  /// so upload stays fast (~100-160 KB) while keeping >2x CLIP's 224x224 input.
+  Future<Uint8List?> _captureCompactPreviewFrame() async {
+    final boundary =
+        _previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null || boundary.size.isEmpty) return null;
+
+    final previewSize = boundary.size;
+    final pixelRatio = (448.0 / previewSize.shortestSide).clamp(0.45, 1.25);
+    final rawImage = await boundary
+        .toImage(pixelRatio: pixelRatio)
+        .timeout(const Duration(seconds: 4));
+    ui.Image? croppedImage;
+    try {
+      final imgW = rawImage.width.toDouble();
+      final imgH = rawImage.height.toDouble();
+
+      // Default to centered square; refine to actual viewfinder reticle if mounted.
+      final defaultSide = imgW < imgH ? imgW * 0.85 : imgH * 0.85;
+      var srcRect = Rect.fromCenter(
+        center: Offset(imgW / 2, imgH / 2),
+        width: defaultSide,
+        height: defaultSide,
+      );
+
+      final reticleBox =
+          _reticleKey.currentContext?.findRenderObject() as RenderBox?;
+      if (reticleBox != null && reticleBox.hasSize) {
+        final topLeftGlobal = reticleBox.localToGlobal(Offset.zero);
+        final topLeftLocal = boundary.globalToLocal(topLeftGlobal);
+        final reticleLocal = topLeftLocal & reticleBox.size;
+        // Inflate slightly (~18%) so edges of framed artifacts are not clipped.
+        final expanded = reticleLocal.inflate(reticleLocal.shortestSide * 0.18);
+        final scaleX = imgW / previewSize.width;
+        final scaleY = imgH / previewSize.height;
+        final centerX = expanded.center.dx * scaleX;
+        final centerY = expanded.center.dy * scaleY;
+        final maxSquare = imgW < imgH ? imgW : imgH;
+        final desiredSide = (expanded.width * scaleX + expanded.height * scaleY) / 2;
+        final side = desiredSide.clamp(32.0, maxSquare);
+        final left = (centerX - side / 2).clamp(0.0, imgW - side);
+        final top = (centerY - side / 2).clamp(0.0, imgH - side);
+        srcRect = Rect.fromLTWH(left, top, side, side);
+      }
+
+      const targetSide = 320;
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawImageRect(
+        rawImage,
+        srcRect,
+        Rect.fromLTWH(0, 0, targetSide.toDouble(), targetSide.toDouble()),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      final picture = recorder.endRecording();
+      try {
+        croppedImage = await picture.toImage(targetSide, targetSide);
+      } finally {
+        picture.dispose();
+      }
+      final byteData = await croppedImage.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      return byteData?.buffer.asUint8List();
+    } finally {
+      croppedImage?.dispose();
+      rawImage.dispose();
+    }
+  }
+
+  /// Downscales oversized gallery/web images (>350 KB) before upload so
+  /// recognition stays fast even if platform picker ignores quality/dimension hints.
+  Future<(Uint8List, String)> _shrinkImageIfLarge(
+    Uint8List bytes,
+    String filename,
+  ) async {
+    if (bytes.length <= 350 * 1024) return (bytes, filename);
+    ui.Codec? codec;
+    ui.Image? frameImage;
+    try {
+      codec = await ui.instantiateImageCodec(bytes, targetWidth: 384);
+      final frame = await codec.getNextFrame();
+      frameImage = frame.image;
+      final byteData = await frameImage.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      final resized = byteData?.buffer.asUint8List();
+      if (resized != null && resized.isNotEmpty && resized.length < bytes.length) {
+        final dot = filename.lastIndexOf('.');
+        final base = dot > 0 ? filename.substring(0, dot) : filename;
+        return (resized, '$base.png');
+      }
+    } catch (_) {
+      // Keep original bytes if decoding fails (e.g. non-image test fixtures).
+    } finally {
+      frameImage?.dispose();
+      codec?.dispose();
+    }
+    return (bytes, filename);
+  }
+
   Future<void> _captureAndRecognizeAI() async {
     if (_busy) return;
     setState(() {
@@ -174,18 +276,9 @@ class _ScanScreenState extends State<ScanScreen>
 
     try {
       Uint8List? imageBytes;
-      // 1. Chụp tức thì khung hình camera ngay trong app (In-app snapshot)
+      // 1. Chụp gọn vùng khung ngắm ngay trong app (~320x320) để upload cực nhanh
       try {
-        final boundary =
-            _previewKey.currentContext?.findRenderObject()
-                as RenderRepaintBoundary?;
-        if (boundary != null) {
-          final image = await boundary.toImage(pixelRatio: 2.0);
-          final byteData = await image.toByteData(
-            format: ui.ImageByteFormat.png,
-          );
-          imageBytes = byteData?.buffer.asUint8List();
-        }
+        imageBytes = await _captureCompactPreviewFrame();
       } catch (e) {
         debugPrint('In-app snapshot capture error: $e');
       }
@@ -245,10 +338,14 @@ class _ScanScreenState extends State<ScanScreen>
 
   Future<void> _processImageBytes(Uint8List bytes, String filename) async {
     try {
+      final (uploadBytes, uploadFilename) = await _shrinkImageIfLarge(
+        bytes,
+        filename,
+      );
       final museumId = MuseumExploration.instance.museumId;
       final match = await VisionApiService.recognizeArtifact(
-        bytes,
-        filename: filename,
+        uploadBytes,
+        filename: uploadFilename,
         museumId: museumId,
       );
 
@@ -564,6 +661,7 @@ class _ScanScreenState extends State<ScanScreen>
   Widget _buildViewfinderReticle() {
     final boxSize = _mode == 'qr' ? 250.0 : 270.0;
     return SizedBox(
+      key: _reticleKey,
       width: boxSize,
       height: boxSize,
       child: Stack(
