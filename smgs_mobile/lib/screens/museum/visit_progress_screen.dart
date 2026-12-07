@@ -330,7 +330,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                     final artifact = AppServices.catalog.artifacts
                         .where((a) => a.id == stop['artifactId'].toString())
                         .firstOrNull;
-                    final artifactName = artifact?.name ??
+                    final artifactName = artifact?.name ?? stop['artifactName'] as String? ??
                         (l10n.isEn ? 'Artifact #${stop['artifactId']}' : 'Hiện vật #${stop['artifactId']}');
                     final location = artifact?.location ?? '';
                     final isLast = i == stops.length - 1;

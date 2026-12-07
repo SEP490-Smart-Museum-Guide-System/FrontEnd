@@ -105,7 +105,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
     </button>
       {show && <button type="button" className="btn btn-secondary btn-sm" title="Xóa hiện vật"
         onClick={async () => {
-          if (await confirmAppDialog(`Xóa vĩnh viễn hiện vật “${art.name}”? Bạn sẽ không thể khôi phục hiện vật này.`,
+          if (await confirmAppDialog(`Xóa vĩnh viễn hiện vật “${art.name}”? Hiện vật sẽ bị gỡ khỏi kho và các điểm dừng đang phục vụ khách. Tour hết điểm dừng sẽ đóng cho lượt mới. Lịch sử tham quan đã hoàn thành vẫn được lưu.`,
             { title: 'Xóa hiện vật đã ẩn', destructive: true, confirmText: 'Xóa vĩnh viễn' })) {
             await deleteArtifact(art.id);
           }
