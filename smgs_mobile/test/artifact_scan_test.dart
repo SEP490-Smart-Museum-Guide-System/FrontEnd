@@ -147,7 +147,7 @@ void main() {
   });
 
   testWidgets(
-    'unpaid premium artifact displays photos and description while hiding audio, 3D, and quiz',
+    'unpaid premium artifact highlights locked audio and 3D upgrade above story while keeping free preview visible',
     (tester) async {
       final artifact = Artifact.fromBackendJson({
         'id': 6,
@@ -189,22 +189,36 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.text('Tượng sư tử'), findsWidgets);
-          expect(
-            find.textContaining('Tượng sư tử được làm bằng gỗ thế kỷ 20.'),
-            findsOneWidget,
-          );
+          expect(find.text('PREMIUM'), findsOneWidget);
+          expect(find.text('Trải nghiệm nâng cao'), findsOneWidget);
+          expect(find.text('Thuyết minh AI'), findsOneWidget);
+          expect(find.text('Mô hình 3D'), findsOneWidget);
+          expect(find.text('Mở khóa Audio & 3D'), findsOneWidget);
           expect(find.text('Nghe thuyết minh'), findsNothing);
-          expect(find.text('3D'), findsNothing);
+          expect(find.text('Xem 3D'), findsNothing);
           expect(
             find.text('Chưa tải được nội dung thuyết minh. Vui lòng thử lại.'),
             findsNothing,
           );
+          expect(find.text('Làm Quiz ngay'), findsNothing);
+
+          await tester.tap(find.text('Mô hình 3D'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Mở khóa Mô hình 3D 360°'), findsOneWidget);
+          expect(find.text('BẢN MIỄN PHÍ (ĐANG XEM)'), findsOneWidget);
+          expect(find.text('GÓI DỊCH VỤ SỐ (NÂNG CẤP)'), findsOneWidget);
+
+          await tester.tap(find.text('Để sau, tiếp tục xem miễn phí'));
+          await tester.pumpAndSettle();
 
           await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
           await tester.pumpAndSettle();
 
-          expect(find.text('Bản xem trước hiện vật Premium'), findsOneWidget);
-          expect(find.text('Làm Quiz ngay'), findsNothing);
+          expect(
+            find.textContaining('Tượng sư tử được làm bằng gỗ thế kỷ 20.'),
+            findsOneWidget,
+          );
         },
         () => MockClient((request) async {
           if (request.url.path == '/api/artifacts/6/contents/published') {
@@ -291,7 +305,8 @@ void main() {
             find.text('Chưa tải được nội dung thuyết minh. Vui lòng thử lại.'),
             findsNothing,
           );
-          expect(find.text('Bản xem trước hiện vật Premium'), findsOneWidget);
+          expect(find.text('Trải nghiệm nâng cao'), findsOneWidget);
+          expect(find.text('Mở khóa Audio & 3D'), findsOneWidget);
         },
         () => MockClient((request) async {
           if (request.url.path == '/api/artifacts/6/contents/published') {

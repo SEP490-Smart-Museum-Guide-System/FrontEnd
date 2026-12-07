@@ -14,6 +14,7 @@ class ArtifactGallery extends StatefulWidget {
     this.initialIndex = 0,
     this.cover = false,
     this.onModel,
+    this.onLockedModel,
   });
   final List<String> photos;
   final String name;
@@ -22,6 +23,7 @@ class ArtifactGallery extends StatefulWidget {
   final int initialIndex;
   final bool cover;
   final VoidCallback? onModel;
+  final VoidCallback? onLockedModel;
 
   static void open(
     BuildContext context, {
@@ -29,6 +31,7 @@ class ArtifactGallery extends StatefulWidget {
     required String name,
     int initialIndex = 0,
     VoidCallback? onModel,
+    VoidCallback? onLockedModel,
   }) => showDialog<void>(
     context: context,
     builder: (dialogContext) => Dialog.fullscreen(
@@ -65,6 +68,18 @@ class ArtifactGallery extends StatefulWidget {
                         onModel();
                       },
                       child: const Text('3D'),
+                    )
+                  else if (onLockedModel != null)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFF4EAD8),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                        onLockedModel();
+                      },
+                      icon: const Icon(Icons.lock_outline_rounded, size: 14),
+                      label: const Text('3D'),
                     )
                   else
                     const SizedBox(width: 48),
@@ -167,6 +182,7 @@ class _ArtifactGalleryState extends State<ArtifactGallery> {
     name: widget.name,
     initialIndex: _index,
     onModel: widget.onModel,
+    onLockedModel: widget.onLockedModel,
   );
   Widget _image(String url, int index) {
     final label =
@@ -241,6 +257,12 @@ class _ArtifactGalleryState extends State<ArtifactGallery> {
                   onPressed: widget.onModel,
                   icon: const Icon(Icons.view_in_ar_outlined),
                   label: const Text('Xem 3D'),
+                )
+              else if (widget.onLockedModel != null)
+                TextButton.icon(
+                  onPressed: widget.onLockedModel,
+                  icon: const Icon(Icons.lock_outline_rounded, size: 16),
+                  label: const Text('Xem 3D · Premium'),
                 ),
             ],
           ),
@@ -334,7 +356,7 @@ class _ArtifactGalleryState extends State<ArtifactGallery> {
                           ),
                         ),
                         if (widget.onModel != null) ...[
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 6),
                           FilledButton.tonalIcon(
                             style: galleryButtonStyle.copyWith(
                               backgroundColor: const WidgetStatePropertyAll(
@@ -350,6 +372,49 @@ class _ArtifactGalleryState extends State<ArtifactGallery> {
                               size: galleryIconSize,
                             ),
                             label: const Text('Xem 3D'),
+                          ),
+                        ] else if (widget.onLockedModel != null) ...[
+                          const SizedBox(width: 6),
+                          FilledButton.tonal(
+                            style: galleryButtonStyle.copyWith(
+                              backgroundColor: WidgetStatePropertyAll(
+                                const Color(0xFF2B2220).withValues(alpha: 0.84),
+                              ),
+                              foregroundColor: const WidgetStatePropertyAll(
+                                Color(0xFFFAF7F2),
+                              ),
+                              side: const WidgetStatePropertyAll(
+                                BorderSide(
+                                  color: AppColors.mutedGold,
+                                  width: 1,
+                                ),
+                              ),
+                            ),
+                            onPressed: widget.onLockedModel,
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.view_in_ar_rounded,
+                                  size: galleryIconSize,
+                                  color: Color(0xFFE8C89B),
+                                ),
+                                SizedBox(width: 5),
+                                Text(
+                                  '3D',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                SizedBox(width: 4),
+                                Icon(
+                                  Icons.lock_rounded,
+                                  size: 12.5,
+                                  color: Color(0xFFE8C89B),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ],

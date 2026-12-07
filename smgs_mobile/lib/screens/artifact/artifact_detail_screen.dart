@@ -20,6 +20,8 @@ import 'artifact_3d_screen.dart';
 import 'daily_quiz_screen.dart';
 import 'artifact_qr_scanner.dart';
 
+enum _PremiumFeature { audio, model3d }
+
 class ArtifactDetailScreen extends StatefulWidget {
   const ArtifactDetailScreen({
     super.key,
@@ -289,7 +291,17 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
             TextButton(onPressed: _loadPhotos, child: const Text('Thử lại')),
           ],
         ),
-      Eyebrow(l10n.isEn ? 'MUSEUM ARTIFACT' : 'HIỆN VẬT BẢO TÀNG'),
+      Row(
+        children: [
+          Expanded(
+            child: Eyebrow(l10n.isEn ? 'MUSEUM ARTIFACT' : 'HIỆN VẬT BẢO TÀNG'),
+          ),
+          if (isPremiumPreviewOnly) ...[
+            const SizedBox(width: 8),
+            _buildPremiumHeaderBadge(),
+          ],
+        ],
+      ),
       const SizedBox(height: 8),
       Text(a.name, style: AppTextStyles.pageTitle.copyWith(height: 1.2)),
       if (metadata['tên tiếng anh'] case final String name)
@@ -465,6 +477,10 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
           ),
         ),
       ] else ...[
+        if (isPremiumPreviewOnly) ...[
+          _buildPremiumUpgradeShowcase(context, l10n.isEn),
+          const SizedBox(height: 20),
+        ],
         if (storyText.isNotEmpty) ...[
           Eyebrow(l10n.isEn ? 'Story' : 'Câu chuyện'),
           const Text(
@@ -479,65 +495,6 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
             ),
           ),
           const SizedBox(height: 18),
-        ],
-        if (isPremiumPreviewOnly) ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            margin: const EdgeInsets.only(bottom: 18),
-            decoration: BoxDecoration(
-              color: VisitorColors.surface1,
-              borderRadius: VisitorRadius.borderLg,
-              border: Border.all(
-                color: AppColors.mutedGold.withValues(alpha: 0.55),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.workspace_premium_outlined,
-                      size: 19,
-                      color: AppColors.deepBurgundy,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.isEn
-                            ? 'Premium Exhibit Preview'
-                            : 'Bản xem trước hiện vật Premium',
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.deepBurgundy,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l10n.isEn
-                      ? 'You can view the exhibit photos and description. Activate a Digital Guide Pass or Group Key to unlock AI audio narration, 3D model, and quiz.'
-                      : 'Bạn đang xem hình ảnh và mô tả. Đăng ký Gói dịch vụ số hoặc nhập Mã nhóm để mở khóa thuyết minh âm thanh, mô hình 3D và Quiz.',
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.darkBrown,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _openServices,
-                  icon: const Icon(Icons.card_membership_outlined, size: 17),
-                  label: Text(
-                    l10n.isEn
-                        ? 'Buy / Activate Digital Pass'
-                        : 'Mua hoặc kích hoạt Gói dịch vụ số',
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
         if (!_skipQuiz && !isPremiumPreviewOnly)
           Panel(
@@ -696,6 +653,12 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
                 name: a.name,
                 cover: true,
                 onModel: hasModel ? model : null,
+                onLockedModel: isPremiumPreviewOnly && !isStopLocked
+                    ? () => _showPremiumUpgradeSheet(
+                        context,
+                        focus: _PremiumFeature.model3d,
+                      )
+                    : null,
               ),
             ),
           ),
@@ -841,6 +804,54 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                    ] else if (isPremiumPreviewOnly) ...[
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 56),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            backgroundColor: AppColors.deepBurgundy,
+                            foregroundColor: AppColors.antiqueIvory,
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () => _showPremiumUpgradeSheet(
+                            context,
+                            focus: _PremiumFeature.audio,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.headphones_rounded,
+                                  size: 19,
+                                  color: Color(0xFFF4EAD8),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  l10n.isEn
+                                      ? 'Unlock Audio & 3D'
+                                      : 'Mở khóa Audio & 3D',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14.5,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.lock_rounded,
+                                  size: 14,
+                                  color: Color(0xFFE8C89B),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                     ],
                     Expanded(
                       child: OutlinedButton.icon(
@@ -865,6 +876,624 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPremiumHeaderBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: VisitorColors.surfaceGold,
+        borderRadius: BorderRadius.circular(VisitorRadius.full),
+        border: Border.all(
+          color: AppColors.mutedGold.withValues(alpha: 0.65),
+        ),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.workspace_premium_rounded,
+            size: 13.5,
+            color: AppColors.deepBurgundy,
+          ),
+          SizedBox(width: 4),
+          Text(
+            'PREMIUM',
+            style: TextStyle(
+              fontFamily: AppTextStyles.sansFamily,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+              color: AppColors.deepBurgundy,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPremiumUpgradeShowcase(BuildContext context, bool isEn) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [VisitorColors.surface1, VisitorColors.surfaceGold],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.mutedGold.withValues(alpha: 0.65),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.mutedGold.withValues(alpha: 0.12),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: AppColors.deepBurgundy.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.workspace_premium_rounded,
+                  size: 17,
+                  color: AppColors.deepBurgundy,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isEn
+                          ? 'Premium Experience'
+                          : 'Trải nghiệm nâng cao',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.deepBurgundy,
+                        height: 1.25,
+                      ),
+                    ),
+                    Text(
+                      isEn
+                          ? 'Free preview active · Upgrade to unlock'
+                          : 'Đang xem bản miễn phí · Nâng cấp để mở khóa',
+                      style: const TextStyle(
+                        fontFamily: AppTextStyles.sansFamily,
+                        fontSize: 11.5,
+                        color: VisitorColors.secondaryText,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildLockedUpgradeTile(
+                    icon: Icons.headphones_rounded,
+                    title: isEn ? 'AI Audio Guide' : 'Thuyết minh AI',
+                    subtitle: isEn
+                        ? 'Immersive narration'
+                        : 'Giọng đọc sống động',
+                    previewVisual: _buildMiniWaveform(),
+                    onTap: () => _showPremiumUpgradeSheet(
+                      context,
+                      focus: _PremiumFeature.audio,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildLockedUpgradeTile(
+                    icon: Icons.view_in_ar_rounded,
+                    title: isEn ? '3D Model' : 'Mô hình 3D',
+                    subtitle: isEn
+                        ? 'Zoom & inspect details'
+                        : 'Phóng to chi tiết',
+                    previewVisual: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.threesixty_rounded,
+                          size: 14,
+                          color: AppColors.deepBurgundy.withValues(alpha: 0.78),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          isEn ? '360° View' : 'Xoay 360°',
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.sansFamily,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBurgundy.withValues(
+                              alpha: 0.82,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    onTap: () => _showPremiumUpgradeSheet(
+                      context,
+                      focus: _PremiumFeature.model3d,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(
+                Icons.quiz_outlined,
+                size: 14,
+                color: AppColors.deepBurgundy.withValues(alpha: 0.8),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  isEn
+                      ? 'Includes interactive exhibit Quiz & Group Key support'
+                      : 'Kèm Quiz tương tác · Hỗ trợ nhập Mã nhóm',
+                  style: const TextStyle(
+                    fontFamily: AppTextStyles.sansFamily,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.darkBrown,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.deepBurgundy,
+              foregroundColor: AppColors.antiqueIvory,
+              minimumSize: const Size(double.infinity, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: _openServices,
+            icon: const Icon(
+              Icons.card_membership_outlined,
+              size: 17,
+              color: Color(0xFFF4EAD8),
+            ),
+            label: Text(
+              isEn
+                  ? 'Buy / Activate Digital Pass'
+                  : 'Mua hoặc kích hoạt Gói dịch vụ số',
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLockedUpgradeTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Widget previewVisual,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.9),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: AppColors.mutedGold.withValues(alpha: 0.45),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: VisitorColors.surfaceBrand,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(icon, size: 17, color: AppColors.deepBurgundy),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: VisitorColors.surfaceGold,
+                      borderRadius: BorderRadius.circular(VisitorRadius.full),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.lock_rounded,
+                          size: 11,
+                          color: AppColors.deepBurgundy,
+                        ),
+                        SizedBox(width: 3),
+                        Text(
+                          'PRO',
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.sansFamily,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.deepBurgundy,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontFamily: AppTextStyles.sansFamily,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.darkBrown,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 4),
+              previewVisual,
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontFamily: AppTextStyles.sansFamily,
+                  fontSize: 11,
+                  color: VisitorColors.secondaryText,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMiniWaveform() {
+    const heights = [6.0, 12.0, 9.0, 15.0, 11.0, 14.0, 7.0, 11.0, 8.0];
+    return SizedBox(
+      height: 16,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          for (var i = 0; i < heights.length; i++) ...[
+            Container(
+              width: 2.5,
+              height: heights[i],
+              decoration: BoxDecoration(
+                color: i < 4
+                    ? AppColors.deepBurgundy.withValues(alpha: 0.72)
+                    : AppColors.mutedGold.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            if (i < heights.length - 1) const SizedBox(width: 2.5),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPremiumUpgradeSheet(
+    BuildContext context, {
+    required _PremiumFeature focus,
+  }) async {
+    final isEn = context.l10n.isEn;
+    final headline = switch (focus) {
+      _PremiumFeature.model3d =>
+        isEn ? 'Unlock 360° Interactive 3D' : 'Mở khóa Mô hình 3D 360°',
+      _PremiumFeature.audio =>
+        isEn ? 'Unlock AI Audio Narration' : 'Mở khóa Thuyết minh âm thanh AI',
+    };
+    final subtitle = isEn
+        ? 'You already enjoy free photos & story of "${widget.artifact.name}". Upgrade with a Digital Guide Pass for the full immersive experience.'
+        : 'Bạn đã có thể xem miễn phí ảnh & mô tả của "${widget.artifact.name}". Nâng cấp Gói dịch vụ số để mở khóa trải nghiệm trọn vẹn hơn.';
+
+    final shouldOpenServices = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.mutedGold.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _buildPremiumHeaderBadge(),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  headline,
+                  style: AppTextStyles.sectionTitle.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.deepBurgundy,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.darkBrown,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: VisitorColors.surface1,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: VisitorColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isEn
+                            ? 'FREE PREVIEW (CURRENT)'
+                            : 'BẢN MIỄN PHÍ (ĐANG XEM)',
+                        style: const TextStyle(
+                          fontFamily: AppTextStyles.sansFamily,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: VisitorColors.secondaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _buildTierCompareItem(
+                        icon: Icons.check_circle_outline_rounded,
+                        iconColor: VisitorColors.secondaryText,
+                        title: isEn
+                            ? 'Exhibit photos & historical description'
+                            : 'Xem hình ảnh & câu chuyện mô tả',
+                      ),
+                      const SizedBox(height: 4),
+                      _buildTierCompareItem(
+                        icon: Icons.check_circle_outline_rounded,
+                        iconColor: VisitorColors.secondaryText,
+                        title: isEn
+                            ? 'Basic Q&A with AI Guide'
+                            : 'Hỏi đáp cơ bản với Trợ lý AI',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [VisitorColors.surface1, VisitorColors.surfaceGold],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.mutedGold.withValues(alpha: 0.75),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isEn
+                            ? 'DIGITAL GUIDE PASS (UPGRADE)'
+                            : 'GÓI DỊCH VỤ SỐ (NÂNG CẤP)',
+                        style: const TextStyle(
+                          fontFamily: AppTextStyles.sansFamily,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                          color: AppColors.deepBurgundy,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildTierCompareItem(
+                        icon: Icons.headphones_rounded,
+                        iconColor: AppColors.deepBurgundy,
+                        title: isEn
+                            ? 'AI Audio Narration'
+                            : 'Thuyết minh âm thanh AI',
+                        subtitle: isEn
+                            ? 'Listen hands-free while admiring the artifact'
+                            : 'Nghe kể chuyện sống động, không cần đọc chữ dài',
+                        highlighted: focus == _PremiumFeature.audio,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildTierCompareItem(
+                        icon: Icons.view_in_ar_rounded,
+                        iconColor: AppColors.deepBurgundy,
+                        title: isEn
+                            ? 'Interactive 360° 3D Model'
+                            : 'Mô hình 3D tương tác 360°',
+                        subtitle: isEn
+                            ? 'Rotate and zoom in on intricate craftsmanship'
+                            : 'Xoay, thu phóng và ngắm cận cảnh từng hoa văn',
+                        highlighted: focus == _PremiumFeature.model3d,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildTierCompareItem(
+                        icon: Icons.quiz_outlined,
+                        iconColor: AppColors.deepBurgundy,
+                        title: isEn
+                            ? 'Artifact Quiz & Heritage Points'
+                            : 'Thử thách Quiz & tích điểm khám phá',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.deepBurgundy,
+                    foregroundColor: AppColors.antiqueIvory,
+                    minimumSize: const Size(double.infinity, 52),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                  icon: const Icon(
+                    Icons.card_membership_outlined,
+                    size: 19,
+                    color: Color(0xFFF4EAD8),
+                  ),
+                  label: Text(
+                    isEn
+                        ? 'Buy / Activate Digital Pass'
+                        : 'Mua hoặc kích hoạt Gói dịch vụ số',
+                    style: const TextStyle(
+                      fontFamily: AppTextStyles.sansFamily,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(false),
+                  child: Text(
+                    isEn ? 'Continue Free Preview' : 'Để sau, tiếp tục xem miễn phí',
+                    style: const TextStyle(color: VisitorColors.secondaryText),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (shouldOpenServices == true && mounted) {
+      await _openServices();
+    }
+  }
+
+  Widget _buildTierCompareItem({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    String? subtitle,
+    bool highlighted = false,
+  }) {
+    return Container(
+      padding: highlighted
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
+          : EdgeInsets.zero,
+      decoration: highlighted
+          ? BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppColors.mutedGold.withValues(alpha: 0.65),
+              ),
+            )
+          : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 17, color: iconColor),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.sansFamily,
+                    fontSize: 13.5,
+                    fontWeight:
+                        highlighted ? FontWeight.w700 : FontWeight.w600,
+                    color: AppColors.darkBrown,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontFamily: AppTextStyles.sansFamily,
+                      fontSize: 12,
+                      color: VisitorColors.secondaryText,
+                      height: 1.35,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
