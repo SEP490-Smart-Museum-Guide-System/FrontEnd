@@ -65,6 +65,8 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
   const [showSettings, setShowSettings] = useState(false);
   const [showSketchfab, setShowSketchfab] = useState(false);
   const [sketchfabUrl, setSketchfabUrl] = useState('');
+  const [dismissedErrorKey, setDismissedErrorKey] = useState(null);
+  const [sessionJobKey, setSessionJobKey] = useState(null);
   const [settingsForm, setSettingsForm] = useState({
     name: '',
     autoRotate: true,
@@ -233,6 +235,8 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
       try {
         const { job: created, recovered } = await startScanSafely(artifactId, dataset, { onProgress: setProgress, signal });
         setJob(created);
+        setSessionJobKey(created.scanJobId ? `${artifactId}:${created.scanJobId}` : null);
+        setDismissedErrorKey(null);
         setProcessedPhotoCount(created.imageCount || photoCount);
         setMode(created.mode || dataset.mode);
         setNeedsJobCheck(false);
@@ -275,6 +279,8 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
         form.append('file', draft.file);
         form.append('name', name || '');
         await uploadMedia(path, form, setProgress, signal);
+        if (job?.scanJobId) setDismissedErrorKey(`${artifactId}:${job.scanJobId}`);
+        setSessionJobKey(null);
       }
       setDraft(null);
       setRevision(v => v + 1);
@@ -342,6 +348,8 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
       setSavedUrl(updated?.modelUrl || sketchfabUrl.trim());
       setShowSketchfab(false);
       setSketchfabUrl('');
+      if (job?.scanJobId) setDismissedErrorKey(`${artifactId}:${job.scanJobId}`);
+      setSessionJobKey(null);
       setMessage('Đã liên kết mô hình 3D từ Sketchfab thành công.');
     });
   };
@@ -354,9 +362,18 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
   if (!validId) return <p>Lưu hiện vật trước khi thêm mô hình 3D.</p>;
 
   const activeModelUrl = draft?.url || savedUrl;
+  const hasSavedModel = Boolean(model || savedUrl);
   const { running: isScanning, review: isReview, step: currentStep, percent: currentPercent } = scanProgress({ uploading, uploadProgress: progress, job, hasPreview: !!draft });
   const showProcessingScreen = uploading || isScanning || isReview || manualShowProcessing;
   const isStopped = ['FAILED', 'CANCELLED', 'DISCARDED'].includes(job?.status);
+  const currentJobKey = job?.scanJobId ? `${artifactId}:${job.scanJobId}` : null;
+  const isStaleFailedJob = job?.status === 'FAILED' && currentJobKey !== sessionJobKey && (loading || hasSavedModel);
+  const showTopJobError = Boolean(
+    job?.error
+    && !uploading
+    && currentJobKey !== dismissedErrorKey
+    && (!isStaleFailedJob || showProcessingScreen)
+  );
   const activity = scanActivity(job);
   const stagePercent = uploading ? currentPercent : isReview ? 100 : isScanning ? activity.percent : currentPercent;
   const indeterminate = isScanning && stagePercent == null;
@@ -366,7 +383,43 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Alert Messages */}
       {error && <p role="alert" className="business-error">{error}</p>}
-      {job?.error && !uploading && <p role={job.status === 'FAILED' ? 'alert' : 'status'} className="business-error">{job.error}{job.status === 'FAILED' && (model || savedUrl) && <><br />Lỗi thuộc tác vụ dựng mới; model 3D đang lưu của hiện vật vẫn được giữ nguyên.</>}</p>}
+      {showTopJobError && (
+        <div
+          role={job.status === 'FAILED' ? 'alert' : 'status'}
+          className="business-error"
+          style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}
+        >
+          <span>
+            {job.error}
+            {job.status === 'FAILED' && hasSavedModel && (
+              <>
+                <br />
+                Lỗi thuộc tác vụ dựng mới; model 3D đang lưu của hiện vật vẫn được giữ nguyên.
+              </>
+            )}
+          </span>
+          {isStopped && (
+            <button
+              type="button"
+              aria-label="Ẩn thông báo lỗi tác vụ"
+              onClick={() => setDismissedErrorKey(currentJobKey)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                cursor: 'pointer',
+                fontSize: '0.85rem',
+                fontWeight: 700,
+                lineHeight: 1,
+                padding: '2px 4px',
+                flexShrink: 0
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
       {canManage && needsJobCheck && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={checkReceived}><RefreshCw size={14} /> Kiểm tra job đã nhận</button>}
       {message && (
         <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -771,7 +824,10 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
                     type="button"
                     className="btn btn-secondary btn-sm"
                     style={{ fontSize: '0.72rem', height: '28px', padding: '2px 8px' }}
-                    onClick={() => setManualShowProcessing(true)}
+                    onClick={() => {
+                      setDismissedErrorKey(null);
+                      setManualShowProcessing(true);
+                    }}
                   >
                     <Eye size={12} /> Xem tác vụ #{String(job.scanJobId).substring(0, 6)}
                   </button>
@@ -854,7 +910,10 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
                       type="button"
                       className="btn btn-secondary btn-sm"
                       style={{ fontSize: '0.74rem', color: 'var(--color-charcoal-600)' }}
-                      onClick={() => setManualShowProcessing(true)}
+                      onClick={() => {
+                      setDismissedErrorKey(null);
+                      setManualShowProcessing(true);
+                    }}
                     >
                       <Layers size={13} /> Mở bảng tiến trình AI
                     </button>
