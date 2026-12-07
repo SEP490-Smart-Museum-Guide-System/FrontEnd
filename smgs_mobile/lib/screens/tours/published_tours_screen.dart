@@ -1006,6 +1006,26 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
 
   Future<void> _autoSaveAndStartTour(Map<String, dynamic> tour) async {
     if (_matchingActiveVisitId != null) {
+      try {
+        final versionRes = await BackendApi.request('tours/${widget.tourId}/public-version');
+        final versionId = versionRes['id'] as int?;
+        final minutes = widget.availableMinutes ??
+            (tour['estimatedMinutes'] is num ? (tour['estimatedMinutes'] as num).toInt() : 60);
+        if (versionId != null) {
+          final savedRoute = await VisitorExperienceApi.saveRoute(
+            tourVersionId: versionId,
+            availableMinutes: minutes,
+            topicIds: widget.selectedTopicIds,
+          );
+          await PersonalizedTourApi.unhideSavedId('curated:${widget.tourId}');
+          if (savedRoute['id'] != null) {
+            await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+          }
+        }
+      } catch (e) {
+        debugPrint('Auto saveRoute (active visit) failed: $e');
+      }
+      if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => VisitProgressScreen(visitId: _matchingActiveVisitId!),
@@ -1062,7 +1082,9 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
             }
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
 
         visit = await VisitorExperienceApi.startVisit(
           museumId,
@@ -1252,7 +1274,9 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
                     }
                   }
-                } catch (_) {}
+                } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
                 final newVisit = await VisitorExperienceApi.startVisit(
                   museumId,
                   tourId: widget.tourId,
@@ -1273,7 +1297,9 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
             }
             return;
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
       }
       if (mounted) setState(() => _error = msg);
     } finally {

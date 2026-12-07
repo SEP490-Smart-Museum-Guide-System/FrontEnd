@@ -385,7 +385,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
             await _showCuratedVisitConflictDialog(museumId, tourId, active);
             return;
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
       }
       if (mounted) setState(() => _error = msg);
     } finally {
@@ -574,7 +576,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
             }
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
         final newVisit = await VisitorExperienceApi.startVisit(
           museumId,
           tourId: tourId,
@@ -817,7 +821,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               Map<String, dynamic>? progress;
               try {
                 progress = await VisitorExperienceApi.progress(visitId);
-              } catch (_) {}
+              } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
 
               final tourId = (progress?['tourId'] ?? v['tourId']) as int?;
               if (tourId != null) {
@@ -829,7 +835,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                       v['_resolvedTourDesc'] = tour['description'].toString();
                     }
                   }
-                } catch (_) {}
+                } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
               }
 
               return [
@@ -1315,9 +1323,12 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
             ? null
             : (value) {
                 if (value == null) return;
-                final nextSaved = _loadSaved();
                 setState(() {
                   _museumId = value;
+                });
+                final nextSaved = _loadSaved();
+                setState(() {
+                  _saved = nextSaved;
                   _topics = [];
                   _error = null;
                   _saved = nextSaved;
@@ -3345,7 +3356,9 @@ class _PersonalizedTourDetailScreenState
                   await _showActiveVisitConflictDialog(active);
                   return;
                 }
-              } catch (_) {}
+              } catch (e) {
+          debugPrint('Auto saveRoute failed: $e');
+        }
             }
             rethrow;
           }
