@@ -307,10 +307,12 @@ export default function ExistingArtifactContent({
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
-                              disabled={busy}
-                              onClick={onGenerateEnglish}
+                              disabled={busy || loading}
+                              onClick={() => onGenerateEnglish?.(selectedVersion, hasAudio)}
                             >
-                              <Sparkles size={14} /> Tạo lại tiếng Anh + audio bằng AI
+                              <Sparkles size={14} /> {hasAudio
+                                ? 'Tạo lại tiếng Anh + audio bằng AI'
+                                : bodyText ? 'Chỉ tạo audio tiếng Anh bằng AI' : 'Tạo tiếng Anh + audio bằng AI'}
                             </button>
                           )}
                         </div>
@@ -327,8 +329,8 @@ export default function ExistingArtifactContent({
                             <button
                               type="button"
                               className="btn btn-gold btn-sm"
-                              disabled={busy}
-                              onClick={onGenerateEnglish}
+                              disabled={busy || loading}
+                              onClick={() => onGenerateEnglish?.(null, false)}
                             >
                               <Sparkles size={14} /> Tạo bản tiếng Anh + audio bằng AI
                             </button>
