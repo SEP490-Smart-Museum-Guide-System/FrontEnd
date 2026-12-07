@@ -40,7 +40,27 @@ class _VoucherScreenState extends State<VoucherScreen> {
                 voucher['museumId'].toString() == widget.museumId
           : widget.digitalEligible);
 
+  String _vietnamTime(DateTime value) {
+    final vn = value.toUtc().add(const Duration(hours: 7));
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(vn.day)}/${two(vn.month)}/${vn.year} ${two(vn.hour)}:${two(vn.minute)} (GMT+7)';
+  }
+
   Future<void> _redeem(Map<String, dynamic> offer) async {
+    final days = offer['validDays'] as int?;
+    final preview = days == null ? '' : '\nNếu đổi ngay, hạn dùng dự kiến là ${_vietnamTime(DateTime.now().toUtc().add(Duration(days: days)))}.';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Xác nhận đổi voucher'),
+        content: Text("Dùng ${offer['pointsCost']} điểm để đổi ${offer['name']}?$preview"),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Xác nhận đổi')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _busy) return;
     final id = offer['id'] as int;
     setState(() {
       _busy = true;
@@ -81,14 +101,24 @@ class _VoucherScreenState extends State<VoucherScreen> {
         ? 'Vé · ${AppServices.catalog.museumName(voucher['museumId'].toString())}'
         : 'Phí dịch vụ của app';
     final cost = voucher['pointsCost'] as int;
+    final expires = DateTime.tryParse(voucher['expiresAt'] as String? ?? '');
+    final expired = expires != null && !DateTime.now().isBefore(expires);
+    final through = voucher['redeemThrough'] as String?;
+    final days = voucher['validDays'] as int?;
+    final details = [
+      '$target · Giảm $amount${owned ? '' : ' · $cost điểm'}',
+      if (!owned && through != null) 'Đổi đến hết ngày ${through.split('-').reversed.join('/')} (giờ Việt Nam)',
+      if (!owned && days != null) 'Dùng trong $days ngày sau khi đổi',
+      if (owned && expires != null) '${expired ? 'Đã hết hạn' : 'Hạn dùng'}: ${_vietnamTime(expires)}',
+    ];
     return ListTile(
       title: Text(voucher['name'] as String),
-      subtitle: Text('$target · Giảm $amount${owned ? '' : ' · $cost điểm'}'),
+      subtitle: Text(details.join('\n')),
       trailing: owned
           ? (widget.museumId == null
                 ? null
                 : TextButton(
-                    onPressed: _busy
+                    onPressed: _busy || expired
                         ? null
                         : () => Navigator.pop(context, voucher),
                     child: const Text('Áp dụng'),

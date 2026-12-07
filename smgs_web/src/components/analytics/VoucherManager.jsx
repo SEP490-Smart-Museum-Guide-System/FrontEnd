@@ -13,7 +13,7 @@ export default function VoucherManager() {
     <LoadState resource={offers}>
       {offers.data.length === 0 && <p>Chưa có voucher.</p>}
       {offers.data.map(offer => <div className="business-toolbar" key={offer.id}>
-        <span>{offer.name} · {offer.pointsCost} điểm · {offer.isActive ? 'Đang mở đổi' : 'Đã đóng đổi'}</span>
+        <span>{offer.name} · {offer.pointsCost} điểm · {offer.isActive && (!offer.redeemThrough || new Date(`${offer.redeemThrough}T23:59:59.999+07:00`) >= new Date()) ? 'Đang mở đổi' : 'Đã đóng đổi'}</span>
         <button className="btn btn-secondary" onClick={() => setEditing(offer)}>Chỉnh sửa</button>
       </div>)}
     </LoadState>
@@ -38,6 +38,8 @@ function VoucherForm({ offer, museums, onClose, onSaved }) {
         discountValue: Number(data.get('discountValue')),
         pointsCost: Number(data.get('pointsCost')),
         isActive: data.has('isActive'),
+        redeemThrough: data.get('redeemThrough'),
+        validDays: Number(data.get('validDays')),
       };
       const path = offer.id ? `vouchers/manage/${offer.id}` : 'vouchers/manage';
       action.run(() => backend(path, { method: offer.id ? 'PUT' : 'POST', body }), onSaved);
@@ -58,6 +60,8 @@ function VoucherForm({ offer, museums, onClose, onSaved }) {
         <input name="discountValue" className="form-input" type="number" min="1" max={type === 'percent' ? 100 : 2147483647} required defaultValue={offer.discountValue} />
       </Field>
       <Field label="Số điểm cần đổi"><input name="pointsCost" className="form-input" type="number" min="1" max="2147483647" required defaultValue={offer.pointsCost} /></Field>
+      <Field label="Hạn đổi điểm (hết ngày, giờ Việt Nam)"><input name="redeemThrough" className="form-input" type="date" required defaultValue={offer.redeemThrough ?? ''} /></Field>
+      <Field label="Số ngày sử dụng sau khi đổi"><input name="validDays" className="form-input" type="number" min="1" max="3650" required defaultValue={offer.validDays ?? 30} /></Field>
       <label><input name="isActive" type="checkbox" defaultChecked={offer.isActive ?? true} /> Mở đổi voucher</label>
       <button className="btn btn-primary" disabled={action.busy}>Lưu voucher</button>
     </form>
