@@ -333,6 +333,9 @@ body:has(.app-container:is([data-role="administrator"], [data-role="museumStaff"
 .studio-workspace-tab.is-active { background: #fff; color: var(--wine); box-shadow: 0 1px 3px rgba(60, 40, 30, .14); }
 .studio-workspace-tab:focus-visible { outline: 2px solid var(--wine); outline-offset: 1px; }
 .studio-opt-tag { font-size: .68rem; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(114, 47, 55, .1); color: var(--wine); line-height: 1.25; }
+.studio-opt-tag.is-running { background: #fef3c7; color: #92400e; }
+.studio-opt-tag.is-ready { background: #e8f6ee; color: #166534; }
+.studio-job-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: .78rem; }
 .studio-workspace-hint { margin: 0; flex: 1 1 280px; font-size: .82rem; line-height: 1.45; color: var(--muted); text-align: right; }
 .studio-panel { padding: 20px; }
 .studio-panel[hidden] { display: none; }

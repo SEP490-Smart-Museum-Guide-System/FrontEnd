@@ -4,7 +4,15 @@ import { useApp } from '../../context/AppContext';
 import { backend } from '../../services/backend';
 import { validateContentHistory } from '../../services/contentHistory';
 import { parseQuestionDrafts } from '../../services/questionDrafts';
-import { generateStaffDraft, staffDraftRetry } from '../../services/staffAiApi';
+import {
+  generateStaffDraft,
+  staffDraftRetry,
+  startStaffAiJob,
+  getLatestStaffAiJob,
+  getStaffAiJob,
+  cancelStaffAiJob,
+  dismissStaffAiJob,
+} from '../../services/staffAiApi';
 import ArtifactThumbnail from '../artifacts/ArtifactThumbnail';
 import { useData } from '../common/BusinessUI';
 import { mediaApi, uploadMedia } from '../../services/mediaApi';
@@ -235,9 +243,11 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [requestedLanguages, setRequestedLanguages] = useState(['vi', 'en']);
   const [manualPrefills, setManualPrefills] = useState({ vi: null, en: null });
   const [workspace, setWorkspace] = useState(initialMode === 'quiz' ? 'ai' : 'manual');
+  const [serverJob, setServerJob] = useState(null);
   const activeRequest = useRef(null);
   const submissionAttempt = useRef({});
   const submitLock = useRef(false);
+  const applyJobRef = useRef(null);
   const contentHistory = useData(
     artifact ? `studio-content:${artifact.id}` : 'studio-content:none',
     async signal => (artifact ? validateContentHistory(await backend(`artifacts/${artifact.id}/contents/versions`, { signal })) : []),
@@ -285,13 +295,132 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   useEffect(() => () => activeRequest.current?.abort(), []);
   const allowed = ['administrator', 'museumStaff'].includes(currentRole);
 
-  function invalidate() {
+  function applyServerJobSnapshot(job, { switchWorkspace = false, notifyCompletion = false } = {}) {
+    if (!job?.jobId) return;
+    const res = job.result && typeof job.result === 'object' ? job.result : {};
+    const nextOutputs = {
+      vi: typeof res.outputs?.vi === 'string' ? res.outputs.vi : '',
+      en: typeof res.outputs?.en === 'string' ? res.outputs.en : '',
+    };
+    const nextTitles = {
+      vi: typeof res.titles?.vi === 'string' ? res.titles.vi : '',
+      en: typeof res.titles?.en === 'string' ? res.titles.en : '',
+    };
+    const nextSources = {
+      vi: res.sources?.vi || null,
+      en: res.sources?.en || null,
+    };
+    const nextEvidence = {
+      vi: Array.isArray(res.evidenceByLanguage?.vi) ? res.evidenceByLanguage.vi : [],
+      en: Array.isArray(res.evidenceByLanguage?.en) ? res.evidenceByLanguage.en : [],
+    };
+    const nextViSources = Array.isArray(res.viQuizSources) ? res.viQuizSources : [];
+    const nextReqLangs = Array.isArray(res.requestedLanguages) && res.requestedLanguages.length
+      ? res.requestedLanguages
+      : (job.languageScope === 'vi' ? ['vi'] : job.languageScope === 'en' ? ['en'] : ['vi', 'en']);
+
+    setServerJob(job);
+    if (job.mode === 'quiz' || job.mode === 'narration') setMode(job.mode);
+    if (job.mode === 'quiz' && [1, 3, 5].includes(Number(job.requestedCount))) setCount(Number(job.requestedCount));
+    if (['easy', 'medium', 'hard'].includes(job.difficulty)) setDifficulty(job.difficulty);
+    if (['both', 'vi', 'en'].includes(job.languageScope)) setQuizLanguageScope(job.languageScope);
+    setRequestedLanguages(nextReqLangs);
+    setOutputs(nextOutputs);
+    setTitles(nextTitles);
+    setSources(nextSources);
+    setEvidenceByLanguage(nextEvidence);
+    setViQuizSources(nextViSources);
+    setCurrentStep(Number(job.currentStep) || (job.status === 'running' ? 3 : 4));
+    setProgress(job.progressMessage || '');
+    setError(job.errorMessage || '');
+    setBusy(job.status === 'running');
+    setSubmittedLanguages([]);
+
+    if (nextOutputs.vi.trim() && !nextOutputs.en.trim()) setActiveLanguage('vi');
+    else if (!nextOutputs.vi.trim() && nextOutputs.en.trim()) setActiveLanguage('en');
+
+    if (switchWorkspace && job.status === 'running') {
+      setWorkspace('ai');
+    }
+    if (notifyCompletion && job.status === 'completed') {
+      showToast(job.mode === 'quiz'
+        ? 'Tác vụ tạo bộ câu hỏi AI đã hoàn tất. Hãy kiểm tra trước khi lưu.'
+        : 'Tác vụ tạo bản thuyết minh AI đã hoàn tất. Hãy kiểm tra và tạo giọng đọc trước khi gửi.');
+    }
+  }
+  useEffect(() => {
+    applyJobRef.current = applyServerJobSnapshot;
+  });
+
+  // Restore active or completed server-side AI job whenever the user opens this artifact (survives refresh / logout).
+  useEffect(() => {
+    if (!allowed || !artifact?.id) return undefined;
+    const controller = new AbortController();
+    getLatestStaffAiJob(artifact.id, null, controller.signal)
+      .then(job => {
+        if (controller.signal.aborted || !job?.jobId) return;
+        applyJobRef.current?.(job, { switchWorkspace: job.status === 'running' });
+      })
+      .catch(() => { /* Older backend or fixture without /draft-jobs endpoint: stay silent. */ });
+    return () => controller.abort();
+  }, [allowed, artifact?.id]);
+
+  // Poll server-side AI job while running; unmounting only stops polling, never cancels the server job.
+  useEffect(() => {
+    if (!allowed || !artifact?.id || !serverJob?.jobId || serverJob.status !== 'running') return undefined;
+    const controller = new AbortController();
+    let timer;
+    async function poll() {
+      try {
+        const next = await getStaffAiJob(artifact.id, serverJob.jobId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (next?.jobId) {
+          const finishedNow = next.status !== 'running';
+          applyJobRef.current?.(next, { notifyCompletion: finishedNow });
+          if (finishedNow) return;
+        }
+      } catch {
+        // Keep polling across transient network hiccups.
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 2500);
+    }
+    timer = setTimeout(poll, 2000);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [allowed, artifact?.id, serverJob?.jobId, serverJob?.status]);
+
+  function invalidate({ keepServerJob = false } = {}) {
     setOutputs({ vi: '', en: '' }); setTitles({ vi: '', en: '' }); setSources({ vi: null, en: null });
     setEvidenceByLanguage({ vi: [], en: [] }); setNarrationAudioByLanguage({ vi: null, en: null });
     setSpeechErrorsByLanguage({ vi: '', en: '' });
     setViQuizSources([]);
     setRequestedLanguages(['vi', 'en']);
+    if (!keepServerJob) setServerJob(null);
     setError(''); setSubmittedLanguages([]); setProgress(''); setCurrentStep(1);
+  }
+
+  async function stopActiveJob() {
+    if (serverJob?.jobId && serverJob.status === 'running' && artifact?.id) {
+      try {
+        const cancelled = await cancelStaffAiJob(artifact.id, serverJob.jobId);
+        if (cancelled?.jobId) applyServerJobSnapshot(cancelled);
+        else setBusy(false);
+        showToast('Đã dừng tác vụ AI trên máy chủ.');
+      } catch (e) {
+        setError(e.message || 'Chưa dừng được tác vụ AI.');
+      }
+      return;
+    }
+    activeRequest.current?.abort();
+  }
+
+  async function clearServerDraft() {
+    if (serverJob?.jobId && artifact?.id) {
+      await dismissStaffAiJob(artifact.id, serverJob.jobId).catch(() => {});
+    }
+    invalidate();
   }
 
   function focusManualField(code) {
@@ -419,6 +548,44 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         effectiveSourceText = trimmedSource.slice(quizDbText.length).trim();
       }
     }
+    // Use persistent server-side background job for quiz (and text-generation narration) so progress survives refresh/logout.
+    const needsNarrationTextGen = effectiveMode === 'narration'
+      && languagesToRun.some(({ code }) => force || (!startingOutputs[code].trim() && !narrationTextOf(savedVersionFor(code))));
+    const shouldUseServerJob = effectiveMode === 'quiz' || needsNarrationTextGen;
+    if (shouldUseServerJob) {
+      setError('');
+      setBusy(true);
+      setCurrentStep(resume ? 3 : 1);
+      setProgress(resume ? 'Đang nối tiếp tác vụ trên máy chủ…' : 'Đang gửi tác vụ lên máy chủ…');
+      try {
+        const started = await startStaffAiJob(artifact.id, {
+          mode: effectiveMode,
+          languageScope: effectiveMode === 'quiz' ? quizLanguageScope : (languagesToRun.length === 1 ? languagesToRun[0].code : 'both'),
+          count: effectiveMode === 'quiz' ? count : 1,
+          difficulty,
+          audience: 'general',
+          tone: 'vivid',
+          sourceText: effectiveSourceText,
+          resumeJobId: resume && serverJob?.jobId ? serverJob.jobId : null,
+          requestedLanguages: languagesToRun.map(({ code }) => code),
+          force,
+        }, controller.signal);
+        if (started?.jobId) {
+          applyServerJobSnapshot(started, { switchWorkspace: true });
+          return;
+        }
+      } catch (jobStartError) {
+        if (controller.signal.aborted) { setBusy(false); return; }
+        // Fallback smoothly to legacy direct mode only when the server does not yet expose /draft-jobs (404).
+        if (jobStartError?.status !== 404) {
+          setBusy(false);
+          setProgress('');
+          setError(jobStartError.message || 'Không khởi chạy được tác vụ AI trên máy chủ.');
+          return;
+        }
+      }
+    }
+
     if (resume) {
       setError('');
       setProgress('');
@@ -622,7 +789,15 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             <button key={id} type="button" className={`studio-workspace-tab ${workspace === id ? 'is-active' : ''}`} aria-pressed={workspace === id} onClick={() => setWorkspace(id)}>
               <Icon size={15} />
               <span>{label}</span>
-              {optional && <span className="studio-opt-tag" aria-hidden="true">Tùy chọn</span>}
+              {optional && serverJob?.status === 'running' && (
+                <span className="studio-opt-tag is-running" aria-hidden="true">Đang chạy…</span>
+              )}
+              {optional && serverJob?.status !== 'running' && hasAnyOutput && (
+                <span className="studio-opt-tag is-ready" aria-hidden="true">Có bản nháp</span>
+              )}
+              {optional && serverJob?.status !== 'running' && !hasAnyOutput && (
+                <span className="studio-opt-tag" aria-hidden="true">Tùy chọn</span>
+              )}
             </button>
           ))}
         </div>
@@ -779,7 +954,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               type="button"
               className="btn btn-secondary"
               style={{ color: 'var(--color-burgundy-800, #6B2E2E)', borderColor: '#e2d7c9' }}
-              onClick={() => activeRequest.current?.abort()}
+              onClick={stopActiveJob}
             >
               <X size={15} style={{ marginRight: 4 }} /> Hủy
             </button>
@@ -799,6 +974,17 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               <span>2. Tạo bản nháp &amp; TTS</span>
               <span>3. Kiểm tra &amp; gửi duyệt</span>
             </div>
+          </div>
+        )}
+        {!busy && serverJob && hasAnyOutput && (
+          <div className="studio-job-banner">
+            <span>
+              <strong>Bản nháp đã lưu trên máy chủ</strong>
+              {serverJob.updatedAt ? ` · Cập nhật lúc ${new Date(serverJob.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : ''}
+            </span>
+            <button type="button" className="studio-link-btn" onClick={clearServerDraft}>
+              Xóa bản nháp
+            </button>
           </div>
         )}
         {!busy && hasAnyOutput && <div className="business-actions studio-language-options" role="group" aria-label="Chọn bản ngôn ngữ để xem và chỉnh sửa">
@@ -836,6 +1022,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
                   </h3>
                   <span style={{ fontSize: '0.78rem', color: 'var(--color-muted-text, #776E65)' }}>
                     Hiện vật: <strong>{artifact?.name}</strong>
+                    {serverJob?.jobId ? ' · Chạy nền trên máy chủ (có thể đóng trang / đăng xuất rồi quay lại)' : ''}
                   </span>
                 </div>
               </div>
@@ -843,7 +1030,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
                 type="button"
                 className="btn btn-secondary"
                 style={{ fontSize: '0.78rem', padding: '5px 10px', color: '#b91c1c', borderColor: '#fca5a5' }}
-                onClick={() => activeRequest.current?.abort()}
+                onClick={stopActiveJob}
               >
                 <X size={13} style={{ marginRight: 4 }} /> Dừng
               </button>

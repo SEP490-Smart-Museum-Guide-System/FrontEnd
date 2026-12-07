@@ -38,3 +38,34 @@ export async function generateStaffDraft(artifactId, options, signal) {
   }
   return result;
 }
+
+export async function startStaffAiJob(artifactId, options, signal) {
+  const id = Number(artifactId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Hãy chọn hiện vật đã lưu trên máy chủ.');
+  return backend(`artifacts/${id}/ai/draft-jobs`, { method: 'POST', body: options, signal, timeoutMs: 30000 });
+}
+
+export async function getLatestStaffAiJob(artifactId, mode = null, signal) {
+  const id = Number(artifactId);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const query = mode ? `?mode=${encodeURIComponent(mode)}` : '';
+  return backend(`artifacts/${id}/ai/draft-jobs/latest${query}`, { signal, timeoutMs: 15000 });
+}
+
+export async function getStaffAiJob(artifactId, jobId, signal) {
+  const id = Number(artifactId);
+  if (!Number.isSafeInteger(id) || id <= 0 || !jobId) return null;
+  return backend(`artifacts/${id}/ai/draft-jobs/${encodeURIComponent(jobId)}`, { signal, timeoutMs: 15000 });
+}
+
+export async function cancelStaffAiJob(artifactId, jobId) {
+  const id = Number(artifactId);
+  if (!Number.isSafeInteger(id) || id <= 0 || !jobId) return null;
+  return backend(`artifacts/${id}/ai/draft-jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', timeoutMs: 15000 });
+}
+
+export async function dismissStaffAiJob(artifactId, jobId) {
+  const id = Number(artifactId);
+  if (!Number.isSafeInteger(id) || id <= 0 || !jobId) return null;
+  return backend(`artifacts/${id}/ai/draft-jobs/${encodeURIComponent(jobId)}/dismiss`, { method: 'POST', timeoutMs: 15000 });
+}
