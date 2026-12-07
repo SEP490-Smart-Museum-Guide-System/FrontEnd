@@ -316,9 +316,10 @@ class _VoucherScreenState extends State<VoucherScreen> {
               child: FutureBuilder<List<dynamic>>(
                 future: _data,
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done)
+                  if (snapshot.connectionState != ConnectionState.done) {
                     return const Center(child: CircularProgressIndicator());
-                  if (snapshot.hasError)
+                  }
+                  if (snapshot.hasError) {
                     return Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -336,6 +337,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
                         ],
                       ),
                     );
+                  }
                   final data = snapshot.data!;
                   final points = data[0]['points'] as int;
                   final owned = (data[1] as List<Map<String, dynamic>>)
