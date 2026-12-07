@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Landmark, ChevronDown, ShieldCheck, Sparkles, Volume2, HelpCircle, Send, Copy, CheckCircle2, Loader2, X, Languages } from 'lucide-react';
+import { Landmark, ChevronDown, ShieldCheck, Sparkles, Volume2, HelpCircle, Send, Copy, CheckCircle2, Loader2, X, Languages, FileEdit } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { backend } from '../../services/backend';
 import { validateContentHistory } from '../../services/contentHistory';
@@ -135,6 +135,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [currentStep, setCurrentStep] = useState(1);
   const [requestedLanguages, setRequestedLanguages] = useState(['vi', 'en']);
   const [manualPrefills, setManualPrefills] = useState({ vi: null, en: null });
+  const [workspace, setWorkspace] = useState('ai');
   const activeRequest = useRef(null);
   const submissionAttempt = useRef({});
   const submitLock = useRef(false);
@@ -182,11 +183,12 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   }
 
   function focusManualField(code) {
-    requestAnimationFrame(() => {
+    setWorkspace('manual');
+    setTimeout(() => {
       const el = document.getElementById(`manual-title-${code}`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el?.focus();
-    });
+      el?.focus({ preventScroll: true });
+    }, 60);
   }
 
   function loadVersionToManual(code, version) {
@@ -397,27 +399,43 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           onReload={contentHistory.reload}
           onLoadToManual={loadVersionToManual}
           onFocusManual={focusManualField}
-          onGenerateEnglish={() => generate('en')}
+          onGenerateEnglish={() => { setWorkspace('ai'); generate('en'); }}
         />
-    <div className="business-grid" style={{ alignItems: 'start' }}>
-      <section className="card business-card">
-        <h2>Soạn nội dung thủ công</h2>
-        <p>Nhân viên nhập thuyết minh, tạo giọng đọc (audio) hoặc nạp từ bản cũ ở trên rồi gửi từng bản ngôn ngữ để kiểm duyệt.</p>
-        {['vi', 'en'].map(code => (
-          <ManualNarration
-            key={`${artifactId}:${code}:${manualPrefills[code]?.nonce || 0}`}
-            artifact={artifact}
-            languageCode={code}
-            prefill={manualPrefills[code]}
-            submitToCuration={submitToCuration}
-            onSubmitted={contentHistory.reload}
-          />
-        ))}
-      </section>
-      <section className="card business-card">
+    <section className="card business-card studio-workspace">
+      <div className="studio-workspace-head">
+        <div className="studio-workspace-tabs" role="group" aria-label="Chọn cách tạo nội dung">
+          {[{ id: 'ai', label: 'Tạo bằng AI', Icon: Sparkles }, { id: 'manual', label: 'Soạn thủ công', Icon: FileEdit }].map(({ id, label, Icon }) => (
+            <button key={id} type="button" className={`studio-workspace-tab ${workspace === id ? 'is-active' : ''}`} aria-pressed={workspace === id} onClick={() => setWorkspace(id)}>
+              <Icon size={15} /> {label}
+            </button>
+          ))}
+        </div>
+        <p className="studio-workspace-hint">
+          {workspace === 'ai'
+            ? 'AI dùng tư liệu để soạn bản tiếng Việt và tiếng Anh. Bạn có thể chỉnh sửa và gửi duyệt từng bản.'
+            : 'Nhập thuyết minh, tạo giọng đọc (audio) hoặc nạp từ bản cũ ở trên rồi gửi từng bản ngôn ngữ để kiểm duyệt.'}
+        </p>
+      </div>
+
+      <div className="studio-panel" hidden={workspace !== 'manual'}>
+        <div className="studio-manual-grid">
+          {['vi', 'en'].map(code => (
+            <ManualNarration
+              key={`${artifactId}:${code}:${manualPrefills[code]?.nonce || 0}`}
+              artifact={artifact}
+              languageCode={code}
+              prefill={manualPrefills[code]}
+              submitToCuration={submitToCuration}
+              onSubmitted={contentHistory.reload}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="studio-panel" hidden={workspace !== 'ai'}>
+      <div className="studio-ai-layout">
         <div className="studio-ai-config">
-          <h2>Tạo bản nháp bằng AI</h2>
-          <p>AI dùng tư liệu để soạn bản tiếng Việt và tiếng Anh. Bạn có thể chỉnh sửa và gửi duyệt từng bản.</p>
+          <h3 className="studio-ai-config-title">Cấu hình bản nháp</h3>
         {studioLayout && <span className="studio-mode-label">Loại nội dung</span>}
         <div className="business-actions studio-modes" style={{ marginBottom: 16 }}>{[{ id: 'narration', label: 'Thuyết minh âm thanh', Icon: Volume2 }, { id: 'quiz', label: 'Bộ câu hỏi trắc nghiệm', Icon: HelpCircle }].map(({ id, label, Icon }) => <button key={id} className={`btn ${mode === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={mode === id} disabled={busy || saving} onClick={() => { setMode(id); invalidate(); }}><Icon size={16} />{label}</button>)}</div>
         {mode === 'quiz' && <>
@@ -432,7 +450,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             Hệ thống ghép phần này với nội dung tiếng Việt đã xuất bản. Tổng tư liệu cần từ 20 đến 12.000 ký tự. AI xử lý tối đa 4.096 token mỗi lượt, tính cả chỉ dẫn và dữ liệu đi kèm. Ảnh chỉ dùng để đối chiếu.
           </small>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="studio-ai-actions">
           <button className="btn btn-gold" disabled={busy || saving || !artifact} onClick={() => generate()}>
             {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
             {busy ? (progress.includes('audio') ? progress : canContinue ? 'Đang tạo tiếp phần còn thiếu…' : requestedLanguages.length === 1 ? `Đang tạo bản ${requestedLanguages[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'}…` : 'Đang tạo bản song ngữ…') : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => mode === 'quiz' ? `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu` : `${shortLabel}${outputs[code].trim() ? ' audio' : ''}`).join(' + ')}` : hasAnyOutput ? 'Tạo lại cả hai bản' : 'Sinh nội dung song ngữ bằng AI'}
@@ -461,14 +479,23 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         </div>
         {busy && <p role="status" style={{ fontSize: '0.85rem', color: 'var(--color-burgundy-900)', marginTop: 8 }}>{progress}</p>}
         </div>
+        <div className="studio-ai-result">
         {error && <p role="alert" style={{ color: 'var(--color-burgundy-700)' }}>{error}</p>}
+        {!busy && !hasAnyOutput && !error && (
+          <div className="studio-ai-empty">
+            <Sparkles size={28} />
+            <strong>Kết quả bản nháp sẽ hiển thị ở đây</strong>
+            <p>Chọn loại nội dung, bổ sung tư liệu nếu cần rồi bấm nút tạo ở bên trái. Bạn luôn có thể chỉnh sửa trước khi gửi kiểm duyệt.</p>
+          </div>
+        )}
         {!busy && hasAnyOutput && <div className="business-actions studio-language-options" role="group" aria-label="Chọn bản ngôn ngữ để xem và chỉnh sửa">
           {DRAFT_LANGUAGES.map(({ code, label, shortLabel }) => {
             const ready = mode === 'quiz' ? currentQuizDraftsByLanguage[code].length > 0 : Boolean(outputs[code].trim());
             const sent = submittedLanguages.includes(code);
             const audioReady = Boolean(narrationAudioByLanguage[code]);
+            const statusText = `${ready ? mode === 'quiz' ? `${currentQuizDraftsByLanguage[code].length}/${count} câu` : `Đã tạo${audioReady ? ' · Có audio' : ' · Chưa có audio'}` : 'Chưa tạo'}${sent ? ' · Đã gửi' : ''}`;
             return <button key={code} type="button" className={`btn ${activeLanguage === code ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={activeLanguage === code} onClick={() => setActiveLanguage(code)}>
-              {shortLabel} · {label}{ready ? mode === 'quiz' ? ` (${currentQuizDraftsByLanguage[code].length}/${count})` : ` · Đã tạo${audioReady ? ' · Có audio' : ' · Chưa có audio'}` : ' · Chưa tạo'}{sent ? ' · Đã gửi' : ''}
+              <span>{shortLabel} · {label}</span><small>{statusText}</small>
             </button>;
           })}
         </div>}
@@ -583,7 +610,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             <div className="business-actions" style={{ marginTop: 16 }}><button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép bản này</button><button className="btn btn-primary" disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim())) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button></div>
           </>
         )}
-      </section>
-    </div></>}
+        </div>
+      </div>
+      </div>
+    </section></>}
   </div>;
 }

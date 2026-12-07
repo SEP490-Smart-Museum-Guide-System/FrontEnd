@@ -307,14 +307,17 @@ test('cancelling a quiz run unlocks the studio configuration', async ({ page }) 
 test('Staff edits Vietnamese and English manual narration independently of AI', async ({ page }) => {
   const f = await fixture(page, 'Museum Staff');
   await page.locator('.sidebar-item').filter({ hasText: 'Xưởng nội dung AI' }).click();
+  await page.getByRole('button', { name: 'Soạn thủ công', exact: true }).click();
   const vietnamese = page.getByLabel('Nội dung tiếng Việt', { exact: true });
   await vietnamese.fill('Thuyết minh tiếng Việt đang soạn.');
   await page.getByLabel('Tiêu đề tiếng Anh').fill('Museum vessel');
   await page.getByLabel('Nội dung tiếng Anh').fill('This vessel was used to store water.');
+  await page.getByRole('button', { name: 'Tạo bằng AI', exact: true }).click();
   await page.getByRole('button', { name: 'Sinh nội dung song ngữ bằng AI', exact: true }).click();
   await page.getByRole('button', { name: /^EN · English/ }).click();
   await expect(page.getByLabel('Nội dung bản nháp · English', { exact: true })).toHaveValue(/đựng nước/);
   expect(f.writes.filter(r => r.path.endsWith('/speech-preview')).map(r => r.body.languageCode)).toEqual(['vi', 'en']);
+  await page.getByRole('button', { name: 'Soạn thủ công', exact: true }).click();
   await page.getByRole('button', { name: 'Gửi bản tiếng Anh để kiểm duyệt' }).click();
   await expect.poll(() => f.state.contentDraft).toMatchObject({
     title: 'Museum vessel', languageCode: 'en', isAiGenerated: false, narrationText: 'This vessel was used to store water.',
