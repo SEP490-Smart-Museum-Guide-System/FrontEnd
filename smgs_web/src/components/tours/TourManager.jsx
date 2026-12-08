@@ -388,7 +388,7 @@ export default function TourManager() {
         </div>
       </div>
 
-      {/* Version Status Summary Strip (WF-02 F04) */}
+      {/* Unified Enterprise KPI Bar (WF-02 F04) */}
       {activeSection === 'tours' && statusSummary && (() => {
         const nowMs = Date.now();
         const computedPublicTours = museumTours.filter(t =>
@@ -400,73 +400,55 @@ export default function TourManager() {
           ? (statusSummary.publicCount ?? 0)
           : computedPublicTours;
 
-        const tourStats = [
-          { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', sub: 'Tất cả tuyến của bảo tàng', color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
-          { label: 'Đã xuất bản', value: publicToursCount, unit: 'tuyến', sub: 'Đã phê duyệt và công bố', color: '#166534', bg: '#F0FDF4' }
+        const kpiItems = [
+          { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', dot: '#6F221F', color: '#2C1810' },
+          { label: 'Đã xuất bản', value: publicToursCount, unit: 'tuyến', dot: '#16A34A', color: '#166534' },
+          { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', dot: '#64748B', color: '#334155' },
+          { label: 'Chờ phê duyệt', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', dot: '#D97706', color: '#B45309' },
+          { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', dot: '#2563EB', color: '#1D4ED8' },
+          { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', dot: '#DC2626', color: '#991B1B' }
         ];
-
-        const versionStats = [
-          { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', sub: 'Đang soạn, chưa gửi duyệt', color: '#475569', bg: '#F8FAFC' },
-          { label: 'Chờ phê duyệt', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', sub: 'Đợi Giám tuyển thẩm định', color: '#B45309', bg: '#FFFBEB' },
-          { label: 'Lên lịch công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', sub: 'Đã duyệt, chờ đến giờ mở', color: '#1D4ED8', bg: '#EFF6FF' },
-          { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', sub: 'Cần chỉnh sửa và gửi lại', color: '#991B1B', bg: '#FEF2F2' }
-        ];
-
-        const renderStatCard = (stat, idx) => (
-          <div
-            key={idx}
-            style={{
-              padding: '12px 14px',
-              borderRadius: '10px',
-              background: stat.bg,
-              border: '1px solid var(--color-paper-border)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '3px'
-            }}
-          >
-            <span style={{ fontSize: '0.71rem', fontWeight: '700', color: 'var(--color-charcoal-600)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-              {stat.label}
-            </span>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
-              <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.15 }}>
-                {stat.value}
-              </span>
-              <span style={{ fontSize: '0.76rem', fontWeight: '600', color: 'var(--color-charcoal-600)' }}>
-                {stat.unit}
-              </span>
-            </div>
-            <span style={{ fontSize: '0.71rem', color: 'var(--color-charcoal-500)', lineHeight: 1.35 }}>
-              {stat.sub}
-            </span>
-          </div>
-        );
 
         return (
           <div
             style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '16px',
-              marginBottom: '22px'
+              background: '#FFFFFF',
+              border: '1px solid #EAE0D8',
+              borderRadius: '12px',
+              marginBottom: '22px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              overflow: 'hidden',
+              boxShadow: '0 1px 2px rgba(44, 24, 16, 0.04)'
             }}
           >
-            <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-charcoal-500)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Tuyến tham quan
-              </span>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
-                {tourStats.map(renderStatCard)}
+            {kpiItems.map((stat, idx) => (
+              <div
+                key={idx}
+                style={{
+                  padding: '14px 18px',
+                  borderRight: idx < kpiItems.length - 1 ? '1px solid #F1E9E2' : 'none',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: stat.dot, flexShrink: 0 }} />
+                  <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#6B564D', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {stat.label}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                  <span style={{ fontSize: '1.45rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
+                    {stat.value}
+                  </span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: '500', color: '#7A6860' }}>
+                    {stat.unit}
+                  </span>
+                </div>
               </div>
-            </div>
-            <div style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-charcoal-500)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Trạng thái phiên bản
-              </span>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '10px' }}>
-                {versionStats.map(renderStatCard)}
-              </div>
-            </div>
+            ))}
           </div>
         );
       })()}
@@ -608,22 +590,22 @@ export default function TourManager() {
                     {tour.description}
                   </p>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.8125rem', color: 'var(--color-charcoal-700)', background: '#F8F5EE', padding: '12px', borderRadius: '8px', marginBottom: '16px' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <Clock size={14} color="var(--color-burgundy-700)" />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.8125rem', color: 'var(--color-charcoal-700)', background: '#F8F5EE', padding: '12px 14px', borderRadius: '8px', marginBottom: '16px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Clock size={14} color="var(--color-burgundy-700)" style={{ flexShrink: 0 }} />
                         <span>{tour.duration}</span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <Layers size={14} color="var(--color-burgundy-700)" />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Layers size={14} color="var(--color-burgundy-700)" style={{ flexShrink: 0 }} />
                         <span>{tour.stopsCount} trạm dừng</span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <GitBranch size={14} color="var(--color-burgundy-700)" />
-                        <span>{sortedVersions.length} phiên bản</span>
-                      </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <GitBranch size={14} color="var(--color-burgundy-700)" style={{ flexShrink: 0 }} />
+                      <span>Tổng số phiên bản: <strong style={{ color: 'var(--color-charcoal-900)' }}>{sortedVersions.length}</strong></span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
                       <Users size={14} color={(tour.activeVisitorCount || 0) > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
                       <span style={{ fontWeight: (tour.activeVisitorCount || 0) > 0 ? '700' : 'normal', color: (tour.activeVisitorCount || 0) > 0 ? '#15803D' : 'inherit' }}>
                         {`${tour.completedVisitCount || 0} lượt hoàn thành · ${tour.activeVisitorCount || 0} khách đang đi`}
@@ -631,12 +613,12 @@ export default function TourManager() {
                     </div>
                   </div>
 
-                  <div className="tour-card-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '12px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+                  <div className="tour-card-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '12px', display: 'flex', alignItems: 'center', width: '100%' }}>
                     <ActionGroup visible={2}>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        style={{ flex: 1 }}
+                        style={{ flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}
                         disabled={isTourBusy}
                         onClick={() => openTourEditor(tour)}
                       >
@@ -645,10 +627,10 @@ export default function TourManager() {
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        style={{ flex: 1, justifyContent: 'center', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                         onClick={() => openVersionHistory(tour)}
                       >
-                        <Eye size={12} /> Phiên bản ({sortedVersions.length})
+                        <Eye size={13} /> Lịch sử
                       </button>
                       {!hasSubmittedVersion && (
                         <button
