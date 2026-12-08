@@ -1426,205 +1426,287 @@ export default function TourManager() {
               <button aria-label="Đóng" type="button" onClick={() => setVersionModalTour(null)} className="dialog-icon-close btn btn-secondary btn-sm">✕</button>
             </div>
 
-            <div className="modal-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              {/* Khu vực 1: Đối chiếu 2 phiên bản (Version Diff) */}
-              {(versionModalTour.versions || []).length >= 2 && (
-                <div style={{ background: '#FFFDF8', border: '1.5px solid var(--color-gold-400)', borderRadius: '10px', padding: '14px 16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
-                    <strong style={{ fontSize: '0.9rem', color: 'var(--color-burgundy-900)' }}>
-                      So sánh sự khác biệt giữa 2 Phiên bản (Version Diff)
-                    </strong>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <select
-                        className="form-select form-select-sm"
-                        style={{ width: 'auto' }}
-                        value={compareFromId}
-                        onChange={(e) => {
-                          const nextFrom = e.target.value;
-                          setCompareFromId(nextFrom);
-                          runCompareVersions(versionModalTour.id, nextFrom, compareToId);
-                        }}
-                      >
-                        {(versionModalTour.versions || []).map(v => {
-                          const labelMap = { draft: 'Bản nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
-                          return (
-                            <option key={v.id} value={String(v.id)}>
-                              Gốc: v{v.versionNo} ({labelMap[v.status] || 'Bản nháp'})
-                            </option>
-                          );
-                        })}
-                      </select>
-                      <span style={{ fontWeight: '700', color: 'var(--color-charcoal-500)' }}>→</span>
-                      <select
-                        className="form-select form-select-sm"
-                        style={{ width: 'auto' }}
-                        value={compareToId}
-                        onChange={(e) => {
-                          const nextTo = e.target.value;
-                          setCompareToId(nextTo);
-                          runCompareVersions(versionModalTour.id, compareFromId, nextTo);
-                        }}
-                      >
-                        {(versionModalTour.versions || []).map(v => {
-                          const labelMap = { draft: 'Bản nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
-                          return (
-                            <option key={v.id} value={String(v.id)}>
-                              Đích: v{v.versionNo} ({labelMap[v.status] || 'Bản nháp'})
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-                  </div>
+            <div className="modal-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '20px', background: '#FAF8F6' }}>
+              {(() => {
+                const allVersions = (versionModalTour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
+                const nowMs = Date.now();
+                const liveVersion = allVersions.find(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs);
+                const liveVersionId = liveVersion?.id ?? null;
 
-                  {loadingDiff ? (
-                    <div style={{ fontSize: '0.82rem', color: 'var(--color-charcoal-500)' }}>Đang tính toán thay đổi giữa 2 phiên bản…</div>
-                  ) : versionDiff ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <div style={{ padding: '8px 12px', background: '#FAF7F2', borderRadius: '6px', fontSize: '0.82rem', color: 'var(--color-charcoal-800)', fontWeight: '600' }}>
-                        {versionDiff.summary}
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-                        {(versionDiff.addedStops || []).length > 0 && (
-                          <div style={{ padding: '8px 10px', background: '#F0FDF4', borderRadius: '6px', border: '1px solid #BBF7D0', fontSize: '0.78rem' }}>
-                            <strong style={{ color: '#166534', display: 'block', marginBottom: '4px' }}>+ Trạm thêm mới ({versionDiff.addedStops.length}):</strong>
-                            {versionDiff.addedStops.map(s => (
-                              <div key={s.artifactId} style={{ color: '#14532D', fontWeight: '600' }}>• Trạm {s.orderNo}: {s.artifactName}</div>
-                            ))}
+                const getVersionBadge = (v) => {
+                  if (v.status === 'approved') {
+                    if (v.id === liveVersionId) {
+                      return { text: 'Đang công khai', bg: '#ECFDF3', color: '#027A48', border: '#ABEFC6' };
+                    }
+                    if (v.publicAt && new Date(v.publicAt).getTime() > nowMs) {
+                      return { text: 'Hẹn giờ công bố', bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' };
+                    }
+                    return { text: 'Bản cũ lưu trữ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
+                  }
+                  if (v.status === 'submitted') return { text: 'Chờ phê duyệt', bg: '#FFFAEB', color: '#B54708', border: '#FEDF89' };
+                  if (v.status === 'rejected') return { text: 'Bị từ chối', bg: '#FEF3F2', color: '#B42318', border: '#FECDCA' };
+                  return { text: 'Bản nháp', bg: '#F8FAFC', color: '#475569', border: '#E2E8F0' };
+                };
+
+                const addedCount = (versionDiff?.addedStops || []).length;
+                const removedCount = (versionDiff?.removedStops || []).length;
+                const reorderedCount = (versionDiff?.reorderedStops || []).length;
+                const minutesDelta = versionDiff?.estimatedMinutesDelta ?? 0;
+                const hasStopChanges = addedCount > 0 || removedCount > 0 || reorderedCount > 0;
+                const contentChanges = [
+                  versionDiff?.titleChanged ? 'tiêu đề' : null,
+                  versionDiff?.descriptionChanged ? 'mô tả' : null
+                ].filter(Boolean);
+
+                return (
+                  <>
+                    {/* Khu vực 1: Đối chiếu 2 phiên bản */}
+                    {allVersions.length >= 2 && (
+                      <section style={{ background: '#FFFFFF', border: '1px solid #E7DDD5', borderRadius: '12px', padding: '16px 18px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '14px', paddingBottom: '12px', borderBottom: '1px solid #F1E9E2' }}>
+                          <div>
+                            <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: '#2C1810' }}>
+                              So sánh thay đổi giữa 2 phiên bản
+                            </h4>
+                            <p style={{ margin: '2px 0 0', fontSize: '0.76rem', color: '#7A6860' }}>
+                              Chọn 2 phiên bản để xem điểm dừng và thời lượng thay đổi.
+                            </p>
                           </div>
-                        )}
-                        {(versionDiff.removedStops || []).length > 0 && (
-                          <div style={{ padding: '8px 10px', background: '#FEF2F2', borderRadius: '6px', border: '1px solid #FECACA', fontSize: '0.78rem' }}>
-                            <strong style={{ color: '#991B1B', display: 'block', marginBottom: '4px' }}>- Trạm đã xóa ({versionDiff.removedStops.length}):</strong>
-                            {versionDiff.removedStops.map(s => (
-                              <div key={s.artifactId} style={{ color: '#7F1D1D', fontWeight: '600' }}>• {s.artifactName}</div>
-                            ))}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <select
+                              className="form-select form-select-sm"
+                              style={{ width: 'auto', fontSize: '0.8rem' }}
+                              value={compareFromId}
+                              onChange={(e) => {
+                                const nextFrom = e.target.value;
+                                setCompareFromId(nextFrom);
+                                runCompareVersions(versionModalTour.id, nextFrom, compareToId);
+                              }}
+                            >
+                              {allVersions.slice().reverse().map(v => (
+                                <option key={v.id} value={String(v.id)}>
+                                  Bản gốc: v{v.versionNo} ({getVersionBadge(v).text})
+                                </option>
+                              ))}
+                            </select>
+                            <span style={{ fontWeight: '700', color: '#9A887E' }}>→</span>
+                            <select
+                              className="form-select form-select-sm"
+                              style={{ width: 'auto', fontSize: '0.8rem' }}
+                              value={compareToId}
+                              onChange={(e) => {
+                                const nextTo = e.target.value;
+                                setCompareToId(nextTo);
+                                runCompareVersions(versionModalTour.id, compareFromId, nextTo);
+                              }}
+                            >
+                              {allVersions.slice().reverse().map(v => (
+                                <option key={v.id} value={String(v.id)}>
+                                  So sánh: v{v.versionNo} ({getVersionBadge(v).text})
+                                </option>
+                              ))}
+                            </select>
                           </div>
-                        )}
-                        {(versionDiff.reorderedStops || []).length > 0 && (
-                          <div style={{ padding: '8px 10px', background: '#FFFBEB', borderRadius: '6px', border: '1px solid #FDE68A', fontSize: '0.78rem' }}>
-                            <strong style={{ color: '#92400E', display: 'block', marginBottom: '4px' }}>⇄ Đổi thứ tự ({versionDiff.reorderedStops.length}):</strong>
-                            {versionDiff.reorderedStops.map(s => (
-                              <div key={s.artifactId} style={{ color: '#78350F', fontWeight: '600' }}>• {s.artifactName}: #{s.fromOrderNo} → #{s.toOrderNo}</div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>Hãy chọn 2 phiên bản khác nhau để đối chiếu sự thay đổi.</div>
-                  )}
-                </div>
-              )}
-
-              {/* Khu vực 2: Danh sách toàn bộ lịch sử phiên bản */}
-              <div>
-                <strong style={{ display: 'block', fontSize: '0.9rem', color: 'var(--color-charcoal-900)', marginBottom: '10px' }}>
-                  Danh sách Lịch sử Phiên bản ({(versionModalTour.versions || []).length})
-                </strong>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {(versionModalTour.versions || [])
-                    .slice()
-                    .sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0))
-                    .map(v => {
-                      const statusMap = {
-                        draft: { text: 'Bản nháp', bg: '#F1F5F9', color: '#475569' },
-                        submitted: { text: 'Chờ Giám tuyển duyệt', bg: '#FEF3C7', color: '#B45309' },
-                        approved: { text: 'Đã phê duyệt', bg: '#DCFCE7', color: '#166534' },
-                        rejected: { text: 'Bị từ chối', bg: '#FEE2E2', color: '#991B1B' }
-                      };
-                      const st = statusMap[v.status] || { text: v.status, bg: '#F1F5F9', color: '#475569' };
-                      const stopNames = (v.items || [])
-                        .slice()
-                        .sort((a, b) => a.orderNo - b.orderNo)
-                        .map(i => museumArtifacts.find(a => a.id === i.artifactId)?.name || `Hiện vật #${i.artifactId}`);
-
-                      return (
-                        <div
-                          key={v.id}
-                          style={{
-                            padding: '14px 16px',
-                            borderRadius: '10px',
-                            background: '#FFFFFF',
-                            border: '1px solid var(--color-paper-border)',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '8px'
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                              <span style={{ fontWeight: '800', fontSize: '0.92rem', color: 'var(--color-burgundy-900)' }}>
-                                Phiên bản v{v.versionNo}
-                              </span>
-                              <span style={{ fontSize: '0.73rem', fontWeight: '700', padding: '2px 9px', borderRadius: '12px', background: st.bg, color: st.color }}>
-                                {st.text}
-                              </span>
-                              <span style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-600)' }}>
-                                {v.estimatedMinutes} phút · {(v.items || []).length} trạm dừng
-                              </span>
-                              {v.publicAt && (
-                                <span style={{ fontSize: '0.73rem', color: '#1D4ED8', fontWeight: '600' }}>
-                                  Công bố: {formatCurationDate(v.publicAt)}
-                                </span>
-                              )}
-                            </div>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              {v.status === 'draft' && (
-                                <button
-                                  type="button"
-                                  className="btn btn-primary btn-sm"
-                                  onClick={async () => {
-                                    await submitTourVersion(v.id);
-                                    setVersionModalTour(null);
-                                  }}
-                                >
-                                  <Send size={12} /> Gửi duyệt v{v.versionNo}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                title="Nhân bản phiên bản này sang bản nháp mới để chỉnh sửa"
-                                onClick={async () => {
-                                  await createTourVersionDraft(versionModalTour.id, v.id);
-                                  setVersionModalTour(null);
-                                }}
-                              >
-                                <Copy size={12} /> Nhân bản sang bản nháp mới
-                              </button>
-                            </div>
-                          </div>
-
-                          <div style={{ fontSize: '0.82rem', color: 'var(--color-charcoal-800)' }}>
-                            <strong>{v.title}</strong> — {v.description || 'Không có mô tả.'}
-                          </div>
-
-                          {stopNames.length > 0 && (
-                            <div style={{ fontSize: '0.76rem', color: 'var(--color-charcoal-600)' }}>
-                              <strong>Lộ trình:</strong> {stopNames.map((n, idx) => `${idx + 1}. ${n}`).join('  →  ')}
-                            </div>
-                          )}
-
-                          {v.reviewNote && (
-                            <div style={{
-                              marginTop: '4px',
-                              padding: '8px 12px',
-                              borderRadius: '6px',
-                              background: v.status === 'rejected' ? '#FEF2F2' : '#F8FAFC',
-                              border: `1px solid ${v.status === 'rejected' ? '#FECACA' : 'var(--color-paper-border)'}`,
-                              fontSize: '0.78rem',
-                              color: v.status === 'rejected' ? '#991B1B' : 'var(--color-charcoal-700)'
-                            }}>
-                              <strong>Phản hồi Giám tuyển:</strong> {v.reviewNote}
-                            </div>
-                          )}
                         </div>
-                      );
-                    })}
-                </div>
-              </div>
+
+                        {loadingDiff ? (
+                          <div style={{ fontSize: '0.82rem', color: '#7A6860', padding: '8px 0' }}>Đang so sánh dữ liệu giữa 2 phiên bản…</div>
+                        ) : versionDiff ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                              <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#FAF7F5', border: '1px solid #EDE2DC' }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#7A6860', textTransform: 'uppercase' }}>Thời lượng</div>
+                                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: minutesDelta === 0 ? '#2C1810' : (minutesDelta > 0 ? '#166534' : '#B45309'), marginTop: '3px' }}>
+                                  {minutesDelta === 0
+                                    ? `Không đổi (${versionDiff.toEstimatedMinutes} phút)`
+                                    : `${versionDiff.fromEstimatedMinutes} → ${versionDiff.toEstimatedMinutes} phút (${minutesDelta > 0 ? `+${minutesDelta}` : minutesDelta} phút)`}
+                                </div>
+                              </div>
+                              <div style={{ padding: '10px 12px', borderRadius: '8px', background: addedCount > 0 ? '#ECFDF3' : '#FAF7F5', border: `1px solid ${addedCount > 0 ? '#ABEFC6' : '#EDE2DC'}` }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#7A6860', textTransform: 'uppercase' }}>Trạm thêm mới</div>
+                                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: addedCount > 0 ? '#027A48' : '#2C1810', marginTop: '3px' }}>
+                                  {addedCount > 0 ? `+${addedCount} trạm` : 'Không có'}
+                                </div>
+                              </div>
+                              <div style={{ padding: '10px 12px', borderRadius: '8px', background: removedCount > 0 ? '#FEF3F2' : '#FAF7F5', border: `1px solid ${removedCount > 0 ? '#FECDCA' : '#EDE2DC'}` }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#7A6860', textTransform: 'uppercase' }}>Trạm đã gỡ</div>
+                                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: removedCount > 0 ? '#B42318' : '#2C1810', marginTop: '3px' }}>
+                                  {removedCount > 0 ? `-${removedCount} trạm` : 'Không có'}
+                                </div>
+                              </div>
+                              <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#FAF7F5', border: '1px solid #EDE2DC' }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#7A6860', textTransform: 'uppercase' }}>Nội dung mô tả</div>
+                                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: contentChanges.length > 0 ? '#1D4ED8' : '#2C1810', marginTop: '3px' }}>
+                                  {contentChanges.length > 0 ? `Đã sửa ${contentChanges.join(' & ')}` : 'Không đổi'}
+                                </div>
+                              </div>
+                            </div>
+
+                            {hasStopChanges ? (
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                                {addedCount > 0 && (
+                                  <div style={{ padding: '10px 12px', background: '#ECFDF3', borderRadius: '8px', border: '1px solid #ABEFC6', fontSize: '0.8rem' }}>
+                                    <strong style={{ color: '#027A48', display: 'block', marginBottom: '6px' }}>Trạm thêm mới ({addedCount})</strong>
+                                    {versionDiff.addedStops.map(s => (
+                                      <div key={s.artifactId} style={{ color: '#065F46', fontWeight: '600', padding: '2px 0' }}>+ Trạm {s.orderNo}: {s.artifactName}</div>
+                                    ))}
+                                  </div>
+                                )}
+                                {removedCount > 0 && (
+                                  <div style={{ padding: '10px 12px', background: '#FEF3F2', borderRadius: '8px', border: '1px solid #FECDCA', fontSize: '0.8rem' }}>
+                                    <strong style={{ color: '#B42318', display: 'block', marginBottom: '6px' }}>Trạm đã gỡ ({removedCount})</strong>
+                                    {versionDiff.removedStops.map(s => (
+                                      <div key={s.artifactId} style={{ color: '#7F1D1D', fontWeight: '600', padding: '2px 0' }}>− {s.artifactName}</div>
+                                    ))}
+                                  </div>
+                                )}
+                                {reorderedCount > 0 && (
+                                  <div style={{ padding: '10px 12px', background: '#FFFAEB', borderRadius: '8px', border: '1px solid #FEDF89', fontSize: '0.8rem' }}>
+                                    <strong style={{ color: '#B54708', display: 'block', marginBottom: '6px' }}>Thay đổi thứ tự ({reorderedCount})</strong>
+                                    {versionDiff.reorderedStops.map(s => (
+                                      <div key={s.artifactId} style={{ color: '#78350F', fontWeight: '600', padding: '2px 0' }}>⇄ {s.artifactName}: vị trí {s.fromOrderNo} → {s.toOrderNo}</div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: '0.8rem', color: '#7A6860', padding: '8px 12px', background: '#FAF7F5', borderRadius: '8px' }}>
+                                Danh sách và thứ tự các trạm dừng giữ nguyên giữa 2 phiên bản.
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '0.8rem', color: '#7A6860' }}>Hãy chọn 2 phiên bản khác nhau để so sánh sự thay đổi.</div>
+                        )}
+                      </section>
+                    )}
+
+                    {/* Khu vực 2: Danh sách toàn bộ lịch sử phiên bản */}
+                    <section>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                        <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: '#2C1810' }}>
+                          Danh sách phiên bản ({allVersions.length})
+                        </h4>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        {allVersions.map(v => {
+                          const st = getVersionBadge(v);
+                          const isLive = v.id === liveVersionId;
+                          const stopNames = (v.items || [])
+                            .slice()
+                            .sort((a, b) => a.orderNo - b.orderNo)
+                            .map(i => museumArtifacts.find(a => a.id === i.artifactId)?.name || `Hiện vật #${i.artifactId}`);
+
+                          return (
+                            <article
+                              key={v.id}
+                              style={{
+                                padding: '16px 18px',
+                                borderRadius: '12px',
+                                background: '#FFFFFF',
+                                border: isLive ? '1.5px solid #ABEFC6' : '1px solid #E7DDD5',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '10px'
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                  <span style={{ fontWeight: '800', fontSize: '0.95rem', color: '#2C1810' }}>
+                                    Phiên bản v{v.versionNo}
+                                  </span>
+                                  <span style={{ fontSize: '0.73rem', fontWeight: '700', padding: '2px 10px', borderRadius: '999px', background: st.bg, color: st.color, border: `1px solid ${st.border}` }}>
+                                    {st.text}
+                                  </span>
+                                  <span style={{ fontSize: '0.78rem', color: '#6B564D' }}>
+                                    · {v.estimatedMinutes} phút · {(v.items || []).length} trạm dừng
+                                  </span>
+                                  {v.publicAt && (
+                                    <span style={{ fontSize: '0.75rem', color: '#7A6860' }}>
+                                      · Công bố: {formatCurationDate(v.publicAt)}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                  {v.status === 'draft' && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      onClick={async () => {
+                                        await submitTourVersion(v.id);
+                                        setVersionModalTour(null);
+                                      }}
+                                    >
+                                      <Send size={12} /> Gửi duyệt
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    title="Tạo bản nháp mới sao chép từ phiên bản này"
+                                    onClick={async () => {
+                                      await createTourVersionDraft(versionModalTour.id, v.id);
+                                      setVersionModalTour(null);
+                                    }}
+                                  >
+                                    <Copy size={12} /> Tạo bản nháp từ v{v.versionNo}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div>
+                                <div style={{ fontSize: '0.86rem', fontWeight: '700', color: '#2C1810', marginBottom: '3px' }}>
+                                  {v.title}
+                                </div>
+                                <p style={{
+                                  margin: 0,
+                                  fontSize: '0.8rem',
+                                  color: '#5C4A42',
+                                  lineHeight: 1.5,
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden'
+                                }}>
+                                  {v.description || 'Chưa có mô tả.'}
+                                </p>
+                              </div>
+
+                              {stopNames.length > 0 && (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                                  <span style={{ fontSize: '0.74rem', fontWeight: '700', color: '#7A6860', marginRight: '2px' }}>Lộ trình:</span>
+                                  {stopNames.map((name, idx) => (
+                                    <React.Fragment key={`${v.id}-${idx}`}>
+                                      <span style={{ fontSize: '0.75rem', fontWeight: '600', padding: '3px 9px', borderRadius: '6px', background: '#FAF7F5', border: '1px solid #EDE2DC', color: '#3E2E26' }}>
+                                        {idx + 1}. {name}
+                                      </span>
+                                      {idx < stopNames.length - 1 && <span style={{ fontSize: '0.75rem', color: '#B0A095' }}>→</span>}
+                                    </React.Fragment>
+                                  ))}
+                                </div>
+                              )}
+
+                              {v.reviewNote && (
+                                <div style={{
+                                  padding: '8px 12px',
+                                  borderRadius: '8px',
+                                  background: v.status === 'rejected' ? '#FEF3F2' : '#FAF7F5',
+                                  borderLeft: `3px solid ${v.status === 'rejected' ? '#DC2626' : '#C4A482'}`,
+                                  fontSize: '0.78rem',
+                                  color: v.status === 'rejected' ? '#991B1B' : '#5C4A42'
+                                }}>
+                                  <strong>Nhận xét Giám tuyển:</strong> {v.reviewNote}
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  </>
+                );
+              })()}
             </div>
 
             <div className="modal-footer">
