@@ -23,6 +23,7 @@ import {
   Tag,
   Send,
   Copy,
+  Pencil,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -652,7 +653,7 @@ export default function TourManager() {
                             }
                           }}
                         >
-                          <Copy size={12} /> {draftVersion ? 'Mở bản nháp' : 'Tạo bản nháp mới'}
+                          {draftVersion ? <Pencil size={12} /> : <Copy size={12} />} {draftVersion ? 'Mở bản nháp' : 'Tạo bản nháp mới'}
                         </button>
                       )}
                       {draftVersion && (
