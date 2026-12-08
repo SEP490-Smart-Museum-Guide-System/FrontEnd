@@ -15,10 +15,10 @@ import {
   Eye,
   Edit2,
   EyeOff,
-  Award,
+  CheckCircle2,
+  Crown,
   Grid,
   List,
-  Volume2,
   Images,
   Globe
 } from 'lucide-react';
@@ -45,10 +45,10 @@ export default function ArtifactList({ onOpenAIStudio }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGallery, setSelectedGallery] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
-  const [filterTreasureOnly, setFilterTreasureOnly] = useState(false);
+  const [selectedAccessLevel, setSelectedAccessLevel] = useState('all');
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
   const [showFilters, setShowFilters] = useState(false);
-  const activeFilterCount = (selectedGallery !== 'all' ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (filterTreasureOnly ? 1 : 0);
+  const activeFilterCount = (selectedGallery !== 'all' ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (selectedAccessLevel !== 'all' ? 1 : 0);
 
   // Modals state
   const [selectedArtifact, setSelectedArtifact] = useState(null);
@@ -68,8 +68,9 @@ export default function ArtifactList({ onOpenAIStudio }) {
     if (selectedStatus !== 'all' && artifactReviewStatus(art.id) !== selectedStatus) {
       return false;
     }
-    if (filterTreasureOnly && !art.isNationalTreasure) {
-      return false;
+    if (selectedAccessLevel !== 'all') {
+      const level = (art.accessLevel || 'free').toLowerCase();
+      if (level !== selectedAccessLevel) return false;
     }
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
@@ -86,9 +87,15 @@ export default function ArtifactList({ onOpenAIStudio }) {
   // Unique galleries list for filter
   const galleryList = Array.from(new Set(scopedArtifacts.map(a => a.galleryName))).filter(Boolean);
 
-  const totalTreasureCount = scopedArtifacts.filter(a => a.isNationalTreasure).length;
+  const totalPublishedCount = scopedArtifacts.filter(a => a.isActive !== false && artifactReviewStatus(a.id) === 'published').length;
   const total3DCount = scopedArtifacts.filter(a => a.has3DModel).length;
-  const totalScans = null;
+
+  function formatShortDate(value) {
+    if (!value) return '';
+    const ts = Date.parse(value);
+    if (!Number.isFinite(ts)) return '';
+    return new Date(ts).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
 
   function visibilityAction(art) {
     if (currentRole !== 'administrator') return null;
@@ -151,11 +158,11 @@ export default function ArtifactList({ onOpenAIStudio }) {
 
         <div className="stat-card stat-card-gold">
           <div className="stat-icon-wrapper">
-            <Award size={24} />
+            <CheckCircle2 size={24} />
           </div>
           <div>
-            <div className="stat-value">{totalTreasureCount}</div>
-            <div className="stat-label">Bảo vật Quốc gia</div>
+            <div className="stat-value">{totalPublishedCount}</div>
+            <div className="stat-label">Đã duyệt &amp; xuất bản</div>
           </div>
         </div>
 
@@ -166,16 +173,6 @@ export default function ArtifactList({ onOpenAIStudio }) {
           <div>
             <div className="stat-value">{total3DCount}</div>
             <div className="stat-label">Mô hình 3D tương tác (AR)</div>
-          </div>
-        </div>
-
-        <div className="stat-card stat-card-green">
-          <div className="stat-icon-wrapper">
-            <QrCode size={24} />
-          </div>
-          <div>
-            <div className="stat-value">{totalScans?.toLocaleString() ?? '—'}</div>
-            <div className="stat-label">Lượt quét QR ghi nhận</div>
           </div>
         </div>
       </div>
@@ -236,16 +233,18 @@ export default function ArtifactList({ onOpenAIStudio }) {
           <div className="filter-panel">
             <div className="filter-panel-row">
               <div className="filter-chip-group">
-                <select
-                  className="form-select form-select-sm"
-                  value={selectedGallery}
-                  onChange={(e) => setSelectedGallery(e.target.value)}
-                >
-                  <option value="all">Tất cả phòng trưng bày</option>
-                  {galleryList.map(g => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </select>
+                {galleryList.length > 0 && (
+                  <select
+                    className="form-select form-select-sm"
+                    value={selectedGallery}
+                    onChange={(e) => setSelectedGallery(e.target.value)}
+                  >
+                    <option value="all">Tất cả phòng trưng bày</option>
+                    {galleryList.map(g => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                )}
 
                 <select
                   className="form-select form-select-sm"
@@ -256,21 +255,22 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   {Object.entries(artifactReviewLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
                 </select>
 
-                <label className="filter-chip-toggle">
-                  <input
-                    type="checkbox"
-                    checked={filterTreasureOnly}
-                    onChange={(e) => setFilterTreasureOnly(e.target.checked)}
-                  />
-                  <span>⭐ Bảo vật Quốc gia</span>
-                </label>
+                <select
+                  className="form-select form-select-sm"
+                  value={selectedAccessLevel}
+                  onChange={(e) => setSelectedAccessLevel(e.target.value)}
+                >
+                  <option value="all">Tất cả phân hạng</option>
+                  <option value="free">Miễn phí</option>
+                  <option value="premium">Premium (Gói số)</option>
+                </select>
               </div>
 
               {activeFilterCount > 0 && (
                 <button
                   type="button"
                   className="btn-link-reset"
-                  onClick={() => { setSelectedGallery('all'); setSelectedStatus('all'); setFilterTreasureOnly(false); }}
+                  onClick={() => { setSelectedGallery('all'); setSelectedStatus('all'); setSelectedAccessLevel('all'); }}
                 >
                   Xóa bộ lọc
                 </button>
@@ -288,8 +288,8 @@ export default function ArtifactList({ onOpenAIStudio }) {
               <thead>
                 <tr>
                   <th style={{ width: '80px' }}>Ảnh</th>
-                  <th>Tên hiện vật & Mã định danh</th>
-                  <th>Vị trí trưng bày</th>
+                  <th>Tên hiện vật &amp; Mã định danh</th>
+                  <th>Phân hạng &amp; Hiển thị</th>
                   <th>Chủ đề hiện vật</th>
                   <th style={{ textAlign: 'center' }}>Tính năng số</th>
                   <th style={{ minWidth: '205px', whiteSpace: 'nowrap' }}>Kiểm duyệt nội dung</th>
@@ -356,9 +356,6 @@ export default function ArtifactList({ onOpenAIStudio }) {
                           >
                             {art.name}
                           </button>
-                          {art.isNationalTreasure && (
-                            <span className="badge-status badge-treasure" style={{ fontSize: '0.65rem' }}>Bảo vật QG</span>
-                          )}
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)', marginTop: '2px', display: 'flex', gap: '8px' }}>
                           <span>Mã: <code style={{ color: 'var(--color-charcoal-800)' }}>{art.code}</code></span>
@@ -367,11 +364,47 @@ export default function ArtifactList({ onOpenAIStudio }) {
                         </div>
                       </td>
 
-                      {/* Location */}
+                      {/* Access Level & Visibility */}
                       <td>
-                        <div style={{ fontSize: '0.8125rem', fontWeight: '500' }}>{art.galleryName}</div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)' }}>
-                          {art.buildingName} — {art.floorName}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          {(art.accessLevel || 'free').toLowerCase() === 'premium' ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '0.72rem',
+                                fontWeight: '700',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: '#FEF3C7',
+                                color: '#92400E',
+                                border: '1px solid #FDE68A'
+                              }}
+                            >
+                              <Crown size={11} /> Premium
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                fontSize: '0.72rem',
+                                fontWeight: '600',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: '#F1F5F9',
+                                color: '#475569',
+                                border: '1px solid #E2E8F0'
+                              }}
+                            >
+                              Miễn phí
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--color-charcoal-500)', marginTop: '4px' }}>
+                          {art.isActive === false ? 'Đang ẩn' : 'Đang hiển thị'}
+                          {formatShortDate(art.createdAt) ? ` · ${formatShortDate(art.createdAt)}` : ''}
                         </div>
                       </td>
 
@@ -520,8 +553,14 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
                 <div style={{ position: 'absolute', top: '12px', left: '12px', display: 'flex', gap: '6px' }}>
-                  {art.isNationalTreasure && (
-                    <span className="badge-status badge-treasure">⭐ Bảo vật QG</span>
+                  {(art.accessLevel || 'free').toLowerCase() === 'premium' ? (
+                    <span className="badge-status badge-treasure" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Crown size={11} /> Premium
+                    </span>
+                  ) : (
+                    <span className="badge-status" style={{ background: 'rgba(255,255,255,0.9)', color: '#334155' }}>
+                      Miễn phí
+                    </span>
                   )}
                 </div>
                 <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
