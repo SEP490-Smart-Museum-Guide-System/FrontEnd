@@ -388,48 +388,61 @@ export default function TourManager() {
       </div>
 
       {/* Version Status Summary Strip (WF-02 F04) */}
-      {activeSection === 'tours' && statusSummary && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
-            gap: '12px',
-            marginBottom: '22px'
-          }}
-        >
-          {[
-            { label: 'Tổng số tuyến', value: statusSummary.totalTours, sub: `${statusSummary.totalVersions} phiên bản`, color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
-            { label: 'Đang công khai', value: statusSummary.publicCount, sub: 'Khách đang xem', color: '#166534', bg: '#F0FDF4' },
-            { label: 'Chờ Giám tuyển', value: statusSummary.submittedCount, sub: 'Đợi phê duyệt', color: '#B45309', bg: '#FFFBEB' },
-            { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount, sub: 'Đã duyệt lịch', color: '#1D4ED8', bg: '#EFF6FF' },
-            { label: 'Bản nháp', value: statusSummary.draftCount, sub: 'Đang biên tập', color: '#475569', bg: '#F8FAFC' },
-            { label: 'Từ chối', value: statusSummary.rejectedCount, sub: 'Cần hiệu đính', color: '#991B1B', bg: '#FEF2F2' }
-          ].map((stat, idx) => (
-            <div
-              key={idx}
-              style={{
-                padding: '12px 14px',
-                borderRadius: '10px',
-                background: stat.bg,
-                border: '1px solid var(--color-paper-border)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '2px'
-              }}
-            >
-              <span style={{ fontSize: '0.73rem', fontWeight: '600', color: 'var(--color-charcoal-600)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                {stat.label}
-              </span>
-              <span style={{ fontSize: '1.35rem', fontWeight: '800', color: stat.color, lineHeight: 1.2 }}>
-                {stat.value ?? 0}
-              </span>
-              <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>
-                {stat.sub}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+      {activeSection === 'tours' && statusSummary && (() => {
+        const nowMs = Date.now();
+        const computedPublicTours = museumTours.filter(t =>
+          (t.versions || []).some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs)
+          || t.status === 'published'
+        ).length;
+        const totalTours = statusSummary.totalTours ?? museumTours.length;
+        const publicToursCount = (statusSummary.publicCount ?? 0) <= totalTours
+          ? (statusSummary.publicCount ?? 0)
+          : computedPublicTours;
+        const totalVersions = statusSummary.totalVersions ?? museumTours.reduce((sum, t) => sum + (t.versions || []).length, 0);
+
+        return (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gap: '12px',
+              marginBottom: '22px'
+            }}
+          >
+            {[
+              { label: 'Tổng số tuyến', value: totalTours, sub: `Tuyến · tổng ${totalVersions} phiên bản`, color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
+              { label: 'Tuyến đang công khai', value: `${publicToursCount}/${totalTours}`, sub: 'Tuyến hiển thị cho khách', color: '#166534', bg: '#F0FDF4' },
+              { label: 'Chờ Giám tuyển', value: statusSummary.submittedCount ?? 0, sub: 'Phiên bản đợi phê duyệt', color: '#B45309', bg: '#FFFBEB' },
+              { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, sub: 'Phiên bản đã duyệt lịch', color: '#1D4ED8', bg: '#EFF6FF' },
+              { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, sub: 'Phiên bản đang biên tập', color: '#475569', bg: '#F8FAFC' },
+              { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, sub: 'Phiên bản cần hiệu đính', color: '#991B1B', bg: '#FEF2F2' }
+            ].map((stat, idx) => (
+              <div
+                key={idx}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: stat.bg,
+                  border: '1px solid var(--color-paper-border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px'
+                }}
+              >
+                <span style={{ fontSize: '0.73rem', fontWeight: '600', color: 'var(--color-charcoal-600)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  {stat.label}
+                </span>
+                <span style={{ fontSize: '1.35rem', fontWeight: '800', color: stat.color, lineHeight: 1.2 }}>
+                  {stat.value}
+                </span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>
+                  {stat.sub}
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Tour List View */}
       {activeSection === 'tours' && loading?.tours && museumTours.length === 0 && (
@@ -568,7 +581,7 @@ export default function TourManager() {
                     {tour.description}
                   </p>
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '0.8125rem', color: 'var(--color-charcoal-700)', background: '#F8F5EE', padding: '12px', borderRadius: '8px', marginBottom: '16px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '0.8125rem', color: 'var(--color-charcoal-700)', background: '#F8F5EE', padding: '12px', borderRadius: '8px', marginBottom: '16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Clock size={14} color="var(--color-burgundy-700)" />
                       <span>{tour.duration}</span>
@@ -577,6 +590,34 @@ export default function TourManager() {
                       <Layers size={14} color="var(--color-burgundy-700)" />
                       <span>{tour.stopsCount} Trạm dừng</span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => openVersionHistory(tour)}
+                      title="Xem danh sách toàn bộ phiên bản của tuyến này"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '1px 8px',
+                        borderRadius: '999px',
+                        background: '#FFFFFF',
+                        border: '1px solid #DFD3C8',
+                        color: 'var(--color-burgundy-800)',
+                        fontSize: '0.75rem',
+                        fontWeight: '700',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Eye size={12} />
+                      <span>
+                        {sortedVersions.length} phiên bản
+                        {sortedVersions.length > 1
+                          ? ` (v${sortedVersions[sortedVersions.length - 1]?.versionNo || 1}–v${sortedVersions[0]?.versionNo || sortedVersions.length})`
+                          : sortedVersions.length === 1
+                            ? ` (v${sortedVersions[0]?.versionNo || 1})`
+                            : ''}
+                      </span>
+                    </button>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
                       <Users size={14} color={(tour.activeVisitorCount || 0) > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
                       <span style={{ fontWeight: (tour.activeVisitorCount || 0) > 0 ? '700' : 'normal', color: (tour.activeVisitorCount || 0) > 0 ? '#15803D' : 'inherit' }}>
@@ -586,7 +627,7 @@ export default function TourManager() {
                   </div>
 
                   <div className="tour-card-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '12px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
-                    <ActionGroup visible={1}>
+                    <ActionGroup visible={2}>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -602,7 +643,7 @@ export default function TourManager() {
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         onClick={() => openVersionHistory(tour)}
                       >
-                        <Eye size={12} /> Lịch sử & So sánh ({(tour.versions || []).length})
+                        <Eye size={12} /> Phiên bản ({sortedVersions.length})
                       </button>
                       {!hasSubmittedVersion && (
                         <button
@@ -733,12 +774,43 @@ export default function TourManager() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Compass size={20} color="var(--color-burgundy-700)" />
-                <h3 className="modal-title font-serif">
-                  {editingTour ? 'Chỉnh sửa tuyến tham quan' : 'Tạo hành trình mới'}
-                </h3>
-              </div>
+              {(() => {
+                const existingVersions = editingTour
+                  ? (editingTour.versions || []).slice().sort((a, b) => (a.versionNo || 0) - (b.versionNo || 0))
+                  : [];
+                const draftVer = existingVersions.find(v => v.status === 'draft');
+                const maxVerNo = existingVersions.reduce((m, v) => Math.max(m, v.versionNo || 0), 0);
+                const liveVer = existingVersions
+                  .filter(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= Date.now())
+                  .sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0))[0];
+                const versionListLabel = existingVersions.map(v => `v${v.versionNo}`).join(', ');
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <Compass size={20} color="var(--color-burgundy-700)" />
+                      <h3 className="modal-title font-serif" style={{ margin: 0 }}>
+                        {!editingTour
+                          ? 'Tạo hành trình mới (Phiên bản v1)'
+                          : draftVer
+                            ? `Chỉnh sửa bản nháp v${draftVer.versionNo}`
+                            : `Tạo phiên bản mới v${maxVerNo + 1} (Bản nháp)`}
+                      </h3>
+                      {editingTour && (
+                        <span style={{ fontSize: '0.73rem', fontWeight: '700', padding: '2px 9px', borderRadius: '999px', background: '#F5EDE8', color: '#6F221F' }}>
+                          Hiện có {existingVersions.length} phiên bản ({versionListLabel || 'v1'})
+                        </span>
+                      )}
+                    </div>
+                    {editingTour && (
+                      <span style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-500)', paddingLeft: '28px' }}>
+                        {liveVer
+                          ? `Bản đang công khai: v${liveVer.versionNo} · Chỉnh sửa này chỉ áp dụng cho bản nháp mới, không ảnh hưởng khách đang đi.`
+                          : 'Bản nháp sẽ được lưu riêng để gửi Giám tuyển phê duyệt trước khi công bố.'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
               <button aria-label="Đóng" type="button" onClick={() => setIsCreatingTour(false)} className="dialog-icon-close btn btn-secondary btn-sm">✕</button>
             </div>
 
@@ -1322,7 +1394,15 @@ export default function TourManager() {
               <div className="modal-footer" style={{ flexShrink: 0 }}>
                 <button type="button" onClick={() => setIsCreatingTour(false)} className="btn btn-secondary" disabled={isSubmittingForm}>Hủy</button>
                 <button type="submit" className="btn btn-primary" disabled={isSubmittingForm}>
-                  {isSubmittingForm ? 'Đang lưu…' : (editingTour ? 'Lưu thay đổi' : 'Tạo hành trình')}
+                  {(() => {
+                    if (isSubmittingForm) return 'Đang lưu…';
+                    if (!editingTour) return 'Tạo hành trình (v1)';
+                    const vers = editingTour.versions || [];
+                    const draftVer = vers.find(v => v.status === 'draft');
+                    if (draftVer) return `Lưu bản nháp v${draftVer.versionNo}`;
+                    const maxVerNo = vers.reduce((m, v) => Math.max(m, v.versionNo || 0), 0);
+                    return `Tạo bản nháp v${maxVerNo + 1}`;
+                  })()}
                 </button>
               </div>
             </form>
