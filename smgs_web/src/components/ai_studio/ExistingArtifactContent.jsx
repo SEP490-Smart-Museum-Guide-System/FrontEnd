@@ -10,7 +10,8 @@ import {
   AlertTriangle,
   Clock,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Paperclip
 } from 'lucide-react';
 import { mediaApi } from '../../services/mediaApi';
 
@@ -231,6 +232,14 @@ export default function ExistingArtifactContent({
                               <VolumeX size={12} /> Chưa có audio
                             </span>
                           )
+                        )}
+                        {selectedVersion && (selectedVersion.evidenceFileUrl || selectedVersion.evidenceLocation || selectedVersion.evidenceExcerpt) && (
+                          <span
+                            className="studio-chip studio-chip-ok"
+                            title={[selectedVersion.evidenceFileName, selectedVersion.evidenceLocation].filter(Boolean).join(' · ') || 'Có tài liệu chứng minh nguồn'}
+                          >
+                            <Paperclip size={12} /> Có tài liệu nguồn
+                          </span>
                         )}
                       </div>
                     </div>

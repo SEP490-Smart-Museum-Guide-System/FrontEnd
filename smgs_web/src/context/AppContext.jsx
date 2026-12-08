@@ -273,7 +273,19 @@ function DataProvider({ children, session, login, endSession }) {
   const deleteArtifact = id => mutate(() => backend(`artifacts/${requireId(id)}`, { method: 'DELETE' }), 'Đã xóa hiện vật.');
   const downloadArtifactQr = (id, name) => mutate(() => downloadArtifactQrImageApi(requireId(id), name), 'Đã tải mã QR.');
   const regenerateArtifactQr = id => mutate(() => regenerateArtifactQrApi(requireId(id)), 'Đã tạo lại mã QR.');
-  const submitToCuration = (item, options) => mutate(() => submitArtifactContentApi(requireId(item.targetArtifactId), { languageCode: item.languageCode || 'vi', title: item.title, description: item.proposedContent || item.content || '', ...(item.narrationText ? { narrationText: item.narrationText } : {}), ...(item.audioUrl ? { audioUrl: item.audioUrl } : {}), submissionId: item.submissionId, isAiGenerated: item.isAiGenerated ?? true }), 'Đã gửi bản thảo lên máy chủ.', options);
+  const submitToCuration = (item, options) => mutate(() => submitArtifactContentApi(requireId(item.targetArtifactId), {
+    languageCode: item.languageCode || 'vi',
+    title: item.title,
+    description: item.proposedContent || item.content || '',
+    ...(item.narrationText ? { narrationText: item.narrationText } : {}),
+    ...(item.audioUrl ? { audioUrl: item.audioUrl } : {}),
+    ...(item.evidenceFileUrl ? { evidenceFileUrl: item.evidenceFileUrl } : {}),
+    ...(item.evidenceFileName ? { evidenceFileName: item.evidenceFileName } : {}),
+    ...(item.evidenceLocation ? { evidenceLocation: item.evidenceLocation } : {}),
+    ...(item.evidenceExcerpt ? { evidenceExcerpt: item.evidenceExcerpt } : {}),
+    submissionId: item.submissionId,
+    isAiGenerated: item.isAiGenerated ?? true,
+  }), 'Đã gửi bản thảo lên máy chủ.', options);
   const approveCurationItem = (id, note, publicAt = null) => {
     const item = curationQueue.find(x => x.id === id || x.backendId === id);
     if (item && item.type === 'new_tour') {

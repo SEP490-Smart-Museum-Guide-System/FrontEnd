@@ -14,13 +14,15 @@ import {
   AlertCircle,
   ShieldCheck,
   Trash2,
-  Search
+  Search,
+  Paperclip
 } from 'lucide-react';
 import { useApp, resolveSubmitterName, formatCurationDate } from '../../context/AppContext';
 import { backend } from '../../services/backend';
 import { getCurationContentByIdApi } from '../../services/curationApi';
 import { mediaApi } from '../../services/mediaApi';
 import { findContentWarnings, inappropriateContentWarning } from '../../utils/contentModeration';
+import EvidenceViewer from '../common/EvidenceViewer';
 import './curation.css';
 
 const itemMeta = (item) => item.type === 'new_tour'
@@ -245,6 +247,11 @@ export default function CurationCenter() {
             ...prev,
             title: res.data.title || prev.title,
             proposedContent: res.data.description || prev.proposedContent,
+            audioUrl: res.data.audioUrl ?? prev.audioUrl,
+            evidenceFileUrl: res.data.evidenceFileUrl ?? prev.evidenceFileUrl,
+            evidenceFileName: res.data.evidenceFileName ?? prev.evidenceFileName,
+            evidenceLocation: res.data.evidenceLocation ?? prev.evidenceLocation,
+            evidenceExcerpt: res.data.evidenceExcerpt ?? prev.evidenceExcerpt,
             feedback: res.data.reviewNote || prev.feedback,
             status: res.data.status || prev.status,
             versionNo: res.data.versionNo ?? prev.versionNo
@@ -525,6 +532,22 @@ export default function CurationCenter() {
                             border: `1px solid ${item.languageCode?.toLowerCase() === 'en' ? '#BFDBFE' : '#CBD5E1'}`
                           }}>
                             {item.languageCode?.toUpperCase()}
+                          </span>
+                        )}
+                        {item.type !== 'new_tour' && (item.evidenceFileUrl || item.evidenceLocation || item.evidenceExcerpt) && (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontSize: '0.68rem',
+                            fontWeight: '700',
+                            padding: '1px 7px',
+                            borderRadius: '999px',
+                            background: '#ECFDF5',
+                            color: '#166534',
+                            border: '1px solid #BBF7D0'
+                          }}>
+                            <Paperclip size={11} /> Có tài liệu nguồn
                           </span>
                         )}
                         {false && (
@@ -1044,7 +1067,16 @@ export default function CurationCenter() {
                   )}
                 </div>
               ) : (
-                <div>
+                <div style={{ display: 'grid', gap: '16px' }}>
+                  <EvidenceViewer
+                    fileUrl={selected.evidenceFileUrl || ''}
+                    fileName={selected.evidenceFileName || ''}
+                    location={selected.evidenceLocation || ''}
+                    excerpt={selected.evidenceExcerpt || ''}
+                    defaultOpen={Boolean(selected.evidenceFileUrl)}
+                    showMissingWarning
+                    title="Tài liệu chứng minh nguồn gốc & đối chiếu (Evidence)"
+                  />
                   <div style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',

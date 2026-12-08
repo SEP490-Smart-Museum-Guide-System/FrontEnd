@@ -20,6 +20,7 @@ import { createSpeechPreview } from '../../services/speechPreviewApi.js';
 import { findContentWarnings, inappropriateContentWarning } from '../../utils/contentModeration';
 import NarrationPreview from './NarrationPreview';
 import ExistingArtifactContent from './ExistingArtifactContent';
+import EvidenceAttachmentPanel from './EvidenceAttachmentPanel';
 
 const DRAFT_LANGUAGES = [
   { code: 'vi', label: 'Tiếng Việt', shortLabel: 'VI' },
@@ -61,8 +62,32 @@ function nextValidQuizCount(remaining) {
   return 1;
 }
 
-async function sendNarration({ artifact, languageCode, title, output, narrationAudio, existingAudioUrl = null, submissionAttempt, submitToCuration, isAiGenerated }) {
-  const fingerprint = JSON.stringify([artifact.id, languageCode, title.trim(), output, existingAudioUrl || '']);
+async function sendNarration({
+  artifact,
+  languageCode,
+  title,
+  output,
+  narrationAudio,
+  existingAudioUrl = null,
+  evidence = null,
+  submissionAttempt,
+  submitToCuration,
+  isAiGenerated,
+}) {
+  const evidenceFileUrl = evidence?.evidenceFileUrl || '';
+  const evidenceFileName = evidence?.evidenceFileName || '';
+  const evidenceLocation = evidence?.evidenceLocation || '';
+  const evidenceExcerpt = evidence?.evidenceExcerpt || '';
+  const fingerprint = JSON.stringify([
+    artifact.id,
+    languageCode,
+    title.trim(),
+    output,
+    existingAudioUrl || '',
+    evidenceFileUrl,
+    evidenceLocation,
+    evidenceExcerpt,
+  ]);
   if (submissionAttempt.current[languageCode]?.fingerprint !== fingerprint || submissionAttempt.current[languageCode]?.audioBlob !== narrationAudio) {
     submissionAttempt.current[languageCode] = { fingerprint, audioBlob: narrationAudio, id: crypto.randomUUID(), audio: null };
   }
@@ -80,7 +105,20 @@ async function sendNarration({ artifact, languageCode, title, output, narrationA
     attempt.audio = uploadedAudio;
   }
   const resolvedAudioUrl = uploadedAudio?.fileUrl || existingAudioUrl || undefined;
-  const result = await submitToCuration({ targetArtifactId: artifact.id, title: title.trim(), proposedContent: output, narrationText: output, audioUrl: resolvedAudioUrl, languageCode, submissionId: attempt.id, isAiGenerated }, { notifyError: false });
+  const result = await submitToCuration({
+    targetArtifactId: artifact.id,
+    title: title.trim(),
+    proposedContent: output,
+    narrationText: output,
+    audioUrl: resolvedAudioUrl,
+    evidenceFileUrl: evidenceFileUrl || undefined,
+    evidenceFileName: evidenceFileName || undefined,
+    evidenceLocation: evidenceLocation || undefined,
+    evidenceExcerpt: evidenceExcerpt || undefined,
+    languageCode,
+    submissionId: attempt.id,
+    isAiGenerated,
+  }, { notifyError: false });
   if (result.success) return;
   // A lost response may follow a successful commit. Never delete its audio blindly.
   if (uploadedAudio?.id && !result.outcomeUnknown) {
@@ -197,7 +235,7 @@ function ManualNarrationCard({ artifact, languageCode, draft, disabled, onUpdate
   );
 }
 
-function ManualNarrationWorkspace({ artifact, prefills, submitToCuration, onSubmitted, showToast }) {
+function ManualNarrationWorkspace({ artifact, prefills, resolveEvidence, submitToCuration, onSubmitted, showToast }) {
   const [drafts, setDrafts] = useState(() => ({
     vi: createManualDraft(prefills.vi),
     en: createManualDraft(prefills.en),
@@ -226,7 +264,7 @@ function ManualNarrationWorkspace({ artifact, prefills, submitToCuration, onSubm
     setDrafts(prev => ({ ...prev, [code]: { ...prev[code], ...patch } }));
   }
 
-  async function submitOne(code, { reload = true } = {}) {
+  async function submitOne(code, { reload = true, preResolvedEvidence = undefined } = {}) {
     const draft = drafts[code];
     if (!artifact || draft.status === 'saving' || draft.status === 'sent' || !draft.title.trim() || !draft.output.trim()) {
       return false;
@@ -237,6 +275,9 @@ function ManualNarrationWorkspace({ artifact, prefills, submitToCuration, onSubm
     );
     updateDraft(code, { status: 'saving', error: '' });
     try {
+      const resolvedEvidence = preResolvedEvidence !== undefined
+        ? preResolvedEvidence
+        : (resolveEvidence ? await resolveEvidence() : null);
       await sendNarration({
         artifact,
         languageCode: code,
@@ -244,6 +285,7 @@ function ManualNarrationWorkspace({ artifact, prefills, submitToCuration, onSubm
         output: draft.output,
         narrationAudio: draft.audio,
         existingAudioUrl: canKeepExistingAudio ? draft.prefill.existingAudioUrl : null,
+        evidence: resolvedEvidence,
         submissionAttempt,
         submitToCuration,
         isAiGenerated: false,
@@ -270,8 +312,17 @@ function ManualNarrationWorkspace({ artifact, prefills, submitToCuration, onSubm
     const succeeded = [];
     const failed = [];
     try {
+      let sharedEvidence = null;
+      if (resolveEvidence) {
+        try {
+          sharedEvidence = await resolveEvidence();
+        } catch (evErr) {
+          setBatchError(evErr.message || 'Không tải lên được tệp tài liệu chứng minh.');
+          return;
+        }
+      }
       for (const code of pendingReadyCodes) {
-        const ok = await submitOne(code, { reload: false });
+        const ok = await submitOne(code, { reload: false, preResolvedEvidence: sharedEvidence });
         if (ok) succeeded.push(code);
         else failed.push(code);
       }
@@ -394,15 +445,29 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [currentStep, setCurrentStep] = useState(1);
   const [requestedLanguages, setRequestedLanguages] = useState(['vi', 'en']);
   const [manualPrefills, setManualPrefills] = useState({ vi: null, en: null });
+  const [evidenceState, setEvidenceState] = useState({
+    localFile: null,
+    fileUrl: '',
+    fileName: '',
+    location: '',
+    excerpt: '',
+    fileError: '',
+  });
   const [workspace, setWorkspace] = useState(initialMode === 'quiz' ? 'ai' : 'manual');
   const [serverJob, setServerJob] = useState(null);
   const activeRequest = useRef(null);
   const submissionAttempt = useRef({});
+  const evidenceUploadCache = useRef(new WeakMap());
   const submitLock = useRef(false);
   const applyJobRef = useRef(null);
   const contentHistory = useData(
     artifact ? `studio-content:${artifact.id}` : 'studio-content:none',
     async signal => (artifact ? validateContentHistory(await backend(`artifacts/${artifact.id}/contents/versions`, { signal })) : []),
+    []
+  );
+  const savedDocuments = useData(
+    artifact ? `studio-docs:${artifact.id}` : 'studio-docs:none',
+    async signal => (artifact ? mediaApi(`artifacts/${artifact.id}/media?mediaType=document`, { signal }).catch(() => []) : []),
     []
   );
   const viVersions = contentHistory.data.filter(row => (row.languageCode || '').toLowerCase() === 'vi').sort((a, b) => b.versionNo - a.versionNo);
@@ -584,6 +649,53 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     }, 60);
   }
 
+  function resetEvidence() {
+    setEvidenceState({
+      localFile: null,
+      fileUrl: '',
+      fileName: '',
+      location: '',
+      excerpt: '',
+      fileError: '',
+    });
+  }
+
+  async function ensureEvidencePayload() {
+    if (!artifact) return null;
+    let fileUrl = evidenceState.fileUrl;
+    let fileName = evidenceState.fileName;
+    if (evidenceState.localFile) {
+      const cached = evidenceUploadCache.current.get(evidenceState.localFile);
+      if (cached?.fileUrl) {
+        fileUrl = cached.fileUrl;
+        fileName = cached.fileName || evidenceState.localFile.name;
+      } else {
+        const form = new FormData();
+        form.append('file', evidenceState.localFile, evidenceState.localFile.name);
+        form.append('title', evidenceState.localFile.name);
+        form.append('mediaType', 'document');
+        form.append('sortOrder', '0');
+        const uploaded = await uploadMedia(`artifacts/${artifact.id}/media`, form);
+        if (!uploaded?.fileUrl) {
+          throw new Error('Đã tải tài liệu chứng minh nhưng máy chủ không trả về đường dẫn tệp.');
+        }
+        fileUrl = uploaded.fileUrl;
+        fileName = uploaded.fileName || evidenceState.localFile.name;
+        evidenceUploadCache.current.set(evidenceState.localFile, { id: uploaded.id, fileUrl, fileName });
+        setEvidenceState(prev => (prev.localFile === evidenceState.localFile
+          ? { ...prev, localFile: null, fileUrl, fileName, fileError: '' }
+          : prev));
+        savedDocuments.reload();
+      }
+    }
+    return {
+      evidenceFileUrl: fileUrl || undefined,
+      evidenceFileName: fileName || undefined,
+      evidenceLocation: evidenceState.location.trim() || undefined,
+      evidenceExcerpt: evidenceState.excerpt.trim() || undefined,
+    };
+  }
+
   function loadVersionToManual(code, version) {
     if (!version) return;
     const text = (version.narrationText || version.description || '').trim();
@@ -597,6 +709,16 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         versionNo: version.versionNo,
       },
     }));
+    if (version.evidenceFileUrl || version.evidenceLocation || version.evidenceExcerpt) {
+      setEvidenceState({
+        localFile: null,
+        fileUrl: version.evidenceFileUrl || '',
+        fileName: version.evidenceFileName || '',
+        location: version.evidenceLocation || '',
+        excerpt: version.evidenceExcerpt || '',
+        fileError: '',
+      });
+    }
     showToast(
       version.audioUrl
         ? `Đã nạp phiên bản v${version.versionNo} (${code === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}) vào khung soạn thủ công.`
@@ -911,7 +1033,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     submitLock.current = true;
     setSaving(true); setError('');
     try {
-      await sendNarration({ artifact, languageCode: activeLanguage, title, output, narrationAudio, submissionAttempt, submitToCuration, isAiGenerated: true });
+      const resolvedEvidence = await ensureEvidencePayload();
+      await sendNarration({ artifact, languageCode: activeLanguage, title, output, narrationAudio, evidence: resolvedEvidence, submissionAttempt, submitToCuration, isAiGenerated: true });
       setSubmittedLanguages(previous => [...new Set([...previous, activeLanguage])]);
       contentHistory.reload();
     } catch (e) {
@@ -932,6 +1055,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     const succeeded = [];
     const failed = [];
     try {
+      const sharedEvidence = await ensureEvidencePayload();
       for (const code of readyAiNarrationCodes) {
         try {
           await sendNarration({
@@ -940,6 +1064,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             title: titles[code],
             output: outputs[code],
             narrationAudio: narrationAudioByLanguage[code],
+            evidence: sharedEvidence,
             submissionAttempt,
             submitToCuration,
             isAiGenerated: true,
@@ -956,6 +1081,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       } else if (failed.length > 0) {
         setError(failed.join(' '));
       }
+    } catch (evErr) {
+      setError(evErr.message || 'Không tải lên được tệp tài liệu chứng minh.');
     } finally {
       submitLock.current = false;
       setSaving(false);
@@ -971,7 +1098,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     {currentRole === 'administrator' && <div className="studio-museum"><Landmark size={14} /><span>{currentMuseum?.name || 'Chọn bảo tàng'}</span><ChevronDown size={12} /><select id="studio-museum" aria-label="Bảo tàng" className="form-select" value={currentMuseum?.id || ''} disabled={busy || saving} onChange={e => setSelectedMuseumId(Number(e.target.value))}>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
     {!available.length ? <div className="card business-card">Bảo tàng chưa có hiện vật đã lưu. Hãy tạo hiện vật và bổ sung tư liệu trước.</div> : <>
         <div className="form-group"><label className="form-label" htmlFor="studio-artifact">Hiện vật</label>{studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
-          <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving} onChange={e => { setArtifactId(e.target.value); setSourceOverride({ key: '', value: '' }); setManualPrefills({ vi: null, en: null }); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving} onChange={e => { setArtifactId(e.target.value); setSourceOverride({ key: '', value: '' }); setManualPrefills({ vi: null, en: null }); resetEvidence(); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
         <ExistingArtifactContent
           key={`existing:${artifactId}`}
           artifact={artifact}
@@ -983,6 +1110,18 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           onLoadToManual={loadVersionToManual}
           onFocusManual={focusManualField}
           onGenerateEnglish={(version, force = false) => { setWorkspace('ai'); generate('en', version, force); }}
+        />
+        <EvidenceAttachmentPanel
+          value={evidenceState}
+          savedDocuments={savedDocuments.data}
+          aiQuotes={evidence}
+          disabled={busy || saving}
+          onChange={setEvidenceState}
+          onApplyTextToAiSource={txt => {
+            setWorkspace('ai');
+            setSourceOverride({ key: sourceKey, value: txt });
+            showToast('Đã nạp nội dung tệp TXT vào tư liệu nguồn AI.');
+          }}
         />
     <section className="card business-card studio-workspace">
       <div className="studio-workspace-head">
@@ -1018,6 +1157,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           key={artifactId}
           artifact={artifact}
           prefills={manualPrefills}
+          resolveEvidence={ensureEvidencePayload}
           submitToCuration={submitToCuration}
           onSubmitted={contentHistory.reload}
           showToast={showToast}
