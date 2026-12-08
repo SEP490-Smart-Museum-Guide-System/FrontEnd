@@ -539,7 +539,7 @@ export default function TourManager() {
                   </div>
                 </div>
 
-                <div className="card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
                   <h3 style={{ fontSize: '1.125rem', fontWeight: '700', marginBottom: '8px', color: 'var(--color-charcoal-900)' }}>
                     {tour.title}
                   </h3>
