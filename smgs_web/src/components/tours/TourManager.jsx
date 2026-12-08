@@ -395,10 +395,12 @@ export default function TourManager() {
           (t.versions || []).some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs)
           || t.status === 'published'
         ).length;
-        const totalTours = statusSummary.totalTours ?? museumTours.length;
-        const publicToursCount = (statusSummary.publicCount ?? 0) <= totalTours
-          ? (statusSummary.publicCount ?? 0)
-          : computedPublicTours;
+        const totalTours = museumTours.length > 0
+          ? museumTours.length
+          : (statusSummary.totalTours ?? 0);
+        const publicToursCount = museumTours.length > 0
+          ? computedPublicTours
+          : Math.min(statusSummary.publicCount ?? 0, totalTours);
 
         const kpiItems = [
           { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', dot: '#6F221F', color: '#2C1810' },
