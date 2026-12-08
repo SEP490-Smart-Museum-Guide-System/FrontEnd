@@ -27,6 +27,7 @@ import {
   ZoomOut,
   Maximize2,
   Trash2,
+  GitBranch,
   Map as MapIcon
 } from 'lucide-react';
 
@@ -398,59 +399,73 @@ export default function TourManager() {
         const publicToursCount = (statusSummary.publicCount ?? 0) <= totalTours
           ? (statusSummary.publicCount ?? 0)
           : computedPublicTours;
-        const totalVersions = statusSummary.totalVersions ?? museumTours.reduce((sum, t) => sum + (t.versions || []).length, 0);
-        const totalActiveVisitors = museumTours.reduce((sum, t) => sum + (t.activeVisitorCount || 0), 0);
 
-        return (
-          <div style={{ marginBottom: '22px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px', fontSize: '0.78rem', color: 'var(--color-charcoal-500)' }}>
-              <span>
-                Thống kê toàn bảo tàng: <strong style={{ color: 'var(--color-charcoal-800)' }}>{totalTours} tuyến</strong> · <strong style={{ color: 'var(--color-charcoal-800)' }}>{totalVersions} phiên bản</strong> · <strong style={{ color: totalActiveVisitors > 0 ? '#15803D' : 'var(--color-charcoal-800)' }}>{totalActiveVisitors} khách đang tham quan</strong>
+        const tourStats = [
+          { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', sub: 'Tổng số tuyến hiện có', color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
+          { label: 'Đang công khai', value: publicToursCount, unit: 'tuyến', sub: 'Hiển thị trên ứng dụng', color: '#166534', bg: '#F0FDF4' }
+        ];
+
+        const versionStats = [
+          { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', sub: 'Đang soạn, chưa gửi duyệt', color: '#475569', bg: '#F8FAFC' },
+          { label: 'Chờ phê duyệt', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', sub: 'Đợi Giám tuyển thẩm định', color: '#B45309', bg: '#FFFBEB' },
+          { label: 'Lên lịch công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', sub: 'Đã duyệt, chờ đến giờ mở', color: '#1D4ED8', bg: '#EFF6FF' },
+          { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', sub: 'Cần chỉnh sửa và gửi lại', color: '#991B1B', bg: '#FEF2F2' }
+        ];
+
+        const renderStatCard = (stat, idx) => (
+          <div
+            key={idx}
+            style={{
+              padding: '12px 14px',
+              borderRadius: '10px',
+              background: stat.bg,
+              border: '1px solid var(--color-paper-border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '3px'
+            }}
+          >
+            <span style={{ fontSize: '0.71rem', fontWeight: '700', color: 'var(--color-charcoal-600)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+              {stat.label}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
+              <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.15 }}>
+                {stat.value}
+              </span>
+              <span style={{ fontSize: '0.76rem', fontWeight: '600', color: 'var(--color-charcoal-600)' }}>
+                {stat.unit}
               </span>
             </div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
-                gap: '12px'
-              }}
-            >
-              {[
-                { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', sub: 'Tất cả tuyến trong bảo tàng', color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
-                { label: 'Đang công khai', value: publicToursCount, unit: 'tuyến', sub: 'Tuyến đang mở trên ứng dụng', color: '#166534', bg: '#F0FDF4' },
-                { label: 'Chờ Giám tuyển', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', sub: 'Đang đợi phê duyệt', color: '#B45309', bg: '#FFFBEB' },
-                { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', sub: 'Đã duyệt, chờ đến lịch', color: '#1D4ED8', bg: '#EFF6FF' },
-                { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', sub: 'Đang biên tập nội dung', color: '#475569', bg: '#F8FAFC' },
-                { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', sub: 'Cần chỉnh sửa & gửi lại', color: '#991B1B', bg: '#FEF2F2' }
-              ].map((stat, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    padding: '14px 16px',
-                    borderRadius: '10px',
-                    background: stat.bg,
-                    border: '1px solid var(--color-paper-border)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px'
-                  }}
-                >
-                  <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-charcoal-600)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                    {stat.label}
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                    <span style={{ fontSize: '1.5rem', fontWeight: '800', color: stat.color, lineHeight: 1.15 }}>
-                      {stat.value}
-                    </span>
-                    <span style={{ fontSize: '0.8rem', fontWeight: '600', color: 'var(--color-charcoal-600)' }}>
-                      {stat.unit}
-                    </span>
-                  </div>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>
-                    {stat.sub}
-                  </span>
-                </div>
-              ))}
+            <span style={{ fontSize: '0.71rem', color: 'var(--color-charcoal-500)', lineHeight: 1.35 }}>
+              {stat.sub}
+            </span>
+          </div>
+        );
+
+        return (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '16px',
+              marginBottom: '22px'
+            }}
+          >
+            <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-charcoal-500)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Tuyến tham quan
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                {tourStats.map(renderStatCard)}
+              </div>
+            </div>
+            <div style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-charcoal-500)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Trạng thái phiên bản
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '10px' }}>
+                {versionStats.map(renderStatCard)}
+              </div>
             </div>
           </div>
         );
@@ -593,43 +608,21 @@ export default function TourManager() {
                     {tour.description}
                   </p>
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '0.8125rem', color: 'var(--color-charcoal-700)', background: '#F8F5EE', padding: '12px', borderRadius: '8px', marginBottom: '16px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Clock size={14} color="var(--color-burgundy-700)" />
-                      <span>{tour.duration}</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.8125rem', color: 'var(--color-charcoal-700)', background: '#F8F5EE', padding: '12px', borderRadius: '8px', marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <Clock size={14} color="var(--color-burgundy-700)" />
+                        <span>{tour.duration}</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <Layers size={14} color="var(--color-burgundy-700)" />
+                        <span>{tour.stopsCount} trạm dừng</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <GitBranch size={14} color="var(--color-burgundy-700)" />
+                        <span>{sortedVersions.length} phiên bản</span>
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Layers size={14} color="var(--color-burgundy-700)" />
-                      <span>{tour.stopsCount} Trạm dừng</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openVersionHistory(tour)}
-                      title="Xem danh sách toàn bộ phiên bản của tuyến này"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '1px 8px',
-                        borderRadius: '999px',
-                        background: '#FFFFFF',
-                        border: '1px solid #DFD3C8',
-                        color: 'var(--color-burgundy-800)',
-                        fontSize: '0.75rem',
-                        fontWeight: '700',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <Eye size={12} />
-                      <span>
-                        {sortedVersions.length} phiên bản
-                        {sortedVersions.length > 1
-                          ? ` (v${sortedVersions[sortedVersions.length - 1]?.versionNo || 1}–v${sortedVersions[0]?.versionNo || sortedVersions.length})`
-                          : sortedVersions.length === 1
-                            ? ` (v${sortedVersions[0]?.versionNo || 1})`
-                            : ''}
-                      </span>
-                    </button>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
                       <Users size={14} color={(tour.activeVisitorCount || 0) > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
                       <span style={{ fontWeight: (tour.activeVisitorCount || 0) > 0 ? '700' : 'normal', color: (tour.activeVisitorCount || 0) > 0 ? '#15803D' : 'inherit' }}>
@@ -795,7 +788,6 @@ export default function TourManager() {
                 const liveVer = existingVersions
                   .filter(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= Date.now())
                   .sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0))[0];
-                const versionListLabel = existingVersions.map(v => `v${v.versionNo}`).join(', ');
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -809,7 +801,7 @@ export default function TourManager() {
                       </h3>
                       {editingTour && (
                         <span style={{ fontSize: '0.73rem', fontWeight: '700', padding: '2px 9px', borderRadius: '999px', background: '#F5EDE8', color: '#6F221F' }}>
-                          Hiện có {existingVersions.length} phiên bản ({versionListLabel || 'v1'})
+                          Tuyến hiện có {existingVersions.length} phiên bản
                         </span>
                       )}
                     </div>
