@@ -399,47 +399,59 @@ export default function TourManager() {
           ? (statusSummary.publicCount ?? 0)
           : computedPublicTours;
         const totalVersions = statusSummary.totalVersions ?? museumTours.reduce((sum, t) => sum + (t.versions || []).length, 0);
+        const totalActiveVisitors = museumTours.reduce((sum, t) => sum + (t.activeVisitorCount || 0), 0);
 
         return (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-              gap: '12px',
-              marginBottom: '22px'
-            }}
-          >
-            {[
-              { label: 'Tổng số tuyến', value: totalTours, sub: `Tuyến · tổng ${totalVersions} phiên bản`, color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
-              { label: 'Tuyến đang công khai', value: `${publicToursCount}/${totalTours}`, sub: 'Tuyến hiển thị cho khách', color: '#166534', bg: '#F0FDF4' },
-              { label: 'Chờ Giám tuyển', value: statusSummary.submittedCount ?? 0, sub: 'Phiên bản đợi phê duyệt', color: '#B45309', bg: '#FFFBEB' },
-              { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, sub: 'Phiên bản đã duyệt lịch', color: '#1D4ED8', bg: '#EFF6FF' },
-              { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, sub: 'Phiên bản đang biên tập', color: '#475569', bg: '#F8FAFC' },
-              { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, sub: 'Phiên bản cần hiệu đính', color: '#991B1B', bg: '#FEF2F2' }
-            ].map((stat, idx) => (
-              <div
-                key={idx}
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: '10px',
-                  background: stat.bg,
-                  border: '1px solid var(--color-paper-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '2px'
-                }}
-              >
-                <span style={{ fontSize: '0.73rem', fontWeight: '600', color: 'var(--color-charcoal-600)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                  {stat.label}
-                </span>
-                <span style={{ fontSize: '1.35rem', fontWeight: '800', color: stat.color, lineHeight: 1.2 }}>
-                  {stat.value}
-                </span>
-                <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>
-                  {stat.sub}
-                </span>
-              </div>
-            ))}
+          <div style={{ marginBottom: '22px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px', fontSize: '0.78rem', color: 'var(--color-charcoal-500)' }}>
+              <span>
+                Thống kê toàn bảo tàng: <strong style={{ color: 'var(--color-charcoal-800)' }}>{totalTours} tuyến</strong> · <strong style={{ color: 'var(--color-charcoal-800)' }}>{totalVersions} phiên bản</strong> · <strong style={{ color: totalActiveVisitors > 0 ? '#15803D' : 'var(--color-charcoal-800)' }}>{totalActiveVisitors} khách đang tham quan</strong>
+              </span>
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
+                gap: '12px'
+              }}
+            >
+              {[
+                { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', sub: 'Tất cả tuyến trong bảo tàng', color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
+                { label: 'Đang công khai', value: publicToursCount, unit: 'tuyến', sub: 'Tuyến đang mở trên ứng dụng', color: '#166534', bg: '#F0FDF4' },
+                { label: 'Chờ Giám tuyển', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', sub: 'Đang đợi phê duyệt', color: '#B45309', bg: '#FFFBEB' },
+                { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', sub: 'Đã duyệt, chờ đến lịch', color: '#1D4ED8', bg: '#EFF6FF' },
+                { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', sub: 'Đang biên tập nội dung', color: '#475569', bg: '#F8FAFC' },
+                { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', sub: 'Cần chỉnh sửa & gửi lại', color: '#991B1B', bg: '#FEF2F2' }
+              ].map((stat, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: '10px',
+                    background: stat.bg,
+                    border: '1px solid var(--color-paper-border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px'
+                  }}
+                >
+                  <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-charcoal-600)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {stat.label}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                    <span style={{ fontSize: '1.5rem', fontWeight: '800', color: stat.color, lineHeight: 1.15 }}>
+                      {stat.value}
+                    </span>
+                    <span style={{ fontSize: '0.8rem', fontWeight: '600', color: 'var(--color-charcoal-600)' }}>
+                      {stat.unit}
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)' }}>
+                    {stat.sub}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         );
       })()}
