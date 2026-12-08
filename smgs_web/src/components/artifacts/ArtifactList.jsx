@@ -89,6 +89,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
 
   const totalPublishedCount = scopedArtifacts.filter(a => a.isActive !== false && artifactReviewStatus(a.id) === 'published').length;
   const total3DCount = scopedArtifacts.filter(a => a.has3DModel).length;
+  const totalPremiumCount = scopedArtifacts.filter(a => (a.accessLevel || 'free').toLowerCase() === 'premium').length;
 
   function formatShortDate(value) {
     if (!value) return '';
@@ -173,6 +174,16 @@ export default function ArtifactList({ onOpenAIStudio }) {
           <div>
             <div className="stat-value">{total3DCount}</div>
             <div className="stat-label">Mô hình 3D tương tác (AR)</div>
+          </div>
+        </div>
+
+        <div className="stat-card stat-card-green">
+          <div className="stat-icon-wrapper">
+            <Crown size={24} />
+          </div>
+          <div>
+            <div className="stat-value">{totalPremiumCount}</div>
+            <div className="stat-label">Hiện vật gói Premium</div>
           </div>
         </div>
       </div>
