@@ -363,7 +363,7 @@ export default function TourManager() {
             Quản Lý Hành Trình & Tuyến Tham Quan
           </h2>
           <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-500)', marginTop: '4px' }}>
-            Thiết kế các lộ trình tham quan mẫu có thuyết minh tự động và quản lý vòng đời phiên bản hành trình
+            Quản lý các tuyến tham quan và vòng đời phiên bản của bảo tàng.
           </p>
         </div>
 
@@ -401,8 +401,8 @@ export default function TourManager() {
           : computedPublicTours;
 
         const tourStats = [
-          { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', sub: 'Tổng số tuyến hiện có', color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
-          { label: 'Đang công khai', value: publicToursCount, unit: 'tuyến', sub: 'Hiển thị trên ứng dụng', color: '#166534', bg: '#F0FDF4' }
+          { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', sub: 'Tất cả tuyến của bảo tàng', color: 'var(--color-burgundy-900)', bg: '#FAF7F2' },
+          { label: 'Đã xuất bản', value: publicToursCount, unit: 'tuyến', sub: 'Đã phê duyệt và công bố', color: '#166534', bg: '#F0FDF4' }
         ];
 
         const versionStats = [
