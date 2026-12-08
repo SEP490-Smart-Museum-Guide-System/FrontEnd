@@ -488,7 +488,6 @@ export default function TourManager() {
               : null;
             const approvedPublicMs = approvedVersion?.publicAt ? new Date(approvedVersion.publicAt).getTime() : null;
             const isScheduledFuture = approvedPublicMs !== null && Number.isFinite(approvedPublicMs) && approvedPublicMs > Date.now();
-            const isReadyToPublishSync = tour.status !== 'published' && approvedVersion && approvedPublicMs !== null && approvedPublicMs <= Date.now();
             const copySourceVersion = draftVersion || latestRejectedVersion || approvedVersion || latestVersion || null;
             const isTourBusy = busyTourId === tour.id;
             return (
@@ -639,7 +638,6 @@ export default function TourManager() {
                           type="button"
                           className="btn btn-secondary btn-sm"
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                          title="Tạo bản sao phiên bản mới (Bản nháp) để chỉnh sửa"
                           disabled={isTourBusy}
                           onClick={async () => {
                             if (draftVersion) {
@@ -673,23 +671,6 @@ export default function TourManager() {
                           }}
                         >
                           <Send size={12} /> {isTourBusy ? 'Đang xử lý…' : 'Gửi duyệt'}
-                        </button>
-                      )}
-                      {isReadyToPublishSync && !hasSubmittedVersion && (
-                        <button
-                          type="button"
-                          className="btn btn-gold btn-sm"
-                          disabled={isTourBusy}
-                          onClick={async () => {
-                            setBusyTourId(tour.id);
-                            try {
-                              await publishTour(tour);
-                            } finally {
-                              setBusyTourId(null);
-                            }
-                          }}
-                        >
-                          Đồng bộ xuất bản
                         </button>
                       )}
                       {draftVersion && (tour.versions || []).length > 1 && (
