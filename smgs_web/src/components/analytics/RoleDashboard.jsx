@@ -133,7 +133,7 @@ export default function RoleDashboard({ onNavigate }) {
     secondary: ['Xưởng nội dung AI', 'ai_studio'],
     metrics: [
       [Layers, formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length), 'Hiện vật', `${d?.catalog?.premiumArtifacts || 0} hiện vật cao cấp`, 'burgundy'],
-      [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', `${d?.visitsAndEngagement?.totalVisits || 0} lượt tham quan`, 'green'],
+      [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', `${d?.visitsAndEngagement?.totalVisits || 0} lượt tham quan · ${d?.visitsAndEngagement?.completedVisits || 0} hoàn thành`, 'green'],
       [Sparkles, formatNumber(d?.visitsAndEngagement?.totalChatbotQuestions ?? 0), 'Câu hỏi AI tại chỗ', `${d?.visitsAndEngagement?.supportedChatbotAnswers || 0} trả lời tốt`, 'gold'],
       [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : 'Chưa phát sinh') : fallbackRevenueText, 'Doanh thu bảo tàng', `${d?.commerce?.totalPaidOrders || 0} đơn đã thanh toán`, 'blue']
     ],
@@ -154,7 +154,25 @@ export default function RoleDashboard({ onNavigate }) {
       };
     }),
     asideTitle: 'Tiếp tục công việc',
-    asideText: d ? `Bảo tàng có ${d.catalog?.publishedIndoorMapsCount || 0} sơ đồ tầng đã xuất bản. Tỷ lệ khách hoàn tất lộ trình đạt ${d.visitsAndEngagement?.completionRatePercent || 0}%.` : `${museumTours.length} tour và ${museumReviews.length} phản hồi tại bảo tàng. Theo dõi phản hồi của Giám tuyển cho các nội dung đã đệ trình.`,
+    asideText: (() => {
+      if (!d) return `${museumTours.length} tour và ${museumReviews.length} phản hồi tại bảo tàng. Theo dõi phản hồi của Giám tuyển cho các nội dung đã đệ trình.`;
+      const ve = d.visitsAndEngagement || {};
+      const total = ve.totalVisits || 0;
+      const completed = ve.completedVisits || 0;
+      const curated = ve.curatedCompletedVisits || 0;
+      const personalized = ve.personalizedCompletedVisits || 0;
+      const other = Math.max(0, completed - curated - personalized);
+      const breakdownParts = [];
+      if (completed > 0) {
+        breakdownParts.push(`${curated} tuyến chuẩn`);
+        if (personalized > 0) breakdownParts.push(`${personalized} lộ trình AI`);
+        if (other > 0) breakdownParts.push(`${other} lượt khác`);
+      }
+      const detail = total > 0
+        ? ` (${completed}/${total} lượt${breakdownParts.length ? ` — ${breakdownParts.join(', ')}` : ''})`
+        : '';
+      return `Bảo tàng có ${d.catalog?.publishedIndoorMapsCount || 0} sơ đồ tầng đã xuất bản. Tỷ lệ khách hoàn tất lộ trình đạt ${ve.completionRatePercent || 0}%${detail}.`;
+    })(),
     asideAction: ['Xem trạng thái đệ trình', 'submission_status']
   };
 
@@ -210,7 +228,7 @@ export default function RoleDashboard({ onNavigate }) {
           <ShieldCheck size={24} color="var(--color-burgundy-700)" />
           <h2 className="card-title">{config.asideTitle}</h2>
           {currentRole === 'administrator' && d ? <dl className="admin-watch">
-            {[[d.overview?.totalArtifacts, 'Hiện vật trong hệ thống'], [d.engagement?.totalVisits, 'Lượt tham quan'], [d.supportAndFeedback?.totalComplaints, 'Khiếu nại đã tiếp nhận']].map(([value, label]) => <div key={label}><dt>{label}</dt><dd>{value ?? 0}</dd></div>)}
+            {[[d.overview?.totalArtifacts, 'Hiện vật trong hệ thống'], [d.engagement?.totalVisits, 'Lượt tham quan'], [d.engagement?.completedVisits, 'Lượt hoàn thành lộ trình'], [d.supportAndFeedback?.totalComplaints, 'Khiếu nại đã tiếp nhận']].map(([value, label]) => <div key={label}><dt>{label}</dt><dd>{value ?? 0}</dd></div>)}
           </dl> : <p>{config.asideText}</p>}
           <button type="button" className="btn btn-secondary" onClick={() => onNavigate(config.asideAction[1])}>
             {config.asideAction[0]} <ArrowRight size={16} />
