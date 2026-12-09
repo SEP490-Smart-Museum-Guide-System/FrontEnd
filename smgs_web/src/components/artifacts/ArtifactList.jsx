@@ -766,7 +766,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
       {maintenanceModal && typeof document !== 'undefined' && createPortal(
         <div
           className="modal-overlay"
-          style={{ zIndex: 1200 }}
+          style={{ zIndex: 10050 }}
           onClick={() => !maintenanceModal.submitting && setMaintenanceModal(null)}
         >
           <div

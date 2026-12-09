@@ -41,7 +41,7 @@ export default function WithdrawVersionModal({
   return createPortal(
     <div
       className="modal-overlay"
-      style={{ zIndex: 1300 }}
+      style={{ zIndex: 10050 }}
       onClick={() => !submitting && onClose()}
     >
       <div
