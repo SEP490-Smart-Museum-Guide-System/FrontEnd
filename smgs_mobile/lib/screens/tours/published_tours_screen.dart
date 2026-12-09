@@ -1523,38 +1523,112 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                     },
                   ),
                   if (_error != null) ...[
-                    Notice(_error!),
-                    if (_savedVersionConflict && saved != null) ...[
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 44,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.deepBurgundy,
-                            side: const BorderSide(color: AppColors.deepBurgundy),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(VisitorRadius.lg),
-                            ),
+                    if (_savedVersionConflict && saved != null)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(VisitorRadius.xl),
+                          border: Border.all(
+                            color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
                           ),
-                          onPressed: () {
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute<void>(
-                                builder: (_) => PublishedTourDetailScreen(
-                                  tourId: widget.tourId,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFB45309).withValues(alpha: 0.06),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(VisitorRadius.md),
+                                    border: Border.all(
+                                      color: const Color(0xFFFCD34D),
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.history_toggle_off_rounded,
+                                    color: Color(0xFFB45309),
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l10n.isEn
+                                            ? 'Saved version is no longer available'
+                                            : 'Phiên bản đã lưu không còn khả dụng',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13.5,
+                                          color: Color(0xFF92400E),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        _error!,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          height: 1.45,
+                                          color: Color(0xFF78350F),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.deepBurgundy,
+                                foregroundColor: AppColors.antiqueIvory,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                  horizontal: 16,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(VisitorRadius.lg),
                                 ),
                               ),
-                            );
-                          },
-                          icon: const Icon(Icons.update_rounded, size: 18),
-                          label: Text(
-                            l10n.isEn
-                                ? 'Switch to latest tour version'
-                                : 'Chuyển sang phiên bản mới nhất',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                              onPressed: () {
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PublishedTourDetailScreen(
+                                      tourId: widget.tourId,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.update_rounded, size: 18),
+                              label: Text(
+                                l10n.isEn
+                                    ? 'Switch to latest tour version'
+                                    : 'Chuyển sang phiên bản mới nhất',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                      )
+                    else
+                      Notice(_error!),
                     const SizedBox(height: 12),
                   ],
                   if (isPaused || isArchived || hasMaintenanceBlock) ...[
@@ -2220,15 +2294,29 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                 ),
                 onPressed: (_busy || isBlockedForNewStart)
                     ? null
-                    : () => _autoSaveAndStartTour(tour),
+                    : () {
+                        if (_savedVersionConflict && saved != null) {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PublishedTourDetailScreen(
+                                tourId: widget.tourId,
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        _autoSaveAndStartTour(tour);
+                      },
                 icon: Icon(
                   _busy
                       ? Icons.hourglass_empty
                       : (_matchingActiveVisitId != null
                           ? Icons.navigation_rounded
-                          : (isBlockedForNewStart
-                              ? Icons.pause_circle_outline_rounded
-                              : Icons.play_arrow_rounded)),
+                          : (_savedVersionConflict && saved != null
+                              ? Icons.update_rounded
+                              : (isBlockedForNewStart
+                                  ? Icons.pause_circle_outline_rounded
+                                  : Icons.play_arrow_rounded))),
                   size: 20,
                 ),
                 label: Text(
@@ -2236,15 +2324,17 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       ? (l10n.isEn ? 'Starting…' : 'Đang bắt đầu…')
                       : (_matchingActiveVisitId != null
                           ? (l10n.isEn ? 'Continue Curated Tour' : 'Tiếp tục hành trình đang đi')
-                          : (isArchived
-                              ? (l10n.isEn ? 'Tour Archived' : 'Tuyến đã lưu trữ')
-                              : (isPaused
-                                  ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng')
-                                  : (hasMaintenanceBlock
-                                      ? (l10n.isEn
-                                          ? 'Paused — Artifact Maintenance'
-                                          : 'Tạm ngưng — Có hiện vật bảo trì')
-                                      : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan'))))),
+                          : (_savedVersionConflict && saved != null
+                              ? (l10n.isEn ? 'Open Latest Version' : 'Mở phiên bản mới nhất')
+                              : (isArchived
+                                  ? (l10n.isEn ? 'Tour Archived' : 'Tuyến đã lưu trữ')
+                                  : (isPaused
+                                      ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng')
+                                      : (hasMaintenanceBlock
+                                          ? (l10n.isEn
+                                              ? 'Paused — Artifact Maintenance'
+                                              : 'Tạm ngưng — Có hiện vật bảo trì')
+                                          : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan')))))),
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
