@@ -881,11 +881,31 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     final isAiTour = visit['personalizedTourId'] != null;
 
     final stops = (progress?['stops'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final visitedCount = stops.where((s) => s['lastVisitedAt'] != null).length;
+    final visitedCount = stops.where((s) {
+      final st = (s['stopStatus'] ?? '').toString().toLowerCase();
+      return st == 'visited' || (st.isEmpty && s['lastVisitedAt'] != null);
+    }).length;
     final totalCount = stops.length;
-    final progressRatio = totalCount > 0 ? (visitedCount / totalCount).clamp(0.0, 1.0) : 0.0;
+    final unavailableCount = (progress?['unavailableStopCount'] as num?)?.toInt() ??
+        stops.where((s) {
+          final st = (s['stopStatus'] ?? '').toString().toLowerCase();
+          return st == 'unavailable' || st == 'exempted' || s['isAvailable'] == false;
+        }).length;
+    final effectiveTotal = (totalCount - unavailableCount).clamp(0, totalCount);
+    final progressRatio = effectiveTotal > 0 ? (visitedCount / effectiveTotal).clamp(0.0, 1.0) : 0.0;
 
-    final nextStopIndex = stops.indexWhere((s) => s['lastVisitedAt'] == null);
+    final nextArtifactId = progress?['nextArtifactId'];
+    var nextStopIndex = nextArtifactId != null
+        ? stops.indexWhere((s) => s['artifactId']?.toString() == nextArtifactId.toString())
+        : -1;
+    if (nextStopIndex == -1) {
+      nextStopIndex = stops.indexWhere((s) {
+        final st = (s['stopStatus'] ?? '').toString().toLowerCase();
+        final isUnavailable = st == 'unavailable' || st == 'exempted' || s['isAvailable'] == false;
+        final isVisited = st == 'visited' || (st.isEmpty && s['lastVisitedAt'] != null);
+        return !isVisited && !isUnavailable;
+      });
+    }
     final hasNextStop = nextStopIndex != -1;
     final nextStop = hasNextStop ? stops[nextStopIndex] : null;
 
@@ -907,7 +927,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       nextLocation = [if (room.isNotEmpty) room, if (floor.isNotEmpty) floor].join(' · ');
     }
 
-    final isAllCompleted = totalCount > 0 && visitedCount == totalCount;
+    final isAllCompleted = effectiveTotal > 0 && visitedCount >= effectiveTotal && visitedCount >= 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1037,15 +1057,22 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      l10n.isEn
-                          ? 'Explored $visitedCount of $totalCount stations'
-                          : 'Đã khám phá $visitedCount / $totalCount trạm',
-                      style: AppTextStyles.caption.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkBrown,
+                    Expanded(
+                      child: Text(
+                        unavailableCount > 0
+                            ? (l10n.isEn
+                                ? 'Explored $visitedCount / $effectiveTotal active ($unavailableCount exempted)'
+                                : 'Đã khám phá $visitedCount / $effectiveTotal trạm khả dụng ($unavailableCount miễn)')
+                            : (l10n.isEn
+                                ? 'Explored $visitedCount of $totalCount stations'
+                                : 'Đã khám phá $visitedCount / $totalCount trạm'),
+                        style: AppTextStyles.caption.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.darkBrown,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '${(progressRatio * 100).toInt()}%',
                       style: const TextStyle(
@@ -1068,6 +1095,41 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                     ),
                   ),
                 ),
+                if (unavailableCount > 0) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(VisitorRadius.md),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.build_circle_outlined,
+                          size: 15,
+                          color: Color(0xFFB45309),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            l10n.isEn
+                                ? '$unavailableCount stop(s) under maintenance — automatically exempted.'
+                                : 'Có $unavailableCount trạm tạm bảo trì — đã tự động miễn quét.',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
 
               // Next Stop highlight or All Finished banner
@@ -1484,6 +1546,11 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                     final minutes = tour['estimatedMinutes'] ?? 45;
                     final tourItems = (tour['items'] as List?) ?? const [];
                     final stopCount = tourItems.length;
+                    final operationalStatus = (tour['operationalStatus'] ?? 'active').toString().toLowerCase();
+                    final unavailableStopCount = (tour['unavailableStopCount'] as num?)?.toInt() ?? 0;
+                    final isPausedOrMaint = operationalStatus == 'paused' ||
+                        operationalStatus == 'archived' ||
+                        unavailableStopCount > 0;
                     final coverUrl = _resolveArtifactImageUrl(tourItems);
                     final artKinds = ['artifact_1', 'artifact_2', 'artifact_3', 'museum'];
                     final fallbackKind = artKinds[index % artKinds.length];
@@ -1507,10 +1574,14 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                       child: Container(
                         width: 248,
                         decoration: BoxDecoration(
-                          color: VisitorColors.surface1,
+                          color: isPausedOrMaint
+                              ? const Color(0xFFFFFBF2)
+                              : VisitorColors.surface1,
                           borderRadius: BorderRadius.circular(VisitorRadius.xl),
                           border: Border.all(
-                            color: AppColors.mutedGold.withValues(alpha: 0.35),
+                            color: isPausedOrMaint
+                                ? const Color(0xFFD97706).withValues(alpha: 0.5)
+                                : AppColors.mutedGold.withValues(alpha: 0.35),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -1586,6 +1657,53 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                       ),
                                     ),
                                   ),
+                                  if (isPausedOrMaint)
+                                    Positioned(
+                                      bottom: 8,
+                                      left: 10,
+                                      right: 10,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFEF3C7).withValues(alpha: 0.95),
+                                            borderRadius: BorderRadius.circular(VisitorRadius.full),
+                                            border: Border.all(
+                                              color: const Color(0xFFF59E0B),
+                                              width: 0.8,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.build_circle_outlined,
+                                                size: 11.5,
+                                                color: Color(0xFF92400E),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: Text(
+                                                  operationalStatus == 'paused'
+                                                      ? (l10n.isEn ? 'Paused' : 'Tạm ngưng')
+                                                      : (l10n.isEn
+                                                          ? 'Paused · $unavailableStopCount in maintenance'
+                                                          : 'Tạm ngưng · $unavailableStopCount bảo trì'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF92400E),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   Positioned(
                                     top: 8,
                                     right: 10,
