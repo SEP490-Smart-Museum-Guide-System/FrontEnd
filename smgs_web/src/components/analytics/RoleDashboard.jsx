@@ -159,12 +159,13 @@ export default function RoleDashboard({ onNavigate }) {
       const ve = d.visitsAndEngagement || {};
       const total = ve.totalVisits || 0;
       const completed = ve.completedVisits || 0;
+      const hasBreakdown = ve.curatedCompletedVisits !== undefined || ve.personalizedCompletedVisits !== undefined;
       const curated = ve.curatedCompletedVisits || 0;
       const personalized = ve.personalizedCompletedVisits || 0;
       const other = Math.max(0, completed - curated - personalized);
       const breakdownParts = [];
-      if (completed > 0) {
-        breakdownParts.push(`${curated} tuyến chuẩn`);
+      if (hasBreakdown && completed > 0) {
+        if (curated > 0) breakdownParts.push(`${curated} tuyến chuẩn`);
         if (personalized > 0) breakdownParts.push(`${personalized} lộ trình AI`);
         if (other > 0) breakdownParts.push(`${other} lượt khác`);
       }
