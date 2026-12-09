@@ -3,6 +3,7 @@ import ActionGroup from '../common/ActionGroup';
 import { confirmAppDialog } from '../common/appDialogs';
 import { artifactReviewLabels, backend } from '../../services/backend';
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../../context/AppContext';
 import {
   Layers,
@@ -20,7 +21,13 @@ import {
   Grid,
   List,
   Images,
-  Globe
+  Globe,
+  AlertTriangle,
+  Wrench,
+  Compass,
+  Users,
+  Calendar,
+  X
 } from 'lucide-react';
 import ArtifactDetailModal from './ArtifactDetailModal';
 import ArtifactEditModal from './ArtifactEditModal';
@@ -56,6 +63,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
   const [translatingArtifact, setTranslatingArtifact] = useState(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [galleryArtifact, setGalleryArtifact] = useState(null);
+  const [maintenanceModal, setMaintenanceModal] = useState(null); // { artifact, impact, loadingImpact, reason, expectedReturnAt, submitting }
 
   // Filter artifacts
   const scopedArtifacts = currentRole === 'administrator' 
@@ -98,6 +106,37 @@ export default function ArtifactList({ onOpenAIStudio }) {
     return new Date(ts).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
+  async function openMaintenanceModal(art) {
+    setMaintenanceModal({
+      artifact: art,
+      impact: null,
+      loadingImpact: true,
+      reason: 'Bảo dưỡng định kỳ',
+      expectedReturnAt: '',
+      submitting: false
+    });
+    try {
+      const impact = await backend(`tours/artifact-impact/${art.id}`);
+      setMaintenanceModal(prev => (prev && prev.artifact.id === art.id ? { ...prev, impact, loadingImpact: false } : prev));
+    } catch (_) {
+      setMaintenanceModal(prev => (prev && prev.artifact.id === art.id ? { ...prev, impact: null, loadingImpact: false } : prev));
+    }
+  }
+
+  async function confirmMaintenance() {
+    if (!maintenanceModal || maintenanceModal.submitting) return;
+    const { artifact, reason, expectedReturnAt } = maintenanceModal;
+    const cleanReason = reason.trim() || 'Đang bảo trì / tạm ngừng trưng bày';
+    const returnIso = expectedReturnAt ? new Date(`${expectedReturnAt}T09:00:00Z`).toISOString() : null;
+    setMaintenanceModal(prev => (prev ? { ...prev, submitting: true } : prev));
+    try {
+      await setArtifactVisibility(artifact.id, false, cleanReason, returnIso);
+      setMaintenanceModal(null);
+    } catch (_) {
+      setMaintenanceModal(prev => (prev ? { ...prev, submitting: false } : prev));
+    }
+  }
+
   function visibilityAction(art) {
     if (!['administrator', 'museumStaff'].includes(currentRole)) return null;
     const show = art.isActive === false;
@@ -105,24 +144,12 @@ export default function ArtifactList({ onOpenAIStudio }) {
     return <><button type="button" className="btn btn-secondary btn-sm" title={label}
       onClick={async () => {
         if (show) {
-          if (await confirmAppDialog('Khách tham quan sẽ xem và quét QR lại được hiện vật này.', { title: `Mở lại trưng bày “${art.name}”?`, confirmText: 'Mở lại trưng bày' })) {
+          if (await confirmAppDialog('Khách tham quan sẽ xem và quét QR lại được hiện vật này. Các tuyến trước đó bị tạm ngưng vì hiện vật này cũng sẽ tự động mở lại (nếu không còn trạm bảo trì khác).', { title: `Mở lại trưng bày “${art.name}”?`, confirmText: 'Mở lại trưng bày' })) {
             await setArtifactVisibility(art.id, true);
           }
           return;
         }
-
-        let impactNote = 'Hiện vật sẽ tạm ngừng trưng bày cho khách tham quan.';
-        try {
-          const impact = await backend(`tours/artifact-impact/${art.id}`);
-          if (impact && (impact.affectedTourCount > 0 || impact.activeVisitCount > 0)) {
-            const tourNames = (impact.affectedTours || []).map(t => `${t.title} (v${t.versionNo})`).join(', ');
-            impactNote = `CẢNH BÁO ẢNH HƯỞNG:\n• Thuộc ${impact.affectedTourCount} tuyến đang công khai${tourNames ? ` (${tourNames})` : ''}.\n• Hiện có ${impact.activeVisitCount} khách đang tham quan trực tiếp chưa qua trạm này.\n\nKhi chuyển sang tạm bảo trì: các tuyến trên sẽ tạm ngưng nhận khách mới; khách đang đi sẽ nhận thông báo và được miễn quét trạm này.`;
-          }
-        } catch (_) {}
-
-        if (await confirmAppDialog(impactNote, { title: `Chuyển “${art.name}” sang tạm bảo trì?`, destructive: true, confirmText: 'Xác nhận tạm bảo trì' })) {
-          await setArtifactVisibility(art.id, false, 'Đang bảo trì / tạm ngừng trưng bày');
-        }
+        openMaintenanceModal(art);
       }}>
       {show ? <Eye size={14} /> : <EyeOff size={14} />}{label}
     </button>
@@ -733,6 +760,282 @@ export default function ArtifactList({ onOpenAIStudio }) {
           onSuccess={loadArtifacts}
           showToast={showToast}
         />
+      )}
+
+      {/* Enterprise Artifact Maintenance Modal */}
+      {maintenanceModal && typeof document !== 'undefined' && createPortal(
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 1200 }}
+          onClick={() => !maintenanceModal.submitting && setMaintenanceModal(null)}
+        >
+          <div
+            className="modal-dialog"
+            style={{
+              maxWidth: '580px',
+              width: '94vw',
+              borderRadius: '16px',
+              overflow: 'hidden',
+              background: '#FFFFFF',
+              boxShadow: '0 24px 48px rgba(44, 24, 16, 0.22)'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div style={{
+              padding: '20px 24px 16px',
+              borderBottom: '1px solid #EFE7E1',
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: '14px',
+              background: '#FCF9F6'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', minWidth: 0 }}>
+                <div style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  background: '#FEF3C7',
+                  border: '1px solid #FDE68A',
+                  color: '#B45309',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <Wrench size={20} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.68rem', fontWeight: '700', letterSpacing: '0.07em', textTransform: 'uppercase', color: '#92400E', marginBottom: '2px' }}>
+                    Quản lý trưng bày hiện vật
+                  </div>
+                  <h3 className="font-serif" style={{ margin: 0, fontSize: '1.15rem', fontWeight: '700', color: '#2C1810', lineHeight: 1.3 }}>
+                    Chuyển hiện vật sang tạm bảo trì
+                  </h3>
+                  <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: '700', padding: '2px 10px', borderRadius: '999px', background: '#F5EDE8', color: '#6F221F' }}>
+                      {maintenanceModal.artifact.name}
+                    </span>
+                    {maintenanceModal.artifact.code && (
+                      <span style={{ fontSize: '0.75rem', color: '#7A6860' }}>
+                        Mã: {maintenanceModal.artifact.code}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng"
+                disabled={maintenanceModal.submitting}
+                onClick={() => setMaintenanceModal(null)}
+                style={{
+                  border: '1px solid #E7DDD5',
+                  background: '#FFFFFF',
+                  color: '#6B564D',
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '72vh', overflowY: 'auto' }}>
+              {/* Impact Assessment */}
+              {maintenanceModal.loadingImpact ? (
+                <div style={{ padding: '14px 16px', borderRadius: '10px', background: '#F8F5EE', border: '1px solid #EAE0D8', fontSize: '0.82rem', color: '#6B564D' }}>
+                  Đang kiểm tra mức độ ảnh hưởng đến các tuyến tham quan và khách đang đi…
+                </div>
+              ) : (() => {
+                const impact = maintenanceModal.impact;
+                const tourCount = impact?.affectedTourCount || 0;
+                const visitCount = impact?.activeVisitCount || 0;
+                const affectedTours = impact?.affectedTours || [];
+                const hasImpact = tourCount > 0 || visitCount > 0;
+
+                if (!hasImpact) {
+                  return (
+                    <div style={{
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      background: '#F0FDF4',
+                      border: '1px solid #BBF7D0',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '10px',
+                      fontSize: '0.82rem',
+                      color: '#166534'
+                    }}>
+                      <CheckCircle2 size={17} style={{ flexShrink: 0, marginTop: '1px' }} />
+                      <span>Hiện vật này hiện chưa thuộc tuyến công khai nào và không có khách đang tham quan bị ảnh hưởng.</span>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div style={{
+                    padding: '14px 16px',
+                    borderRadius: '12px',
+                    background: '#FFFBEB',
+                    border: '1px solid #FDE68A',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#92400E', fontWeight: '700', fontSize: '0.82rem' }}>
+                      <AlertTriangle size={16} />
+                      <span>Đánh giá ảnh hưởng đến hành trình đang vận hành</span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                      <div style={{ padding: '10px 12px', borderRadius: '9px', background: '#FFFFFF', border: '1px solid #FDE68A' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.73rem', color: '#78350F', fontWeight: '600' }}>
+                          <Compass size={13} /> Tuyến đang công khai
+                        </div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#92400E', marginTop: '2px' }}>
+                          {tourCount} <span style={{ fontSize: '0.78rem', fontWeight: '500' }}>tuyến</span>
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 12px', borderRadius: '9px', background: '#FFFFFF', border: '1px solid #FDE68A' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.73rem', color: '#78350F', fontWeight: '600' }}>
+                          <Users size={13} /> Khách đang đi chưa qua trạm
+                        </div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: '800', color: visitCount > 0 ? '#B91C1C' : '#92400E', marginTop: '2px' }}>
+                          {visitCount} <span style={{ fontSize: '0.78rem', fontWeight: '500' }}>khách</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {affectedTours.length > 0 && (
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: '600', color: '#78350F', marginBottom: '6px' }}>
+                          Các tuyến sẽ tạm ngưng nhận khách mới:
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                          {affectedTours.map(t => (
+                            <span
+                              key={`${t.tourId}-${t.versionNo}`}
+                              style={{
+                                fontSize: '0.75rem',
+                                fontWeight: '600',
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                background: '#FFFFFF',
+                                border: '1px solid #FCD34D',
+                                color: '#78350F'
+                              }}
+                            >
+                              {t.title} · v{t.versionNo}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div style={{ fontSize: '0.77rem', color: '#78350F', lineHeight: 1.5, borderTop: '1px dashed #FCD34D', paddingTop: '10px' }}>
+                      • <strong>Khách mới:</strong> Các tuyến trên sẽ tạm ngưng nhận lượt bắt đầu mới cho đến khi hiện vật mở lại.<br />
+                      • <strong>Khách đang đi dở:</strong> Tự động nhận thông báo bảo trì, được miễn quét trạm này và tiếp tục hoàn thành hành trình.
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Maintenance Reason */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '700', color: '#2C1810', marginBottom: '8px' }}>
+                  Lý do tạm bảo trì
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                  {['Bảo dưỡng định kỳ', 'Phục chế / sửa chữa', 'Di chuyển kho lưu trữ', 'Thay đổi trưng bày'].map(preset => {
+                    const active = maintenanceModal.reason === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setMaintenanceModal(prev => (prev ? { ...prev, reason: preset } : prev))}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          fontSize: '0.75rem',
+                          fontWeight: active ? '700' : '500',
+                          cursor: 'pointer',
+                          border: active ? '1px solid #6F221F' : '1px solid #E5D8D0',
+                          background: active ? '#6F221F' : '#FAF7F5',
+                          color: active ? '#FFFFFF' : '#5C4A42'
+                        }}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+                <textarea
+                  className="form-input"
+                  rows={2}
+                  maxLength={500}
+                  value={maintenanceModal.reason}
+                  onChange={(e) => setMaintenanceModal(prev => (prev ? { ...prev, reason: e.target.value } : prev))}
+                  placeholder="Nhập lý do hiển thị cho nhân viên và khách tham quan…"
+                  style={{ width: '100%', resize: 'vertical', fontSize: '0.84rem' }}
+                />
+              </div>
+
+              {/* Optional Expected Return Date */}
+              <div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: '600', color: '#5C4A42', marginBottom: '6px' }}>
+                  <Calendar size={14} /> Dự kiến mở lại trưng bày <span style={{ fontWeight: '400', color: '#8C7A70' }}>(không bắt buộc)</span>
+                </label>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={maintenanceModal.expectedReturnAt}
+                  onChange={(e) => setMaintenanceModal(prev => (prev ? { ...prev, expectedReturnAt: e.target.value } : prev))}
+                  style={{ maxWidth: '220px', fontSize: '0.84rem' }}
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div style={{
+              padding: '14px 24px',
+              borderTop: '1px solid #EFE7E1',
+              background: '#FCF9F6',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              alignItems: 'center',
+              gap: '10px'
+            }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={maintenanceModal.submitting}
+                onClick={() => setMaintenanceModal(null)}
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={maintenanceModal.submitting || maintenanceModal.loadingImpact}
+                onClick={confirmMaintenance}
+                style={{ background: '#B45309', borderColor: '#B45309', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <Wrench size={14} />
+                {maintenanceModal.submitting ? 'Đang xử lý…' : 'Xác nhận tạm bảo trì'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
