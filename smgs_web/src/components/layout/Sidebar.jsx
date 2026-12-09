@@ -48,6 +48,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
             { id: 'indoor_maps', label: 'Bản đồ trong bảo tàng', icon: Compass },
             { id: 'artifacts', label: 'Kho hiện vật', icon: Layers },
             { id: 'topics', label: 'Chủ đề hiện vật', icon: Layers },
+            { id: 'tours', label: 'Tuyến tham quan', icon: Compass },
             { id: 'question_bank', label: 'Ngân hàng câu hỏi', icon: CheckSquare },
             { id: 'ai_studio', label: 'Xưởng nội dung AI', icon: Sparkles },
             { id: 'badges', label: 'Điểm thưởng & Voucher', icon: Sparkles },
@@ -86,6 +87,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
             { id: 'overview', label: 'Tổng quan thẩm định', icon: LayoutDashboard },
             { id: 'curation_queue', label: 'Hàng đợi phê duyệt', icon: CheckSquare, badge: pendingCuration, highlight: true },
             { id: 'artifacts', label: 'Tra cứu hiện vật', icon: Layers },
+            { id: 'tours', label: 'Quản lý tuyến tham quan', icon: Compass },
             { id: 'question_bank', label: 'Thẩm định câu hỏi & quiz', icon: CheckSquare },
           ]
         }
@@ -122,7 +124,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
   const original = getNavSections().flatMap(section => section.items);
   const groups = currentRole === 'administrator' ? [
     ['Tổng quan & quản trị', ['overview', 'museums', 'users', 'support', 'operations', 'audit']],
-    ['Nội dung & trải nghiệm', ['artifacts', 'indoor_maps', 'topics', 'ai_studio', 'question_bank', 'badges']],
+    ['Nội dung & trải nghiệm', ['artifacts', 'indoor_maps', 'topics', 'tours', 'ai_studio', 'question_bank', 'badges']],
     ['Kinh doanh & giao dịch', ['transactions']],
   ] : currentRole === 'museumStaff' ? [
     ['Công việc chính', ['overview', 'artifacts', 'ai_studio', 'submission_status']],
@@ -130,7 +132,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
     ['Phản hồi & doanh thu', ['reviews', 'transactions']],
   ] : currentRole === 'curator' ? [
     ['Thẩm định', ['overview', 'curation_queue', 'question_bank']],
-    ['Tra cứu hiện vật', ['artifacts']],
+    ['Tra cứu & tuyến tham quan', ['artifacts', 'tours']],
   ] : [
     ['Hỗ trợ khách', ['overview', 'support', 'refunds']],
     ['Giám sát hệ thống', ['review_moderation', 'operations', 'transactions']],

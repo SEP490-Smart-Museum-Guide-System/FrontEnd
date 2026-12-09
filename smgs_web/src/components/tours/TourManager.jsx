@@ -29,11 +29,17 @@ import {
   Maximize2,
   Trash2,
   GitBranch,
+  PauseCircle,
+  PlayCircle,
+  Archive,
+  RotateCcw,
   Map as MapIcon
 } from 'lucide-react';
 
 export default function TourManager() {
   const { tours, loading, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, submitTourVersion, createTourVersionDraft, updateTourVersionDraft, withdrawTourVersion, updateTourOperationalStatus, exhibitions, artifacts, currentMuseum, currentRole } = useApp();
+  const canAuthorTour = currentRole === 'administrator' || currentRole === 'museumStaff';
+  const canGovernPublished = currentRole === 'administrator' || currentRole === 'curator';
   const museumTours = tours.filter(item => item.museumId === currentMuseum?.id);
   const museumExhibitions = exhibitions.filter(item => item.museumId === currentMuseum?.id);
   const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
@@ -370,6 +376,7 @@ export default function TourManager() {
         </div>
 
         <div style={{ display: 'flex', gap: '12px' }}>
+          {canAuthorTour && (
           <button
             type="button"
             onClick={() => {
@@ -387,6 +394,7 @@ export default function TourManager() {
           >
             <Plus size={16} /> Tạo Hành Trình Mới
           </button>
+          )}
         </div>
       </div>
 
@@ -690,16 +698,18 @@ export default function TourManager() {
                   </div>
 
                   <div className="tour-card-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '12px', display: 'flex', alignItems: 'center', width: '100%' }}>
-                    <ActionGroup visible={2}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}
-                        disabled={isTourBusy}
-                        onClick={() => openTourEditor(tour)}
-                      >
-                        {latestRejectedVersion ? 'Hiệu đính lại' : (hasSubmittedVersion && !draftVersion ? 'Đang chờ duyệt' : 'Chỉnh sửa')}
-                      </button>
+                    <ActionGroup visible={canAuthorTour ? 2 : 1}>
+                      {canAuthorTour && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}
+                          disabled={isTourBusy || isArchivedTour}
+                          onClick={() => openTourEditor(tour)}
+                        >
+                          {latestRejectedVersion ? 'Hiệu đính lại' : (hasSubmittedVersion && !draftVersion ? 'Đang chờ duyệt' : 'Chỉnh sửa')}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -708,11 +718,11 @@ export default function TourManager() {
                       >
                         <Eye size={13} /> Lịch sử
                       </button>
-                      {!hasSubmittedVersion && (
+                      {canAuthorTour && !hasSubmittedVersion && !isArchivedTour && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                           disabled={isTourBusy}
                           onClick={async () => {
                             if (draftVersion) {
@@ -727,14 +737,14 @@ export default function TourManager() {
                             }
                           }}
                         >
-                          {draftVersion ? <Pencil size={12} /> : <Copy size={12} />} {draftVersion ? 'Mở bản nháp' : 'Tạo bản nháp mới'}
+                          {draftVersion ? <Pencil size={13} /> : <Copy size={13} />} {draftVersion ? 'Mở bản nháp' : 'Tạo bản nháp mới'}
                         </button>
                       )}
-                      {draftVersion && (
+                      {canAuthorTour && draftVersion && (
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                           disabled={isTourBusy}
                           onClick={async () => {
                             setBusyTourId(tour.id);
@@ -745,14 +755,14 @@ export default function TourManager() {
                             }
                           }}
                         >
-                          <Send size={12} /> {isTourBusy ? 'Đang xử lý…' : 'Gửi duyệt'}
+                          <Send size={13} /> {isTourBusy ? 'Đang xử lý…' : 'Gửi duyệt'}
                         </button>
                       )}
-                      {draftVersion && (tour.versions || []).length > 1 && (
+                      {canAuthorTour && draftVersion && (tour.versions || []).length > 1 && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--color-danger)' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: 'var(--color-danger)' }}
                           disabled={isTourBusy}
                           onClick={async () => {
                             if (await confirmAppDialog(`Bạn có chắc muốn hủy bản nháp v${draftVersion.versionNo} của hành trình "${tour.title}"?`, { title: 'Hủy bản nháp', destructive: true, confirmText: 'Xóa bản nháp' })) {
@@ -765,14 +775,14 @@ export default function TourManager() {
                             }
                           }}
                         >
-                          <Trash2 size={12} /> Hủy bản nháp (v{draftVersion.versionNo})
+                          <Trash2 size={13} /> Hủy bản nháp (v{draftVersion.versionNo})
                         </button>
                       )}
                       {!isArchivedTour && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                           disabled={isTourBusy}
                           onClick={async () => {
                             const nextStatus = isManualPaused ? 'active' : 'paused';
@@ -789,16 +799,45 @@ export default function TourManager() {
                             }
                           }}
                         >
+                          {isManualPaused ? <PlayCircle size={13} color="#15803D" /> : <PauseCircle size={13} color="#B45309" />}
                           {isManualPaused ? 'Mở lại tuyến' : 'Tạm ngưng tuyến'}
+                        </button>
+                      )}
+                      {isArchivedTour && canGovernPublished && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#15803D' }}
+                          disabled={isTourBusy}
+                          onClick={async () => {
+                            if (await confirmAppDialog(`Khôi phục tuyến "${tour.title}" từ mục Đã lưu trữ về Đang hoạt động?`, { title: 'Khôi phục tuyến', confirmText: 'Khôi phục' })) {
+                              setBusyTourId(tour.id);
+                              try {
+                                await updateTourOperationalStatus(tour.id, 'active', 'Khôi phục tuyến từ kho lưu trữ');
+                              } finally {
+                                setBusyTourId(null);
+                              }
+                            }
+                          }}
+                        >
+                          <RotateCcw size={13} /> Khôi phục tuyến
                         </button>
                       )}
                       {!isArchivedTour && (tour.completedVisitCount || 0) > 0 && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                           disabled={isTourBusy}
                           onClick={async () => {
+                            const isPublishedOrApproved = tour.status === 'published' || !!approvedVersion;
+                            if (isPublishedOrApproved && !canGovernPublished) {
+                              alertAppDialog(
+                                'Tuyến này đã được Giám tuyển phê duyệt công bố. Theo phân quyền, việc lưu trữ tuyến đã xuất bản thuộc thẩm quyền của Giám tuyển hoặc Quản trị viên.',
+                                { title: 'Cần quyền Giám tuyển để lưu trữ tuyến đã công bố' }
+                              );
+                              return;
+                            }
                             if (await confirmAppDialog(
                               `Tuyến "${tour.title}" đã có ${tour.completedVisitCount} lượt hoàn thành. Chuyển tuyến sang mục "Đã lưu trữ" để ngừng mở cho khách mới mà vẫn giữ nguyên lịch sử và số liệu đối chiếu?`,
                               { title: 'Lưu trữ tuyến tham quan', confirmText: 'Lưu trữ tuyến' }
@@ -812,35 +851,37 @@ export default function TourManager() {
                             }
                           }}
                         >
-                          Lưu trữ tuyến
+                          <Archive size={13} /> Lưu trữ tuyến
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--color-danger)' }}
-                        disabled={isTourBusy}
-                        onClick={async () => {
-                          const isPublishedOrApproved = tour.status === 'published' || !!approvedVersion;
-                          if (isPublishedOrApproved && currentRole !== 'curator' && currentRole !== 'administrator') {
-                            alertAppDialog(
-                              'Hành trình này đã được Giám tuyển phê duyệt công bố cho khách tham quan. Theo quy chế phân quyền, Nhân viên bảo tàng chỉ được xóa các hành trình nháp chưa công bố hoặc hủy bản nháp mới; việc gỡ bỏ hành trình đã xuất bản thuộc thẩm quyền của Giám tuyển.',
-                              { title: 'Cần quyền Giám tuyển để gỡ hành trình đã công bố' }
-                            );
-                            return;
-                          }
-                          if (await confirmAppDialog(`Bạn có chắc chắn muốn gỡ bỏ toàn bộ hành trình "${tour.title}" không? Thao tác này không thể hoàn tác.`, { title: 'Xác nhận gỡ hành trình', destructive: true, confirmText: 'Gỡ hành trình' })) {
-                            setBusyTourId(tour.id);
-                            try {
-                              await deleteTour(tour.id);
-                            } finally {
-                              setBusyTourId(null);
+                      {(tour.completedVisitCount || 0) === 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: 'var(--color-danger)' }}
+                          disabled={isTourBusy}
+                          onClick={async () => {
+                            const isPublishedOrApproved = tour.status === 'published' || !!approvedVersion;
+                            if (isPublishedOrApproved && !canGovernPublished) {
+                              alertAppDialog(
+                                'Hành trình này đã được Giám tuyển phê duyệt công bố cho khách tham quan. Theo quy chế phân quyền, Nhân viên bảo tàng chỉ được xóa các hành trình nháp chưa công bố hoặc hủy bản nháp mới; việc gỡ bỏ hành trình đã xuất bản thuộc thẩm quyền của Giám tuyển.',
+                                { title: 'Cần quyền Giám tuyển để gỡ hành trình đã công bố' }
+                              );
+                              return;
                             }
-                          }
-                        }}
-                      >
-                        <Trash2 size={12} /> {(tour.status === 'published' || !!approvedVersion) ? 'Gỡ hành trình' : 'Xóa hành trình nháp'}
-                      </button>
+                            if (await confirmAppDialog(`Bạn có chắc chắn muốn gỡ bỏ toàn bộ hành trình "${tour.title}" không? Thao tác này không thể hoàn tác.`, { title: 'Xác nhận gỡ hành trình', destructive: true, confirmText: 'Gỡ hành trình' })) {
+                              setBusyTourId(tour.id);
+                              try {
+                                await deleteTour(tour.id);
+                              } finally {
+                                setBusyTourId(null);
+                              }
+                            }
+                          }}
+                        >
+                          <Trash2 size={13} /> {(tour.status === 'published' || !!approvedVersion) ? 'Gỡ hành trình' : 'Xóa hành trình nháp'}
+                        </button>
+                      )}
                     </ActionGroup>
                   </div>
                 </div>
@@ -1736,7 +1777,7 @@ export default function TourManager() {
                                 </div>
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  {v.status === 'draft' && (
+                                  {canAuthorTour && v.status === 'draft' && (
                                     <button
                                       type="button"
                                       className="btn btn-primary btn-sm"
@@ -1748,11 +1789,11 @@ export default function TourManager() {
                                       <Send size={12} /> Gửi duyệt
                                     </button>
                                   )}
-                                  {v.status === 'approved' && ['curator', 'administrator'].includes(currentRole) && (
+                                  {v.status === 'approved' && canGovernPublished && (
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm"
-                                      style={{ color: '#B42318', borderColor: '#FCA5A5' }}
+                                      style={{ color: '#B42318', borderColor: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                       onClick={async () => {
                                         const reason = window.prompt(`Nhập lý do thu hồi phiên bản v${v.versionNo} (bắt buộc):`);
                                         if (!reason || !reason.trim()) return;
@@ -1766,20 +1807,22 @@ export default function TourManager() {
                                         setVersionModalTour(null);
                                       }}
                                     >
-                                      Thu hồi v{v.versionNo}
+                                      <RotateCcw size={12} /> Thu hồi v{v.versionNo}
                                     </button>
                                   )}
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    title="Tạo bản nháp mới sao chép từ phiên bản này"
-                                    onClick={async () => {
-                                      await createTourVersionDraft(versionModalTour.id, v.id);
-                                      setVersionModalTour(null);
-                                    }}
-                                  >
-                                    <Copy size={12} /> Tạo bản nháp từ v{v.versionNo}
-                                  </button>
+                                  {canAuthorTour && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      title="Tạo bản nháp mới sao chép từ phiên bản này"
+                                      onClick={async () => {
+                                        await createTourVersionDraft(versionModalTour.id, v.id);
+                                        setVersionModalTour(null);
+                                      }}
+                                    >
+                                      <Copy size={12} /> Tạo bản nháp từ v{v.versionNo}
+                                    </button>
+                                  )}
                                 </div>
                               </div>
 
