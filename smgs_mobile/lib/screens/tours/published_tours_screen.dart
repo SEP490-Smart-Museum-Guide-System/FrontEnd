@@ -1396,16 +1396,44 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
       builder: (data, reload) {
         final rawTour = Map<String, dynamic>.from(data as Map);
         final saved = widget.savedRoute;
+        final rawItemsList = ((rawTour['items'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        final rawItemByArtId = <String, Map<String, dynamic>>{
+          for (final it in rawItemsList)
+            if (it['artifactId'] != null) it['artifactId'].toString(): it,
+        };
         final Map<String, dynamic> tour;
         final List<Map<String, dynamic>> items;
         if (saved != null) {
           final savedArtIds = (saved['artifactIds'] as List?) ?? const [];
           items = [
             for (var i = 0; i < savedArtIds.length; i++)
-              <String, dynamic>{
-                'artifactId': savedArtIds[i],
-                'orderNo': i + 1,
-              },
+              () {
+                final aid = savedArtIds[i];
+                final aidStr = aid?.toString() ?? '';
+                final rawMatch = rawItemByArtId[aidStr];
+                final inPublicCatalog = AppServices.catalog.artifacts
+                    .any((a) => a.id == aidStr);
+                final isAvailable = rawMatch != null
+                    ? (rawMatch['isAvailable'] != false && inPublicCatalog)
+                    : inPublicCatalog;
+                final reason = rawMatch?['unavailableReason']?.toString() ??
+                    (!isAvailable
+                        ? (l10n.isEn
+                            ? 'Temporarily under maintenance'
+                            : 'Tạm bảo trì / ngừng trưng bày')
+                        : '');
+                return <String, dynamic>{
+                  'artifactId': aid,
+                  'orderNo': i + 1,
+                  if (rawMatch?['artifactName'] != null)
+                    'artifactName': rawMatch!['artifactName'],
+                  'isAvailable': isAvailable,
+                  if (reason.isNotEmpty) 'unavailableReason': reason,
+                };
+              }(),
           ];
           tour = {
             ...rawTour,
@@ -1416,7 +1444,20 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
           };
         } else {
           tour = rawTour;
-          items = (tour['items'] as List).cast<Map<String, dynamic>>().toList()
+          items = rawItemsList.map((it) {
+            final aidStr = it['artifactId']?.toString() ?? '';
+            final inPublicCatalog = AppServices.catalog.artifacts
+                .any((a) => a.id == aidStr);
+            final isAvailable = it['isAvailable'] != false && inPublicCatalog;
+            return <String, dynamic>{
+              ...it,
+              'isAvailable': isAvailable,
+              if (!isAvailable && (it['unavailableReason']?.toString().isEmpty ?? true))
+                'unavailableReason': l10n.isEn
+                    ? 'Temporarily under maintenance'
+                    : 'Tạm bảo trì / ngừng trưng bày',
+            };
+          }).toList()
             ..sort(
               (a, b) => (a['orderNo'] as int).compareTo(b['orderNo'] as int),
             );
@@ -1425,9 +1466,13 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
             AppServices.catalog.museumName(tour['museumId'].toString());
         final operationalStatus = (rawTour['operationalStatus'] ?? 'active').toString().toLowerCase();
         final rawUnavailableCount = (rawTour['unavailableStopCount'] as num?)?.toInt() ?? 0;
+        final itemUnavailableCount = items.where((it) => it['isAvailable'] == false).length;
+        final effectiveUnavailableCount = saved != null
+            ? itemUnavailableCount
+            : (rawUnavailableCount > 0 ? rawUnavailableCount : itemUnavailableCount);
         final isPaused = operationalStatus == 'paused';
         final isArchived = operationalStatus == 'archived';
-        final hasMaintenanceBlock = saved == null && rawUnavailableCount > 0;
+        final hasMaintenanceBlock = effectiveUnavailableCount > 0;
         final isBlockedForNewStart = _matchingActiveVisitId == null &&
             (isPaused || isArchived || hasMaintenanceBlock);
         String heroCoverUrl = '';
@@ -1541,8 +1586,8 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                       : isPaused
                                           ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng nhận khách')
                                           : (l10n.isEn
-                                              ? 'Maintenance Notice ($rawUnavailableCount stop(s))'
-                                              : 'Tạm ngưng — Có $rawUnavailableCount hiện vật bảo trì'),
+                                              ? 'Maintenance Notice ($effectiveUnavailableCount stop(s))'
+                                              : 'Tạm ngưng — Có $effectiveUnavailableCount hiện vật bảo trì'),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 13.5,
@@ -1560,8 +1605,8 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                               ? 'This tour is temporarily paused for new visitors. Please choose another tour or check back later.'
                                               : 'Tuyến này hiện đang tạm ngưng nhận khách mới theo thông báo của bảo tàng. Bạn vui lòng chọn tuyến khác hoặc quay lại sau.')
                                           : (l10n.isEn
-                                              ? '$rawUnavailableCount artifact(s) on this route are currently under maintenance. New visits are paused until restoration is complete.'
-                                              : 'Hiện có $rawUnavailableCount hiện vật trong lộ trình đang tạm bảo trì. Tuyến tạm ngưng nhận khách mới cho đến khi hiện vật mở lại.'),
+                                              ? '$effectiveUnavailableCount artifact(s) on this route are currently under maintenance. New visits are paused until restoration is complete.'
+                                              : 'Hiện có $effectiveUnavailableCount hiện vật trong lộ trình đang tạm bảo trì. Tuyến tạm ngưng nhận khách mới cho đến khi hiện vật mở lại.'),
                                   style: const TextStyle(
                                     fontSize: 12,
                                     height: 1.4,
@@ -1902,8 +1947,11 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       final artifact = AppServices.catalog.artifacts
                           .where((a) => a.id == item['artifactId'].toString())
                           .firstOrNull;
+                      final itemName = item['artifactName']?.toString().trim() ?? '';
                       final artifactName = artifact?.name ??
-                          (l10n.isEn ? 'Artifact #${item['artifactId']}' : 'Hiện vật #${item['artifactId']}');
+                          (itemName.isNotEmpty
+                              ? itemName
+                              : (l10n.isEn ? 'Artifact #${item['artifactId']}' : 'Hiện vật #${item['artifactId']}'));
                       final location = artifact?.location ?? '';
                       final isLast = i == items.length - 1;
 
