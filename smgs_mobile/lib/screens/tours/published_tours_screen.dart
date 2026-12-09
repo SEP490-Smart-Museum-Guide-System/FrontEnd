@@ -1171,6 +1171,152 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
             _savedVersionConflict = true;
             _error = msg;
           });
+          final isEn = AppPreferences.instance.language == 'en';
+          final tourTitle = (tour['title'] ?? '').toString();
+          final action = await showModalBottomSheet<String>(
+            context: context,
+            backgroundColor: Colors.white,
+            showDragHandle: true,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(VisitorRadius.xxl),
+              ),
+            ),
+            builder: (ctx) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFFCD34D),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.history_toggle_off_rounded,
+                            color: Color(0xFFB45309),
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isEn
+                                    ? 'Saved Version Unavailable'
+                                    : 'Phiên bản đã lưu không còn khả dụng',
+                                style: AppTextStyles.cardTitle.copyWith(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.darkBrown,
+                                ),
+                              ),
+                              if (tourTitle.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  tourTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                        border: Border.all(
+                          color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        msg,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: const Color(0xFF78350F),
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.deepBurgundy,
+                          foregroundColor: AppColors.antiqueIvory,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(ctx, 'switch_latest'),
+                        icon: const Icon(Icons.update_rounded, size: 19),
+                        label: Text(
+                          isEn
+                              ? 'Switch to Latest Version'
+                              : 'Chuyển sang phiên bản mới nhất',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.darkBrown,
+                          side: BorderSide(
+                            color: AppColors.mutedGold.withValues(alpha: 0.5),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(ctx, 'close'),
+                        child: Text(
+                          isEn ? 'Close' : 'Đóng',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          if (action == 'switch_latest' && mounted) {
+            await Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => PublishedTourDetailScreen(
+                  tourId: widget.tourId,
+                ),
+              ),
+            );
+          }
         }
         return;
       }
