@@ -728,6 +728,11 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                     () {
                       final tour = rows[idx];
                       final tourItems = (tour['items'] as List?) ?? const [];
+                      final operationalStatus = (tour['operationalStatus'] ?? 'active').toString().toLowerCase();
+                      final unavailableStopCount = (tour['unavailableStopCount'] as num?)?.toInt() ?? 0;
+                      final isPausedOrMaint = operationalStatus == 'paused' ||
+                          operationalStatus == 'archived' ||
+                          unavailableStopCount > 0;
                       final thumbUrl = _resolveArtifactImageUrl(tourItems);
                       final artKinds = ['artifact_1', 'artifact_2', 'artifact_3', 'museum'];
                       final fallbackKind = artKinds[idx % artKinds.length];
@@ -742,10 +747,14 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: VisitorColors.surface1,
+                              color: isPausedOrMaint
+                                  ? const Color(0xFFFFFBF2)
+                                  : VisitorColors.surface1,
                               borderRadius: BorderRadius.circular(VisitorRadius.xl),
                               border: Border.all(
-                                color: AppColors.mutedGold.withValues(alpha: 0.32),
+                                color: isPausedOrMaint
+                                    ? const Color(0xFFD97706).withValues(alpha: 0.45)
+                                    : AppColors.mutedGold.withValues(alpha: 0.32),
                               ),
                             ),
                             child: Row(
@@ -763,6 +772,51 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
+                                      if (isPausedOrMaint) ...[
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFEF3C7),
+                                            borderRadius: BorderRadius.circular(VisitorRadius.xs),
+                                            border: Border.all(
+                                              color: const Color(0xFFF59E0B).withValues(alpha: 0.5),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.build_circle_outlined,
+                                                size: 12,
+                                                color: Color(0xFF92400E),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: Text(
+                                                  operationalStatus == 'paused'
+                                                      ? (l10n.isEn ? 'Temporarily paused' : 'Tạm ngưng nhận khách')
+                                                      : operationalStatus == 'archived'
+                                                          ? (l10n.isEn ? 'Archived' : 'Đã lưu trữ')
+                                                          : (l10n.isEn
+                                                              ? 'Paused · $unavailableStopCount stop(s) in maintenance'
+                                                              : 'Tạm ngưng · $unavailableStopCount hiện vật bảo trì'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF92400E),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                       const SizedBox(height: 6),
                                       Wrap(
                                         spacing: 10,
@@ -969,6 +1023,7 @@ class PublishedTourDetailScreen extends StatefulWidget {
 class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   bool _busy = false;
   String? _error;
+  bool _savedVersionConflict = false;
   bool _isDescriptionExpanded = false;
   int? _matchingActiveVisitId;
   int _passRefreshToken = 0;
@@ -1047,6 +1102,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _savedVersionConflict = false;
     });
     try {
       final savedRouteId = widget.savedRoute?['id'] as int?;
@@ -1103,7 +1159,22 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
       }
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
-      if (msg.contains('đang có lượt tham quan') || msg.contains('409')) {
+      final lowerMsg = msg.toLowerCase();
+      final isVersionOrStateError = lowerMsg.contains('thu hồi') ||
+          lowerMsg.contains('bảo trì') ||
+          lowerMsg.contains('tạm ngưng') ||
+          lowerMsg.contains('lưu trữ') ||
+          lowerMsg.contains('không còn khả dụng');
+      if (widget.savedRoute != null && isVersionOrStateError) {
+        if (mounted) {
+          setState(() {
+            _savedVersionConflict = true;
+            _error = msg;
+          });
+        }
+        return;
+      }
+      if (msg.contains('đang có lượt tham quan') || (msg.contains('409') && !isVersionOrStateError)) {
         try {
           final list = await BackendApi.list('visits/me?status=InProgress');
           final active = list.firstWhere(
@@ -1352,6 +1423,13 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         }
         final museumName =
             AppServices.catalog.museumName(tour['museumId'].toString());
+        final operationalStatus = (rawTour['operationalStatus'] ?? 'active').toString().toLowerCase();
+        final rawUnavailableCount = (rawTour['unavailableStopCount'] as num?)?.toInt() ?? 0;
+        final isPaused = operationalStatus == 'paused';
+        final isArchived = operationalStatus == 'archived';
+        final hasMaintenanceBlock = saved == null && rawUnavailableCount > 0;
+        final isBlockedForNewStart = _matchingActiveVisitId == null &&
+            (isPaused || isArchived || hasMaintenanceBlock);
         String heroCoverUrl = '';
         for (final it in items) {
           final idStr = it['artifactId']?.toString() ?? '';
@@ -1401,6 +1479,101 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                   ),
                   if (_error != null) ...[
                     Notice(_error!),
+                    if (_savedVersionConflict && saved != null) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 44,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.deepBurgundy,
+                            side: const BorderSide(color: AppColors.deepBurgundy),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                            ),
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).pushReplacement(
+                              MaterialPageRoute<void>(
+                                builder: (_) => PublishedTourDetailScreen(
+                                  tourId: widget.tourId,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.update_rounded, size: 18),
+                          label: Text(
+                            l10n.isEn
+                                ? 'Switch to latest tour version'
+                                : 'Chuyển sang phiên bản mới nhất',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                  ],
+                  if (isPaused || isArchived || hasMaintenanceBlock) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                        border: Border.all(
+                          color: const Color(0xFFF59E0B).withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.build_circle_outlined,
+                            color: Color(0xFFB45309),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isArchived
+                                      ? (l10n.isEn ? 'Tour Archived' : 'Tuyến tham quan đã lưu trữ')
+                                      : isPaused
+                                          ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng nhận khách')
+                                          : (l10n.isEn
+                                              ? 'Maintenance Notice ($rawUnavailableCount stop(s))'
+                                              : 'Tạm ngưng — Có $rawUnavailableCount hiện vật bảo trì'),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  isArchived
+                                      ? (l10n.isEn
+                                          ? 'This curated tour has been archived by the museum and no longer accepts new visits.'
+                                          : 'Tuyến tham quan này đã được bảo tàng lưu trữ và không còn mở cho lượt tham quan mới.')
+                                      : isPaused
+                                          ? (l10n.isEn
+                                              ? 'This tour is temporarily paused for new visitors. Please choose another tour or check back later.'
+                                              : 'Tuyến này hiện đang tạm ngưng nhận khách mới theo thông báo của bảo tàng. Bạn vui lòng chọn tuyến khác hoặc quay lại sau.')
+                                          : (l10n.isEn
+                                              ? '$rawUnavailableCount artifact(s) on this route are currently under maintenance. New visits are paused until restoration is complete.'
+                                              : 'Hiện có $rawUnavailableCount hiện vật trong lộ trình đang tạm bảo trì. Tuyến tạm ngưng nhận khách mới cho đến khi hiện vật mở lại.'),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: Color(0xFF78350F),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 12),
                   ],
               // Hero Itinerary Header Card with Artifact Cover Photo
@@ -1724,6 +1897,8 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                   for (var i = 0; i < items.length; i++) ...[
                     () {
                       final item = items[i];
+                      final isStopAvailable = item['isAvailable'] != false;
+                      final stopUnavailableReason = item['unavailableReason']?.toString() ?? '';
                       final artifact = AppServices.catalog.artifacts
                           .where((a) => a.id == item['artifactId'].toString())
                           .firstOrNull;
@@ -1735,7 +1910,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       return Column(
                         children: [
                           InkWell(
-                            onTap: artifact != null
+                            onTap: (artifact != null && isStopAvailable)
                                 ? () => Navigator.of(context).push(
                                       MaterialPageRoute(
                                         builder: (_) => ArtifactDetailScreen(
@@ -1750,10 +1925,14 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: VisitorColors.surface1,
+                                color: !isStopAvailable
+                                    ? const Color(0xFFFFFBEB)
+                                    : VisitorColors.surface1,
                                 borderRadius: BorderRadius.circular(VisitorRadius.xl),
                                 border: Border.all(
-                                  color: AppColors.mutedGold.withValues(alpha: 0.3),
+                                  color: !isStopAvailable
+                                      ? const Color(0xFFF59E0B).withValues(alpha: 0.55)
+                                      : AppColors.mutedGold.withValues(alpha: 0.3),
                                 ),
                                 boxShadow: [
                                   BoxShadow(
@@ -1770,19 +1949,32 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                     width: 32,
                                     height: 32,
                                     decoration: BoxDecoration(
-                                      color: AppColors.deepBurgundy,
+                                      color: !isStopAvailable
+                                          ? const Color(0xFFD97706)
+                                          : AppColors.deepBurgundy,
                                       shape: BoxShape.circle,
-                                      border: Border.all(color: AppColors.mutedGold, width: 1.5),
+                                      border: Border.all(
+                                        color: !isStopAvailable
+                                            ? const Color(0xFFFDE68A)
+                                            : AppColors.mutedGold,
+                                        width: 1.5,
+                                      ),
                                     ),
                                     child: Center(
-                                      child: Text(
-                                        '${item['orderNo'] ?? (i + 1)}',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.antiqueIvory,
-                                        ),
-                                      ),
+                                      child: !isStopAvailable
+                                          ? const Icon(
+                                              Icons.build_rounded,
+                                              size: 16,
+                                              color: Colors.white,
+                                            )
+                                          : Text(
+                                              '${item['orderNo'] ?? (i + 1)}',
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold,
+                                                color: AppColors.antiqueIvory,
+                                              ),
+                                            ),
                                     ),
                                   ),
                                   const SizedBox(width: 12),
@@ -1819,34 +2011,64 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                           ),
                                         ],
                                         const SizedBox(height: 4),
-                                        Row(
-                                          children: [
-                                            const Icon(
-                                              Icons.lock_outline_rounded,
-                                              size: 11.5,
-                                              color: AppColors.deepBurgundy,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Flexible(
-                                              child: Text(
-                                                l10n.isEn ? 'Preview stop (Scan QR on-site)' : 'Xem trước vị trí (Quét QR tại trạm)',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: AppColors.deepBurgundy,
-                                                  fontWeight: FontWeight.w600,
+                                        if (!isStopAvailable)
+                                          Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.build_circle_outlined,
+                                                size: 12.5,
+                                                color: Color(0xFFB45309),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  stopUnavailableReason.isNotEmpty
+                                                      ? (l10n.isEn
+                                                          ? 'Under maintenance: $stopUnavailableReason'
+                                                          : 'Tạm bảo trì: $stopUnavailableReason')
+                                                      : (l10n.isEn
+                                                          ? 'Temporarily under maintenance'
+                                                          : 'Tạm bảo trì / ngừng trưng bày'),
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: Color(0xFF92400E),
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 2),
-                                            const Icon(
-                                              Icons.chevron_right_rounded,
-                                              size: 13,
-                                              color: AppColors.deepBurgundy,
-                                            ),
-                                          ],
-                                        ),
+                                            ],
+                                          )
+                                        else
+                                          Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.lock_outline_rounded,
+                                                size: 11.5,
+                                                color: AppColors.deepBurgundy,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: Text(
+                                                  l10n.isEn ? 'Preview stop (Scan QR on-site)' : 'Xem trước vị trí (Quét QR tại trạm)',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: AppColors.deepBurgundy,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 2),
+                                              const Icon(
+                                                Icons.chevron_right_rounded,
+                                                size: 13,
+                                                color: AppColors.deepBurgundy,
+                                              ),
+                                            ],
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -1935,20 +2157,30 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _matchingActiveVisitId != null
                       ? const Color(0xFF2E7D32)
-                      : AppColors.deepBurgundy,
-                  foregroundColor: AppColors.antiqueIvory,
+                      : (isBlockedForNewStart
+                          ? const Color(0xFFD97706).withValues(alpha: 0.22)
+                          : AppColors.deepBurgundy),
+                  foregroundColor: isBlockedForNewStart
+                      ? const Color(0xFF92400E)
+                      : AppColors.antiqueIvory,
+                  disabledBackgroundColor: const Color(0xFFFEF3C7),
+                  disabledForegroundColor: const Color(0xFF92400E),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(VisitorRadius.lg),
                   ),
                 ),
-                onPressed: _busy ? null : () => _autoSaveAndStartTour(tour),
+                onPressed: (_busy || isBlockedForNewStart)
+                    ? null
+                    : () => _autoSaveAndStartTour(tour),
                 icon: Icon(
                   _busy
                       ? Icons.hourglass_empty
                       : (_matchingActiveVisitId != null
                           ? Icons.navigation_rounded
-                          : Icons.play_arrow_rounded),
+                          : (isBlockedForNewStart
+                              ? Icons.pause_circle_outline_rounded
+                              : Icons.play_arrow_rounded)),
                   size: 20,
                 ),
                 label: Text(
@@ -1956,7 +2188,15 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       ? (l10n.isEn ? 'Starting…' : 'Đang bắt đầu…')
                       : (_matchingActiveVisitId != null
                           ? (l10n.isEn ? 'Continue Curated Tour' : 'Tiếp tục hành trình đang đi')
-                          : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan')),
+                          : (isArchived
+                              ? (l10n.isEn ? 'Tour Archived' : 'Tuyến đã lưu trữ')
+                              : (isPaused
+                                  ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng')
+                                  : (hasMaintenanceBlock
+                                      ? (l10n.isEn
+                                          ? 'Paused — Artifact Maintenance'
+                                          : 'Tạm ngưng — Có hiện vật bảo trì')
+                                      : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan'))))),
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),

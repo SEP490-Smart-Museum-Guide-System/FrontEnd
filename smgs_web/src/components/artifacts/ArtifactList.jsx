@@ -1,7 +1,7 @@
 import ArtifactThumbnail from './ArtifactThumbnail';
 import ActionGroup from '../common/ActionGroup';
 import { confirmAppDialog } from '../common/appDialogs';
-import { artifactReviewLabels } from '../../services/backend';
+import { artifactReviewLabels, backend } from '../../services/backend';
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -99,21 +99,36 @@ export default function ArtifactList({ onOpenAIStudio }) {
   }
 
   function visibilityAction(art) {
-    if (currentRole !== 'administrator') return null;
+    if (!['administrator', 'museumStaff'].includes(currentRole)) return null;
     const show = art.isActive === false;
-    const label = show ? 'Hiện lại hiện vật' : 'Ẩn hiện vật';
-    const message = show ? 'Khách tham quan sẽ xem được hiện vật này.' : 'Hiện vật sẽ được giữ trong kho và ngừng hiển thị cho khách tham quan.';
+    const label = show ? 'Mở lại trưng bày' : 'Tạm bảo trì';
     return <><button type="button" className="btn btn-secondary btn-sm" title={label}
       onClick={async () => {
-        if (await confirmAppDialog(message, { title: `${label} “${art.name}”?`, confirmText: label })) {
-          await setArtifactVisibility(art.id, show);
+        if (show) {
+          if (await confirmAppDialog('Khách tham quan sẽ xem và quét QR lại được hiện vật này.', { title: `Mở lại trưng bày “${art.name}”?`, confirmText: 'Mở lại trưng bày' })) {
+            await setArtifactVisibility(art.id, true);
+          }
+          return;
+        }
+
+        let impactNote = 'Hiện vật sẽ tạm ngừng trưng bày cho khách tham quan.';
+        try {
+          const impact = await backend(`tours/artifact-impact/${art.id}`);
+          if (impact && (impact.affectedTourCount > 0 || impact.activeVisitCount > 0)) {
+            const tourNames = (impact.affectedTours || []).map(t => `${t.title} (v${t.versionNo})`).join(', ');
+            impactNote = `CẢNH BÁO ẢNH HƯỞNG:\n• Thuộc ${impact.affectedTourCount} tuyến đang công khai${tourNames ? ` (${tourNames})` : ''}.\n• Hiện có ${impact.activeVisitCount} khách đang tham quan trực tiếp chưa qua trạm này.\n\nKhi chuyển sang tạm bảo trì: các tuyến trên sẽ tạm ngưng nhận khách mới; khách đang đi sẽ nhận thông báo và được miễn quét trạm này.`;
+          }
+        } catch (_) {}
+
+        if (await confirmAppDialog(impactNote, { title: `Chuyển “${art.name}” sang tạm bảo trì?`, destructive: true, confirmText: 'Xác nhận tạm bảo trì' })) {
+          await setArtifactVisibility(art.id, false, 'Đang bảo trì / tạm ngừng trưng bày');
         }
       }}>
       {show ? <Eye size={14} /> : <EyeOff size={14} />}{label}
     </button>
-      {show && <button type="button" className="btn btn-secondary btn-sm" title="Xóa hiện vật"
+      {show && currentRole === 'administrator' && <button type="button" className="btn btn-secondary btn-sm" title="Xóa hiện vật"
         onClick={async () => {
-          if (await confirmAppDialog(`Xóa vĩnh viễn hiện vật “${art.name}”? Hiện vật sẽ bị gỡ khỏi kho và các điểm dừng đang phục vụ khách. Tour hết điểm dừng sẽ đóng cho lượt mới. Lịch sử tham quan đã hoàn thành vẫn được lưu.`,
+          if (await confirmAppDialog(`Xóa vĩnh viễn hiện vật “${art.name}”? Hiện vật sẽ bị gỡ khỏi kho và các điểm dừng đang phục vụ khách. Tuyến thiếu hiện vật sẽ tự tạm ngưng nhận khách mới; lịch sử tham quan đã hoàn thành vẫn được giữ nguyên.`,
             { title: 'Xóa hiện vật đã ẩn', destructive: true, confirmText: 'Xóa vĩnh viễn' })) {
             await deleteArtifact(art.id);
           }

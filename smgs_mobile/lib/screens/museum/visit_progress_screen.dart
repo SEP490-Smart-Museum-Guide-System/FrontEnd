@@ -120,10 +120,18 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
           final active = visit['status'] == 'InProgress';
           final museumName = AppServices.catalog.museumName(visit['museumId'].toString());
           final tourTitle = (visit['_resolvedTourTitle'] ?? visit['tourTitle'] ?? '').toString();
-          final visitedCount = stops.where((s) => s['lastVisitedAt'] != null).length;
+          final visitedCount = stops
+              .where((s) => s['stopStatus'] == 'visited' || (s['stopStatus'] == null && s['lastVisitedAt'] != null))
+              .length;
+          final unavailableCount = stops
+              .where((s) => s['stopStatus'] == 'unavailable' || s['stopStatus'] == 'exempted' || s['isAvailable'] == false)
+              .length;
           final totalCount = stops.length;
-          final progressRatio = totalCount > 0 ? (visitedCount / totalCount).clamp(0.0, 1.0) : 0.0;
-          final isAllCompleted = totalCount > 0 && visitedCount == totalCount;
+          final effectiveTotal = (totalCount - unavailableCount).clamp(0, totalCount);
+          final progressRatio = effectiveTotal > 0 ? (visitedCount / effectiveTotal).clamp(0.0, 1.0) : 0.0;
+          final isAllCompleted = visitedCount > 0 && visitedCount >= effectiveTotal;
+          final completionType = (progress['completionType'] ?? visit['completionType'])?.toString();
+          final endReason = (progress['endReason'] ?? visit['endReason'])?.toString();
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,7 +269,13 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              l10n.isEn ? 'Progress: $visitedCount / $totalCount exhibits' : 'Tiến độ: $visitedCount / $totalCount hiện vật',
+                              unavailableCount > 0
+                                  ? (l10n.isEn
+                                      ? 'Progress: $visitedCount / $effectiveTotal available ($unavailableCount exempted)'
+                                      : 'Tiến độ: $visitedCount / $effectiveTotal trạm khả dụng ($unavailableCount trạm miễn)')
+                                  : (l10n.isEn
+                                      ? 'Progress: $visitedCount / $totalCount exhibits'
+                                      : 'Tiến độ: $visitedCount / $totalCount hiện vật'),
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -289,6 +303,61 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                           backgroundColor: VisitorColors.surface2,
                           valueColor: const AlwaysStoppedAnimation<Color>(
                             AppColors.deepBurgundy,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (unavailableCount > 0) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(VisitorRadius.md),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.build_circle_outlined, size: 17, color: Color(0xFFB45309)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                active
+                                    ? (l10n.isEn
+                                        ? '$unavailableCount exhibit(s) are temporarily under maintenance and exempted. Guidance automatically skips to the next available stop.'
+                                        : 'Có $unavailableCount hiện vật đang tạm bảo trì và đã được miễn quét. Hệ thống tự chuyển sang điểm dừng khả dụng tiếp theo.')
+                                    : (l10n.isEn
+                                        ? '$unavailableCount exhibit(s) were exempted due to museum maintenance.'
+                                        : 'Đã miễn $unavailableCount hiện vật do tạm bảo trì trong lượt tham quan này.'),
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), height: 1.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (!active && (completionType == 'with_exemptions' || endReason == 'ended_by_museum')) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: endReason == 'ended_by_museum' ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF3),
+                          borderRadius: BorderRadius.circular(VisitorRadius.md),
+                          border: Border.all(color: endReason == 'ended_by_museum' ? const Color(0xFFFECACA) : const Color(0xFFABEFC6)),
+                        ),
+                        child: Text(
+                          endReason == 'ended_by_museum'
+                              ? (l10n.isEn
+                                  ? 'This visit was paused by the museum due to a route/version update. You can start the latest version anytime.'
+                                  : 'Chuyến đi này được bảo tàng tạm dừng do cập nhật/thu hồi phiên bản tuyến. Bạn có thể bắt đầu phiên bản mới nhất.')
+                              : (l10n.isEn
+                                  ? 'Completed with exempted maintenance exhibit(s).'
+                                  : 'Hoàn thành hành trình (có trạm bảo trì được miễn).'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: endReason == 'ended_by_museum' ? const Color(0xFF991B1B) : const Color(0xFF065F46),
                           ),
                         ),
                       ),
@@ -325,8 +394,13 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                 for (var i = 0; i < stops.length; i++) ...[
                   () {
                     final stop = stops[i];
-                    final isVisited = stop['lastVisitedAt'] != null;
-                    final isNextTarget = active && !isVisited && (i == 0 || stops[i - 1]['lastVisitedAt'] != null);
+                    final stopStatus = (stop['stopStatus'] as String?) ??
+                        (stop['lastVisitedAt'] != null ? 'visited' : 'pending');
+                    final isVisited = stopStatus == 'visited';
+                    final isExempted = stopStatus == 'exempted';
+                    final isUnavailable = stopStatus == 'unavailable' || isExempted || stop['isAvailable'] == false;
+                    final unavailableReason = (stop['unavailableReason'] as String?)?.trim() ?? '';
+                    final isNextTarget = active && !isVisited && !isUnavailable && progress['nextArtifactId'] == stop['artifactId'];
                     final artifact = AppServices.catalog.artifacts
                         .where((a) => a.id == stop['artifactId'].toString())
                         .firstOrNull;
@@ -338,7 +412,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                     return Column(
                       children: [
                         InkWell(
-                          onTap: artifact != null
+                          onTap: artifact != null && (!isUnavailable || isVisited)
                               ? () => Navigator.of(context).push(
                                     MaterialPageRoute(
                                       builder: (_) => ArtifactDetailScreen(
@@ -355,12 +429,14 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: VisitorColors.surface1,
+                              color: isUnavailable ? const Color(0xFFFFFDF7) : VisitorColors.surface1,
                               borderRadius: BorderRadius.circular(VisitorRadius.xl),
                               border: Border.all(
-                                color: isNextTarget
-                                    ? AppColors.deepBurgundy.withValues(alpha: 0.5)
-                                    : AppColors.mutedGold.withValues(alpha: 0.3),
+                                color: isUnavailable
+                                    ? const Color(0xFFFDE68A)
+                                    : (isNextTarget
+                                        ? AppColors.deepBurgundy.withValues(alpha: 0.5)
+                                        : AppColors.mutedGold.withValues(alpha: 0.3)),
                                 width: isNextTarget ? 1.5 : 1.0,
                               ),
                               boxShadow: [
@@ -380,30 +456,34 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                   decoration: BoxDecoration(
                                     color: isVisited
                                         ? const Color(0xFF2E7D32)
-                                        : (isNextTarget
-                                            ? AppColors.deepBurgundy
-                                            : VisitorColors.surface2),
+                                        : (isUnavailable
+                                            ? const Color(0xFFFEF3C7)
+                                            : (isNextTarget
+                                                ? AppColors.deepBurgundy
+                                                : VisitorColors.surface2)),
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: isVisited
                                           ? const Color(0xFF81C784)
-                                          : AppColors.mutedGold,
+                                          : (isUnavailable ? const Color(0xFFF59E0B) : AppColors.mutedGold),
                                       width: 1.5,
                                     ),
                                   ),
                                   child: Center(
                                     child: isVisited
                                         ? const Icon(Icons.check, size: 18, color: Colors.white)
-                                        : Text(
-                                            '${stop['orderNo'] ?? (i + 1)}',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
-                                              color: isNextTarget
-                                                  ? AppColors.antiqueIvory
-                                                  : AppColors.darkBrown,
-                                            ),
-                                          ),
+                                        : (isUnavailable
+                                            ? const Icon(Icons.build_rounded, size: 16, color: Color(0xFFB45309))
+                                            : Text(
+                                                '${stop['orderNo'] ?? (i + 1)}',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: isNextTarget
+                                                      ? AppColors.antiqueIvory
+                                                      : AppColors.darkBrown,
+                                                ),
+                                              )),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -447,76 +527,90 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                       Row(
                                         children: [
                                           Icon(
-                                            isVisited ? Icons.access_time_filled : Icons.access_time,
+                                            isVisited
+                                                ? Icons.access_time_filled
+                                                : (isUnavailable ? Icons.info_outline_rounded : Icons.access_time),
                                             size: 12,
                                             color: isVisited
                                                 ? Colors.green.shade700
-                                                : (isNextTarget
-                                                    ? AppColors.deepBurgundy
-                                                    : AppColors.secondaryText),
+                                                : (isUnavailable
+                                                    ? const Color(0xFFB45309)
+                                                    : (isNextTarget
+                                                        ? AppColors.deepBurgundy
+                                                        : AppColors.secondaryText)),
                                           ),
                                           const SizedBox(width: 4),
                                           Expanded(
                                             child: Text(
                                               isVisited
                                                   ? (l10n.isEn ? 'Explored · ${_formatDate(stop['lastVisitedAt'])}' : 'Đã khám phá · ${_formatDate(stop['lastVisitedAt'])}')
-                                                  : (isNextTarget
-                                                      ? (l10n.isEn ? 'Next suggested stop' : 'Điểm dừng kế tiếp theo gợi ý')
-                                                      : (l10n.isEn ? 'Not scanned yet' : 'Chưa ghi nhận quét')),
+                                                  : isUnavailable
+                                                      ? (isExempted
+                                                          ? (l10n.isEn ? 'Exempted due to maintenance' : 'Đã miễn do tạm bảo trì')
+                                                          : (l10n.isEn
+                                                              ? 'Under maintenance (Exempted)'
+                                                              : 'Tạm bảo trì (Được miễn)${unavailableReason.isNotEmpty ? ' · $unavailableReason' : ''}'))
+                                                      : (isNextTarget
+                                                          ? (l10n.isEn ? 'Next suggested stop' : 'Điểm dừng kế tiếp theo gợi ý')
+                                                          : (l10n.isEn ? 'Not scanned yet' : 'Chưa ghi nhận quét')),
                                               style: TextStyle(
                                                 fontSize: 11.5,
-                                                fontWeight: isVisited || isNextTarget ? FontWeight.w600 : FontWeight.normal,
+                                                fontWeight: isVisited || isNextTarget || isUnavailable ? FontWeight.w600 : FontWeight.normal,
                                                 color: isVisited
                                                     ? Colors.green.shade800
-                                                    : (isNextTarget
-                                                        ? AppColors.deepBurgundy
-                                                        : AppColors.secondaryText),
+                                                    : (isUnavailable
+                                                        ? const Color(0xFFB45309)
+                                                        : (isNextTarget
+                                                            ? AppColors.deepBurgundy
+                                                            : AppColors.secondaryText)),
                                               ),
-                                              maxLines: 1,
+                                              maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            isVisited
-                                                ? Icons.lock_open_rounded
-                                                : Icons.qr_code_scanner_rounded,
-                                            size: 12,
-                                            color: isVisited
-                                                ? Colors.green.shade700
-                                                : AppColors.deepBurgundy,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: Text(
+                                      if (!isUnavailable) ...[
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            Icon(
                                               isVisited
-                                                  ? (l10n.isEn ? 'View full guide & Ask AI' : 'Xem thuyết minh & Hỏi AI')
-                                                  : (l10n.isEn ? 'Preview & Scan QR to unlock' : 'Xem vị trí & Quét QR mở khóa'),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: isVisited
-                                                    ? Colors.green.shade800
-                                                    : AppColors.deepBurgundy,
-                                                fontWeight: FontWeight.w600,
+                                                  ? Icons.lock_open_rounded
+                                                  : Icons.qr_code_scanner_rounded,
+                                              size: 12,
+                                              color: isVisited
+                                                  ? Colors.green.shade700
+                                                  : AppColors.deepBurgundy,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                isVisited
+                                                    ? (l10n.isEn ? 'View full guide & Ask AI' : 'Xem thuyết minh & Hỏi AI')
+                                                    : (l10n.isEn ? 'Preview & Scan QR to unlock' : 'Xem vị trí & Quét QR mở khóa'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: isVisited
+                                                      ? Colors.green.shade800
+                                                      : AppColors.deepBurgundy,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 2),
-                                          Icon(
-                                            Icons.chevron_right_rounded,
-                                            size: 13,
-                                            color: isVisited
-                                                ? Colors.green.shade800
-                                                : AppColors.deepBurgundy,
-                                          ),
-                                        ],
-                                      ),
+                                            const SizedBox(width: 2),
+                                            Icon(
+                                              Icons.chevron_right_rounded,
+                                              size: 13,
+                                              color: isVisited
+                                                  ? Colors.green.shade800
+                                                  : AppColors.deepBurgundy,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),

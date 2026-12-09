@@ -34,6 +34,7 @@ const statusLabel = {
   published: 'Đã xuất bản',
   draft: 'Yêu cầu hiệu đính',
   rejected: 'Từ chối',
+  withdrawn: 'Đã thu hồi',
   archived: 'Đã lưu trữ',
 };
 
@@ -60,6 +61,7 @@ export default function CurationCenter() {
     currentUser,
     approveCurationItem,
     rejectCurationItem,
+    withdrawTourVersion,
     deleteTour,
     pendingNotificationTarget,
     setPendingNotificationTarget
@@ -786,6 +788,16 @@ export default function CurationCenter() {
               {/* VIEW: SIDE-BY-SIDE DIFF VIEW OR TOUR STOP INSPECTION */}
               {selected.type === 'new_tour' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {(tourVersionDetail?.unavailableStopCount || selected.unavailableStopCount || 0) > 0 && (
+                    <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.82rem', color: '#92400E' }}>
+                      <strong>⚠ Cảnh báo hiện vật bảo trì:</strong> Phiên bản này đang có {tourVersionDetail?.unavailableStopCount || selected.unavailableStopCount} hiện vật tạm bảo trì / ngừng trưng bày.
+                    </div>
+                  )}
+                  {selected.withdrawReason && (
+                    <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA', fontSize: '0.82rem', color: '#991B1B' }}>
+                      <strong>Phiên bản đã thu hồi:</strong> {selected.withdrawReason}
+                    </div>
+                  )}
                   <div style={{ background: 'var(--admin-bg, #FAF7F2)', padding: '14px 18px', borderRadius: '8px', border: '1px solid var(--color-paper-border)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
                       <strong style={{ color: 'var(--color-burgundy-900)', fontSize: '0.95rem' }}>
@@ -1349,6 +1361,29 @@ export default function CurationCenter() {
                 <button type="button" className="btn btn-secondary" disabled={submittingDecision} onClick={closeItem}>
                   Đóng
                 </button>
+                {selected.type === 'new_tour' && selected.rawStatus === 'approved' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ color: '#B42318', borderColor: '#FCA5A5' }}
+                    disabled={submittingDecision}
+                    onClick={async () => {
+                      const reason = window.prompt(`Nhập lý do thu hồi phiên bản v${selected.versionNo} (bắt buộc):`);
+                      if (!reason || !reason.trim()) return;
+                      const versionActive = tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0;
+                      const stopActive = versionActive > 0
+                        ? await confirmAppDialog(
+                            `Hiện có ${versionActive} khách đang đi dở v${selected.versionNo}. Chọn "Dừng ngay" nếu lỗi nghiêm trọng, hoặc bấm Hủy để cho khách đi nốt.`,
+                            { title: 'Xử lý khách đang đi dở', destructive: true, confirmText: 'Dừng ngay lượt đang đi', cancelText: 'Cho khách đi nốt' }
+                          )
+                        : false;
+                      const res = await withdrawTourVersion(selected.backendId, reason.trim(), stopActive);
+                      if (res?.success) closeItem();
+                    }}
+                  >
+                    Thu hồi phiên bản v{selected.versionNo}
+                  </button>
+                )}
                 {selected.type === 'new_tour' && selected.tourId && (() => {
                   const versionActive = tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0;
                   const totalTourActive = Math.max(selected.tourActiveVisitorCount || 0, versionActive);

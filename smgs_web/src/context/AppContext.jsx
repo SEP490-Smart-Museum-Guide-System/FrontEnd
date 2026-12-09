@@ -219,8 +219,10 @@ function DataProvider({ children, session, login, endSession }) {
               museumId: t.museumId,
               type: 'new_tour',
               title: v.title || t.title || `Hành trình #${t.id}`,
-              status: v.status === 'submitted' ? 'pending_review' : (v.status === 'approved' ? 'published' : (v.status === 'rejected' ? 'rejected' : 'draft')),
+              status: v.status === 'submitted' ? 'pending_review' : (v.status === 'approved' ? 'published' : (v.status === 'rejected' ? 'rejected' : (v.status === 'withdrawn' ? 'withdrawn' : 'draft'))),
               rawStatus: v.status,
+              withdrawReason: v.withdrawReason || '',
+              unavailableStopCount: v.unavailableStopCount || 0,
               targetArtifactId: null,
               targetArtifactName: `${(v.items || []).length} trạm dừng (${v.estimatedMinutes || t.estimatedMinutes || 60} phút)`,
               proposedContent: v.description || t.description || '',
@@ -269,7 +271,17 @@ function DataProvider({ children, session, login, endSession }) {
   const artifactPayload = a => ({ museumId: requireId(a.museumId || currentMuseum?.id), galleryId: a.galleryId ? requireId(a.galleryId) : null, name: a.name, code: a.code || null, qrCode: a.qrCode || null, accessLevel: a.accessLevel || 'free' });
   const addArtifact = (a, options) => mutate(async () => (await createArtifactApi({ ...artifactPayload(a), topicIds: a.topicIds })).data, 'Đã thêm hiện vật.', options);
   const updateArtifact = (a, options) => mutate(() => updateArtifactApi(requireId(a.id), artifactPayload(a)), 'Đã lưu thông tin cơ bản. Nội dung thuyết minh và media được lưu riêng.', options);
-  const setArtifactVisibility = (id, isVisible) => mutate(() => backend(`artifacts/${requireId(id)}/visibility`, { method: 'PATCH', body: { isVisible } }), isVisible ? 'Đã hiện lại hiện vật.' : 'Đã ẩn hiện vật.');
+  const setArtifactVisibility = (id, isVisible, reason = null, expectedReturnAt = null) => mutate(
+    () => backend(`artifacts/${requireId(id)}/visibility`, {
+      method: 'PATCH',
+      body: {
+        isVisible,
+        ...(reason ? { reason } : {}),
+        ...(expectedReturnAt ? { expectedReturnAt } : {}),
+      }
+    }),
+    isVisible ? 'Đã mở lại trưng bày hiện vật.' : 'Đã chuyển hiện vật sang trạng thái tạm bảo trì.'
+  );
   const deleteArtifact = id => mutate(() => backend(`artifacts/${requireId(id)}`, { method: 'DELETE' }), 'Đã xóa hiện vật.');
   const downloadArtifactQr = (id, name) => mutate(() => downloadArtifactQrImageApi(requireId(id), name), 'Đã tải mã QR.');
   const regenerateArtifactQr = id => mutate(() => regenerateArtifactQrApi(requireId(id)), 'Đã tạo lại mã QR.');
@@ -325,6 +337,20 @@ function DataProvider({ children, session, login, endSession }) {
   const publishTour = t => mutate(() => backend(`tours/${requireId(t.id)}/publish`, { method: 'POST', body: { revision: t.revision } }), 'Đã xuất bản hành trình.');
   const deleteTour = id => mutate(() => backend(`tours/${requireId(id)}`, { method: 'DELETE' }), 'Đã xóa hành trình tham quan.');
   const deleteTourVersionDraft = versionId => mutate(() => backend(`tours/versions/${requireId(versionId)}`, { method: 'DELETE' }), 'Đã xóa bản nháp phiên bản hành trình.');
+  const withdrawTourVersion = (versionId, reason, stopActiveVisits = false) =>
+    mutate(() => backend(`tours/versions/${requireId(versionId)}/withdraw`, {
+      method: 'POST',
+      body: { reason, stopActiveVisits }
+    }), 'Đã thu hồi phiên bản hành trình.');
+  const updateTourOperationalStatus = (tourId, operationalStatus, reason = null, stopActiveVisits = false) =>
+    mutate(() => backend(`tours/${requireId(tourId)}/operational-status`, {
+      method: 'PUT',
+      body: { operationalStatus, reason, stopActiveVisits }
+    }), operationalStatus === 'archived'
+      ? 'Đã chuyển tuyến sang trạng thái Lưu trữ.'
+      : operationalStatus === 'paused'
+        ? 'Đã tạm ngưng nhận khách mới cho tuyến.'
+        : 'Đã mở lại hoạt động cho tuyến tham quan.');
   const replyToReview = (id, text) => mutate(() => backend(`feedbacks/${id}/response`, { method: 'PUT', body: { content: text } }), 'Đã gửi phản hồi.');
   const moderateReview = (id, hidden, moderationNote = null) => mutate(() => backend(`feedbacks/${id}/moderation`, {
     method: 'PATCH',
@@ -360,6 +386,6 @@ function DataProvider({ children, session, login, endSession }) {
     isLoadingMuseums: !!loading.museums, isLoadingArtifacts: !!loading.artifacts, isLoadingCuration: !!loading.curationQueue,
     loadCities: reload, loadMuseums: reload, loadArtifacts: reload, loadCurationQueue: reload,
     createMuseum, updateMuseum, deleteMuseum, addArtifact, updateArtifact, setArtifactVisibility, deleteArtifact, downloadArtifactQr, regenerateArtifactQr, submitToCuration, approveCurationItem, rejectCurationItem,
-    submitTourVersion, createTourVersionDraft, updateTourVersionDraft, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, replyToReview, moderateReview, updateSystemCase, addUser, toggleUserStatus, refundTransaction, toggleMuseumGoogleMapsVisibility, logAction, toasts, showToast, dismissToast }}>{children}</AppContext.Provider>;
+    submitTourVersion, createTourVersionDraft, updateTourVersionDraft, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, withdrawTourVersion, updateTourOperationalStatus, replyToReview, moderateReview, updateSystemCase, addUser, toggleUserStatus, refundTransaction, toggleMuseumGoogleMapsVisibility, logAction, toasts, showToast, dismissToast }}>{children}</AppContext.Provider>;
 }
 export function useApp() { const context = useContext(AppContext); if (!context) throw new Error('useApp must be used within AppProvider'); return context; }

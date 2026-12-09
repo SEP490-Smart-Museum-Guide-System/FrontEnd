@@ -33,11 +33,12 @@ import {
 } from 'lucide-react';
 
 export default function TourManager() {
-  const { tours, loading, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, submitTourVersion, createTourVersionDraft, updateTourVersionDraft, exhibitions, artifacts, currentMuseum, currentRole } = useApp();
+  const { tours, loading, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, submitTourVersion, createTourVersionDraft, updateTourVersionDraft, withdrawTourVersion, updateTourOperationalStatus, exhibitions, artifacts, currentMuseum, currentRole } = useApp();
   const museumTours = tours.filter(item => item.museumId === currentMuseum?.id);
   const museumExhibitions = exhibitions.filter(item => item.museumId === currentMuseum?.id);
   const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
   const [activeSection, setActiveSection] = useState('tours'); // 'tours' | 'exhibitions'
+  const [tourFilter, setTourFilter] = useState('active'); // 'active' | 'paused' | 'archived' | 'all'
   const [isCreatingTour, setIsCreatingTour] = useState(false);
   const [contentLang, setContentLang] = useState('vi'); // 'vi' | 'en'
   const [editingTour, setEditingTour] = useState(null);
@@ -392,12 +393,13 @@ export default function TourManager() {
       {/* Unified Enterprise KPI Bar (WF-02 F04) */}
       {activeSection === 'tours' && statusSummary && (() => {
         const nowMs = Date.now();
-        const computedPublicTours = museumTours.filter(t =>
+        const nonArchivedTours = museumTours.filter(t => (t.operationalStatus || 'active') !== 'archived');
+        const computedPublicTours = nonArchivedTours.filter(t =>
           (t.versions || []).some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs)
           || t.status === 'published'
         ).length;
         const totalTours = museumTours.length > 0
-          ? museumTours.length
+          ? nonArchivedTours.length
           : (statusSummary.totalTours ?? 0);
         const publicToursCount = museumTours.length > 0
           ? computedPublicTours
@@ -475,9 +477,61 @@ export default function TourManager() {
         </div>
       )}
 
-      {activeSection === 'tours' && museumTours.length > 0 && (
+      {activeSection === 'tours' && museumTours.length > 0 && (() => {
+        const isTourArchived = t => (t.operationalStatus || 'active') === 'archived';
+        const isTourPaused = t => !isTourArchived(t) && ((t.operationalStatus || 'active') === 'paused' || (t.unavailableStopCount || 0) > 0);
+        const isTourActive = t => !isTourArchived(t) && !isTourPaused(t);
+
+        const activeCount = museumTours.filter(isTourActive).length;
+        const pausedCount = museumTours.filter(isTourPaused).length;
+        const archivedCount = museumTours.filter(isTourArchived).length;
+        const visibleTours = tourFilter === 'active'
+          ? museumTours.filter(isTourActive)
+          : tourFilter === 'paused'
+            ? museumTours.filter(isTourPaused)
+            : tourFilter === 'archived'
+              ? museumTours.filter(isTourArchived)
+              : museumTours;
+
+        return (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+              {[
+                { key: 'active', label: `Đang hoạt động (${activeCount})` },
+                { key: 'paused', label: `Tạm ngưng (${pausedCount})` },
+                { key: 'archived', label: `Đã lưu trữ (${archivedCount})` },
+                { key: 'all', label: `Tất cả (${museumTours.length})` }
+              ].map(tab => {
+                const selected = tourFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setTourFilter(tab.key)}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: '999px',
+                      fontSize: '0.8rem',
+                      fontWeight: selected ? '700' : '600',
+                      cursor: 'pointer',
+                      border: selected ? '1px solid #6F221F' : '1px solid #E5D8D0',
+                      background: selected ? '#6F221F' : '#FFFFFF',
+                      color: selected ? '#FFFFFF' : '#5C4A42'
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {visibleTours.length === 0 ? (
+              <div className="card" style={{ padding: '32px 20px', textAlign: 'center', color: 'var(--color-charcoal-500)', fontSize: '0.86rem' }}>
+                Không có tuyến tham quan nào trong mục này.
+              </div>
+            ) : (
         <div className="business-grid">
-          {museumTours.map(tour => {
+          {visibleTours.map(tour => {
             const sortedVersions = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
             const draftVersion = sortedVersions.find(v => v.status === 'draft');
             const submittedVersion = sortedVersions.find(v => v.status === 'submitted');
@@ -491,6 +545,10 @@ export default function TourManager() {
             const isScheduledFuture = approvedPublicMs !== null && Number.isFinite(approvedPublicMs) && approvedPublicMs > Date.now();
             const copySourceVersion = draftVersion || latestRejectedVersion || approvedVersion || latestVersion || null;
             const isTourBusy = busyTourId === tour.id;
+            const opStatus = tour.operationalStatus || 'active';
+            const isArchivedTour = opStatus === 'archived';
+            const isManualPaused = opStatus === 'paused';
+            const unavailableStops = tour.unavailableStopCount || 0;
             return (
               <div key={tour.id} className="card business-card" style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', gap: '12px' }}>
@@ -545,6 +603,22 @@ export default function TourManager() {
                   <h3 style={{ fontSize: '1.125rem', fontWeight: '700', marginBottom: '8px', color: 'var(--color-charcoal-900)' }}>
                     {tour.title}
                   </h3>
+
+                  {isArchivedTour && (
+                    <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: '#F3F4F6', border: '1px solid #D1D5DB', fontSize: '0.77rem', color: '#374151', lineHeight: 1.45 }}>
+                      <strong>Đã lưu trữ:</strong> Tuyến không còn mở cho khách mới; lịch sử và số liệu vẫn được giữ nguyên để đối chiếu.
+                    </div>
+                  )}
+
+                  {!isArchivedTour && (unavailableStops > 0 || isManualPaused) && (
+                    <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.77rem', color: '#92400E', lineHeight: 1.45 }}>
+                      {unavailableStops > 0 ? (
+                        <><strong>⚠ {unavailableStops} trạm đang tạm bảo trì:</strong> Tuyến tạm ngưng nhận khách mới (khách đang đi được miễn trạm bảo trì). Hãy mở lại hiện vật hoặc tạo bản nháp mới thay thế.</>
+                      ) : (
+                        <><strong>Tuyến đang tạm ngưng:</strong> Không nhận lượt khách mới cho đến khi được mở lại.</>
+                      )}
+                    </div>
+                  )}
 
                   {latestRejectedVersion && (
                     <div style={{
@@ -694,6 +768,53 @@ export default function TourManager() {
                           <Trash2 size={12} /> Hủy bản nháp (v{draftVersion.versionNo})
                         </button>
                       )}
+                      {!isArchivedTour && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          disabled={isTourBusy}
+                          onClick={async () => {
+                            const nextStatus = isManualPaused ? 'active' : 'paused';
+                            const msg = isManualPaused
+                              ? `Mở lại hoạt động cho tuyến "${tour.title}"?`
+                              : `Tạm ngưng nhận khách mới cho tuyến "${tour.title}"? Khách đang đi dở vẫn có thể hoàn thành lượt hiện tại.`;
+                            if (await confirmAppDialog(msg, { title: isManualPaused ? 'Mở lại tuyến' : 'Tạm ngưng tuyến', confirmText: isManualPaused ? 'Mở lại' : 'Tạm ngưng' })) {
+                              setBusyTourId(tour.id);
+                              try {
+                                await updateTourOperationalStatus(tour.id, nextStatus, isManualPaused ? null : 'Bảo tàng chủ động tạm ngưng');
+                              } finally {
+                                setBusyTourId(null);
+                              }
+                            }
+                          }}
+                        >
+                          {isManualPaused ? 'Mở lại tuyến' : 'Tạm ngưng tuyến'}
+                        </button>
+                      )}
+                      {!isArchivedTour && (tour.completedVisitCount || 0) > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          disabled={isTourBusy}
+                          onClick={async () => {
+                            if (await confirmAppDialog(
+                              `Tuyến "${tour.title}" đã có ${tour.completedVisitCount} lượt hoàn thành. Chuyển tuyến sang mục "Đã lưu trữ" để ngừng mở cho khách mới mà vẫn giữ nguyên lịch sử và số liệu đối chiếu?`,
+                              { title: 'Lưu trữ tuyến tham quan', confirmText: 'Lưu trữ tuyến' }
+                            )) {
+                              setBusyTourId(tour.id);
+                              try {
+                                await updateTourOperationalStatus(tour.id, 'archived', 'Đóng tuyến và lưu trữ lịch sử');
+                              } finally {
+                                setBusyTourId(null);
+                              }
+                            }
+                          }}
+                        >
+                          Lưu trữ tuyến
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -701,7 +822,7 @@ export default function TourManager() {
                         disabled={isTourBusy}
                         onClick={async () => {
                           const isPublishedOrApproved = tour.status === 'published' || !!approvedVersion;
-                          if (isPublishedOrApproved && currentRole !== 'curator') {
+                          if (isPublishedOrApproved && currentRole !== 'curator' && currentRole !== 'administrator') {
                             alertAppDialog(
                               'Hành trình này đã được Giám tuyển phê duyệt công bố cho khách tham quan. Theo quy chế phân quyền, Nhân viên bảo tàng chỉ được xóa các hành trình nháp chưa công bố hoặc hủy bản nháp mới; việc gỡ bỏ hành trình đã xuất bản thuộc thẩm quyền của Giám tuyển.',
                               { title: 'Cần quyền Giám tuyển để gỡ hành trình đã công bố' }
@@ -727,7 +848,10 @@ export default function TourManager() {
             );
           })}
         </div>
-      )}
+            )}
+          </>
+        );
+      })()}
 
       {/* Create / Edit Tour Modal (Split View: Form Left, Indoor Map Right) */}
       {isCreatingTour && typeof document !== 'undefined' && createPortal(
@@ -1427,6 +1551,7 @@ export default function TourManager() {
                   }
                   if (v.status === 'submitted') return { text: 'Chờ phê duyệt', bg: '#FFFAEB', color: '#B54708', border: '#FEDF89' };
                   if (v.status === 'rejected') return { text: 'Bị từ chối', bg: '#FEF3F2', color: '#B42318', border: '#FECDCA' };
+                  if (v.status === 'withdrawn') return { text: 'Đã thu hồi', bg: '#FEF2F2', color: '#991B1B', border: '#FCA5A5' };
                   return { text: 'Bản nháp', bg: '#F8FAFC', color: '#475569', border: '#E2E8F0' };
                 };
 
@@ -1623,6 +1748,27 @@ export default function TourManager() {
                                       <Send size={12} /> Gửi duyệt
                                     </button>
                                   )}
+                                  {v.status === 'approved' && ['curator', 'administrator'].includes(currentRole) && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      style={{ color: '#B42318', borderColor: '#FCA5A5' }}
+                                      onClick={async () => {
+                                        const reason = window.prompt(`Nhập lý do thu hồi phiên bản v${v.versionNo} (bắt buộc):`);
+                                        if (!reason || !reason.trim()) return;
+                                        const stopActive = (v.activeVisitorCount || 0) > 0
+                                          ? await confirmAppDialog(
+                                              `Hiện có ${v.activeVisitorCount} khách đang đi dở v${v.versionNo}. Chọn "Dừng ngay" nếu lỗi nghiêm trọng, hoặc bấm Hủy để cho khách đi nốt phiên bản này.`,
+                                              { title: 'Xử lý khách đang đi dở', destructive: true, confirmText: 'Dừng ngay lượt đang đi', cancelText: 'Cho khách đi nốt' }
+                                            )
+                                          : false;
+                                        await withdrawTourVersion(v.id, reason.trim(), stopActive);
+                                        setVersionModalTour(null);
+                                      }}
+                                    >
+                                      Thu hồi v{v.versionNo}
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     className="btn btn-secondary btn-sm"
@@ -1666,6 +1812,19 @@ export default function TourManager() {
                                       {idx < stopNames.length - 1 && <span style={{ fontSize: '0.75rem', color: '#B0A095' }}>→</span>}
                                     </React.Fragment>
                                   ))}
+                                </div>
+                              )}
+
+                              {v.withdrawReason && (
+                                <div style={{
+                                  padding: '8px 12px',
+                                  borderRadius: '8px',
+                                  background: '#FEF2F2',
+                                  borderLeft: '3px solid #DC2626',
+                                  fontSize: '0.78rem',
+                                  color: '#991B1B'
+                                }}>
+                                  <strong>Lý do thu hồi:</strong> {v.withdrawReason}
                                 </div>
                               )}
 
