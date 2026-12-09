@@ -37,12 +37,12 @@ import {
 } from 'lucide-react';
 
 export default function TourManager() {
-  const { tours, loading, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, submitTourVersion, createTourVersionDraft, updateTourVersionDraft, withdrawTourVersion, updateTourOperationalStatus, exhibitions, artifacts, currentMuseum, currentRole } = useApp();
+  const { tours, loading, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, submitTourVersion, createTourVersionDraft, updateTourVersionDraft, withdrawTourVersion, updateTourOperationalStatus, exhibitions, artifacts, museums, currentMuseum, setSelectedMuseumId, currentRole } = useApp();
   const canAuthorTour = currentRole === 'administrator' || currentRole === 'museumStaff';
   const canGovernPublished = currentRole === 'administrator' || currentRole === 'curator';
-  const museumTours = tours.filter(item => item.museumId === currentMuseum?.id);
-  const museumExhibitions = exhibitions.filter(item => item.museumId === currentMuseum?.id);
-  const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
+  const museumTours = tours.filter(item => String(item.museumId) === String(currentMuseum?.id));
+  const museumExhibitions = exhibitions.filter(item => String(item.museumId) === String(currentMuseum?.id));
+  const museumArtifacts = artifacts.filter(item => String(item.museumId) === String(currentMuseum?.id));
   const [activeSection, setActiveSection] = useState('tours'); // 'tours' | 'exhibitions'
   const [tourFilter, setTourFilter] = useState('active'); // 'active' | 'paused' | 'archived' | 'all'
   const [isCreatingTour, setIsCreatingTour] = useState(false);
@@ -371,11 +371,30 @@ export default function TourManager() {
             Quản Lý Hành Trình & Tuyến Tham Quan
           </h2>
           <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-500)', marginTop: '4px' }}>
-            Quản lý các tuyến tham quan và vòng đời phiên bản của bảo tàng.
+            {currentMuseum?.name ? `${currentMuseum.name} · ` : ''}Quản lý các tuyến tham quan và vòng đời phiên bản của bảo tàng.
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '12px' }}>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {currentRole === 'administrator' && museums.length > 0 && (
+            <select
+              className="form-select"
+              aria-label="Chọn bảo tàng quản lý tuyến"
+              value={currentMuseum?.id || ''}
+              onChange={(e) => setSelectedMuseumId(Number(e.target.value))}
+              style={{ minWidth: '250px', maxWidth: '320px' }}
+            >
+              <option value="" disabled>Chọn bảo tàng</option>
+              {museums.map(m => {
+                const count = tours.filter(t => String(t.museumId) === String(m.id)).length;
+                return (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({count} tuyến)
+                  </option>
+                );
+              })}
+            </select>
+          )}
           {canAuthorTour && (
           <button
             type="button"
