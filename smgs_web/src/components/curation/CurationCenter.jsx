@@ -23,6 +23,7 @@ import { getCurationContentByIdApi } from '../../services/curationApi';
 import { mediaApi } from '../../services/mediaApi';
 import { findContentWarnings, inappropriateContentWarning } from '../../utils/contentModeration';
 import EvidenceViewer from '../common/EvidenceViewer';
+import WithdrawVersionModal from '../tours/WithdrawVersionModal';
 import './curation.css';
 
 const itemMeta = (item) => item.type === 'new_tour'
@@ -71,6 +72,7 @@ export default function CurationCenter() {
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'tour' | 'artifact'
   const [searchTerm, setSearchTerm] = useState('');
   const [selected, setSelected] = useState(null);
+  const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
   const [reviewAudioUrl, setReviewAudioUrl] = useState('');
   const [reviewAudioError, setReviewAudioError] = useState('');
   const [note, setNote] = useState('');
@@ -1365,21 +1367,9 @@ export default function CurationCenter() {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    style={{ color: '#B42318', borderColor: '#FCA5A5' }}
+                    style={{ color: '#B42318', borderColor: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                     disabled={submittingDecision}
-                    onClick={async () => {
-                      const reason = window.prompt(`Nhập lý do thu hồi phiên bản v${selected.versionNo} (bắt buộc):`);
-                      if (!reason || !reason.trim()) return;
-                      const versionActive = tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0;
-                      const stopActive = versionActive > 0
-                        ? await confirmAppDialog(
-                            `Hiện có ${versionActive} khách đang đi dở v${selected.versionNo}. Chọn "Dừng ngay" nếu lỗi nghiêm trọng, hoặc bấm Hủy để cho khách đi nốt.`,
-                            { title: 'Xử lý khách đang đi dở', destructive: true, confirmText: 'Dừng ngay lượt đang đi', cancelText: 'Cho khách đi nốt' }
-                          )
-                        : false;
-                      const res = await withdrawTourVersion(selected.backendId, reason.trim(), stopActive);
-                      if (res?.success) closeItem();
-                    }}
+                    onClick={() => setWithdrawModalOpen(true)}
                   >
                     Thu hồi phiên bản v{selected.versionNo}
                   </button>
@@ -1494,6 +1484,21 @@ export default function CurationCenter() {
           </section>
         </div>,
         document.body
+      )}
+      {withdrawModalOpen && selected && (
+        <WithdrawVersionModal
+          tourTitle={selected.targetArtifactName || selected.title}
+          versionNo={selected.versionNo}
+          activeVisitorCount={tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0}
+          onClose={() => setWithdrawModalOpen(false)}
+          onConfirm={async (reason, stopActiveVisits) => {
+            const res = await withdrawTourVersion(selected.backendId, reason, stopActiveVisits);
+            if (res?.success) {
+              setWithdrawModalOpen(false);
+              closeItem();
+            }
+          }}
+        />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ActionGroup from '../common/ActionGroup';
+import WithdrawVersionModal from './WithdrawVersionModal';
 import { createPortal } from 'react-dom';
 import { alertAppDialog, confirmAppDialog } from '../common/appDialogs';
 import { useApp, formatCurationDate } from '../../context/AppContext';
@@ -55,6 +56,7 @@ export default function TourManager() {
   const [topicsList, setTopicsList] = useState([]);
   const [statusSummary, setStatusSummary] = useState(null);
   const [versionModalTour, setVersionModalTour] = useState(null);
+  const [withdrawTarget, setWithdrawTarget] = useState(null); // { tourTitle, versionId, versionNo, activeVisitorCount }
   const [compareFromId, setCompareFromId] = useState('');
   const [compareToId, setCompareToId] = useState('');
   const [versionDiff, setVersionDiff] = useState(null);
@@ -1828,17 +1830,13 @@ export default function TourManager() {
                                       type="button"
                                       className="btn btn-secondary btn-sm"
                                       style={{ color: '#B42318', borderColor: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                                      onClick={async () => {
-                                        const reason = window.prompt(`Nhập lý do thu hồi phiên bản v${v.versionNo} (bắt buộc):`);
-                                        if (!reason || !reason.trim()) return;
-                                        const stopActive = (v.activeVisitorCount || 0) > 0
-                                          ? await confirmAppDialog(
-                                              `Hiện có ${v.activeVisitorCount} khách đang đi dở v${v.versionNo}. Chọn "Dừng ngay" nếu lỗi nghiêm trọng, hoặc bấm Hủy để cho khách đi nốt phiên bản này.`,
-                                              { title: 'Xử lý khách đang đi dở', destructive: true, confirmText: 'Dừng ngay lượt đang đi', cancelText: 'Cho khách đi nốt' }
-                                            )
-                                          : false;
-                                        await withdrawTourVersion(v.id, reason.trim(), stopActive);
-                                        setVersionModalTour(null);
+                                      onClick={() => {
+                                        setWithdrawTarget({
+                                          tourTitle: versionModalTour.title,
+                                          versionId: v.id,
+                                          versionNo: v.versionNo,
+                                          activeVisitorCount: v.activeVisitorCount || 0
+                                        });
                                       }}
                                     >
                                       <RotateCcw size={12} /> Thu hồi v{v.versionNo}
@@ -1933,6 +1931,22 @@ export default function TourManager() {
           </div>
         </div>,
         document.body
+      )}
+      {/* Enterprise Withdraw Version Modal */}
+      {withdrawTarget && (
+        <WithdrawVersionModal
+          tourTitle={withdrawTarget.tourTitle}
+          versionNo={withdrawTarget.versionNo}
+          activeVisitorCount={withdrawTarget.activeVisitorCount}
+          onClose={() => setWithdrawTarget(null)}
+          onConfirm={async (reason, stopActiveVisits) => {
+            const res = await withdrawTourVersion(withdrawTarget.versionId, reason, stopActiveVisits);
+            if (res?.success) {
+              setWithdrawTarget(null);
+              setVersionModalTour(null);
+            }
+          }}
+        />
       )}
     </div>
   );
