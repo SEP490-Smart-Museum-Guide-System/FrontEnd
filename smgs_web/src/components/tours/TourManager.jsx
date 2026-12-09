@@ -420,13 +420,15 @@ export default function TourManager() {
       {/* Unified Enterprise KPI Bar (WF-02 F04) */}
       {activeSection === 'tours' && statusSummary && (() => {
         const nowMs = Date.now();
-        const nonArchivedTours = museumTours.filter(t => (t.operationalStatus || 'active') !== 'archived');
-        const computedPublicTours = nonArchivedTours.filter(t =>
-          (t.versions || []).some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs)
-          || t.status === 'published'
-        ).length;
+        const computedPublicTours = museumTours.filter(t => {
+          const opStatus = t.operationalStatus || 'active';
+          if (opStatus === 'archived' || opStatus === 'paused') return false;
+          if ((t.unavailableStopCount || 0) > 0) return false;
+          return (t.versions || []).some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs)
+            || t.status === 'published';
+        }).length;
         const totalTours = museumTours.length > 0
-          ? nonArchivedTours.length
+          ? museumTours.length
           : (statusSummary.totalTours ?? 0);
         const publicToursCount = museumTours.length > 0
           ? computedPublicTours
@@ -434,7 +436,7 @@ export default function TourManager() {
 
         const kpiItems = [
           { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', dot: '#6F221F', color: '#2C1810' },
-          { label: 'Đã xuất bản', value: publicToursCount, unit: 'tuyến', dot: '#16A34A', color: '#166534' },
+          { label: 'Đang công khai', value: publicToursCount, unit: 'tuyến', dot: '#16A34A', color: '#166534' },
           { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', dot: '#64748B', color: '#334155' },
           { label: 'Chờ phê duyệt', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', dot: '#D97706', color: '#B45309' },
           { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', dot: '#2563EB', color: '#1D4ED8' },
@@ -597,7 +599,15 @@ export default function TourManager() {
                     </span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
-                    {draftVersion ? (
+                    {isArchivedTour ? (
+                      <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#F3F4F6', color: '#374151', border: '1px solid #D1D5DB' }}>
+                        Đã lưu trữ
+                      </span>
+                    ) : (isManualPaused || unavailableStops > 0) ? (
+                      <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>
+                        Tạm ngưng
+                      </span>
+                    ) : draftVersion ? (
                       <span className="badge-status badge-draft" style={{ whiteSpace: 'nowrap' }}>
                         Bản nháp (v{draftVersion.versionNo})
                       </span>
@@ -618,7 +628,12 @@ export default function TourManager() {
                         {(tour.status === 'published' || approvedVersion) ? `Đã xuất bản${approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}` : 'Bản nháp'}
                       </span>
                     )}
-                    {(draftVersion || hasSubmittedVersion || latestRejectedVersion) && approvedVersion && !isScheduledFuture && (
+                    {(isArchivedTour || isManualPaused || unavailableStops > 0) && approvedVersion && (
+                      <span style={{ fontSize: '0.7rem', color: 'var(--color-charcoal-500)', whiteSpace: 'nowrap' }}>
+                        Phiên bản đã duyệt: v{approvedVersion.versionNo}
+                      </span>
+                    )}
+                    {!isArchivedTour && !isManualPaused && unavailableStops === 0 && (draftVersion || hasSubmittedVersion || latestRejectedVersion) && approvedVersion && !isScheduledFuture && (
                       <span style={{ fontSize: '0.7rem', color: 'var(--color-charcoal-500)', whiteSpace: 'nowrap' }}>
                         Đang công khai: v{approvedVersion.versionNo}
                       </span>
