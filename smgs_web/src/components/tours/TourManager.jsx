@@ -45,7 +45,7 @@ export default function TourManager() {
   const museumExhibitions = exhibitions.filter(item => String(item.museumId) === String(currentMuseum?.id));
   const museumArtifacts = artifacts.filter(item => String(item.museumId) === String(currentMuseum?.id));
   const [activeSection, setActiveSection] = useState('tours'); // 'tours' | 'exhibitions'
-  const [tourFilter, setTourFilter] = useState('active'); // 'active' | 'paused' | 'archived' | 'all'
+  const [tourFilter, setTourFilter] = useState('public'); // 'public' | 'unpublished' | 'paused' | 'archived' | 'all'
   const [isCreatingTour, setIsCreatingTour] = useState(false);
   const [contentLang, setContentLang] = useState('vi'); // 'vi' | 'en'
   const [editingTour, setEditingTour] = useState(null);
@@ -419,72 +419,114 @@ export default function TourManager() {
         </div>
       </div>
 
-      {/* Unified Enterprise KPI Bar (WF-02 F04) */}
+      {/* Unified 2-Group Enterprise KPI Bar (WF-02 F04) */}
       {activeSection === 'tours' && statusSummary && (() => {
-        const nowMs = Date.now();
-        const computedPublicTours = museumTours.filter(t => {
-          const opStatus = t.operationalStatus || 'active';
-          if (opStatus === 'archived' || opStatus === 'paused') return false;
-          if ((t.unavailableStopCount || 0) > 0) return false;
-          return (t.versions || []).some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs)
-            || t.status === 'published';
-        }).length;
         const totalTours = museumTours.length > 0
           ? museumTours.length
           : (statusSummary.totalTours ?? 0);
-        const publicToursCount = museumTours.length > 0
-          ? computedPublicTours
-          : Math.min(statusSummary.publicCount ?? 0, totalTours);
+        const totalActiveVisitors = museumTours.reduce((sum, t) => sum + (t.activeVisitorCount || 0), 0);
+        const totalCompletedVisits = museumTours.reduce((sum, t) => sum + (t.completedVisitCount || 0), 0);
 
-        const kpiItems = [
+        const tourAndVisitorStats = [
           { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', dot: '#6F221F', color: '#2C1810' },
-          { label: 'Đang công khai', value: publicToursCount, unit: 'tuyến', dot: '#16A34A', color: '#166534' },
+          { label: 'Khách đang đi', value: totalActiveVisitors, unit: 'khách', dot: '#16A34A', color: totalActiveVisitors > 0 ? '#15803D' : '#2C1810' },
+          { label: 'Lượt hoàn thành', value: totalCompletedVisits, unit: 'lượt', dot: '#9A6B2F', color: '#2C1810' }
+        ];
+
+        const versionStats = [
           { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', dot: '#64748B', color: '#334155' },
           { label: 'Chờ phê duyệt', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', dot: '#D97706', color: '#B45309' },
           { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', dot: '#2563EB', color: '#1D4ED8' },
           { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', dot: '#DC2626', color: '#991B1B' }
         ];
 
-        return (
+        const renderKpiGroup = (groupTitle, items) => (
           <div
             style={{
               background: '#FFFFFF',
               border: '1px solid #EAE0D8',
               borderRadius: '12px',
-              marginBottom: '22px',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
               overflow: 'hidden',
-              boxShadow: '0 1px 2px rgba(44, 24, 16, 0.04)'
+              boxShadow: '0 1px 2px rgba(44, 24, 16, 0.04)',
+              display: 'flex',
+              flexDirection: 'column'
             }}
           >
-            {kpiItems.map((stat, idx) => (
-              <div
-                key={idx}
-                style={{
-                  padding: '14px 18px',
-                  borderRight: idx < kpiItems.length - 1 ? '1px solid #F1E9E2' : 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: stat.dot, flexShrink: 0 }} />
-                  <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#6B564D', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                    {stat.label}
-                  </span>
+            <div
+              style={{
+                padding: '7px 16px',
+                background: '#FAF6F2',
+                borderBottom: '1px solid #EFE7E1',
+                fontSize: '0.67rem',
+                fontWeight: '800',
+                letterSpacing: '0.07em',
+                textTransform: 'uppercase',
+                color: '#7A6860'
+              }}
+            >
+              {groupTitle}
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`
+              }}
+            >
+              {items.map((stat, idx) => (
+                <div
+                  key={stat.label}
+                  style={{
+                    padding: '12px 14px',
+                    borderRight: idx < items.length - 1 ? '1px solid #F1E9E2' : 'none',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                    minWidth: 0
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: stat.dot, flexShrink: 0 }} />
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: '700',
+                        color: '#6B564D',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.02em',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                      title={stat.label}
+                    >
+                      {stat.label}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
+                      {stat.value}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
+                      {stat.unit}
+                    </span>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                  <span style={{ fontSize: '1.45rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
-                    {stat.value}
-                  </span>
-                  <span style={{ fontSize: '0.78rem', fontWeight: '500', color: '#7A6860' }}>
-                    {stat.unit}
-                  </span>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          </div>
+        );
+
+        return (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+              gap: '14px',
+              marginBottom: '20px'
+            }}
+          >
+            {renderKpiGroup('Tổng quan tuyến & khách tham quan', tourAndVisitorStats)}
+            {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats)}
           </div>
         );
       })()}
@@ -509,26 +551,36 @@ export default function TourManager() {
       )}
 
       {activeSection === 'tours' && museumTours.length > 0 && (() => {
-        const isTourArchived = t => (t.operationalStatus || 'active') === 'archived';
-        const isTourPaused = t => !isTourArchived(t) && ((t.operationalStatus || 'active') === 'paused' || (t.unavailableStopCount || 0) > 0);
-        const isTourActive = t => !isTourArchived(t) && !isTourPaused(t);
+        const nowMs = Date.now();
+        const hasLiveVersion = t =>
+          (t.versions || []).some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs)
+          || t.status === 'published';
 
-        const activeCount = museumTours.filter(isTourActive).length;
+        const isTourArchived = t => (t.operationalStatus || 'active') === 'archived';
+        const isTourPaused = t => !isTourArchived(t) && ((t.operationalStatus || 'active') === 'paused' || (hasLiveVersion(t) && (t.unavailableStopCount || 0) > 0));
+        const isTourPublic = t => !isTourArchived(t) && !isTourPaused(t) && hasLiveVersion(t);
+        const isTourUnpublished = t => !isTourArchived(t) && !isTourPaused(t) && !hasLiveVersion(t);
+
+        const publicCount = museumTours.filter(isTourPublic).length;
+        const unpublishedCount = museumTours.filter(isTourUnpublished).length;
         const pausedCount = museumTours.filter(isTourPaused).length;
         const archivedCount = museumTours.filter(isTourArchived).length;
-        const visibleTours = tourFilter === 'active'
-          ? museumTours.filter(isTourActive)
-          : tourFilter === 'paused'
-            ? museumTours.filter(isTourPaused)
-            : tourFilter === 'archived'
-              ? museumTours.filter(isTourArchived)
-              : museumTours;
+        const visibleTours = tourFilter === 'public'
+          ? museumTours.filter(isTourPublic)
+          : tourFilter === 'unpublished'
+            ? museumTours.filter(isTourUnpublished)
+            : tourFilter === 'paused'
+              ? museumTours.filter(isTourPaused)
+              : tourFilter === 'archived'
+                ? museumTours.filter(isTourArchived)
+                : museumTours;
 
         return (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
               {[
-                { key: 'active', label: `Đang hoạt động (${activeCount})` },
+                { key: 'public', label: `Đang công khai (${publicCount})` },
+                { key: 'unpublished', label: `Chưa công bố (${unpublishedCount})` },
                 { key: 'paused', label: `Tạm ngưng (${pausedCount})` },
                 { key: 'archived', label: `Đã lưu trữ (${archivedCount})` },
                 { key: 'all', label: `Tất cả (${museumTours.length})` }
