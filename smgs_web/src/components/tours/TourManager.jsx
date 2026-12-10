@@ -90,8 +90,7 @@ export default function TourManager() {
     description: '',
     selectedArtifacts: []
   });
-  const DURATION_PRESETS = [10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180];
-  const [isCustomDuration, setIsCustomDuration] = useState(false);
+  const DURATION_PRESETS = [15, 30, 45, 60, 90, 120];
 
   // Load topics and version status summary of current museum
   useEffect(() => {
@@ -274,6 +273,17 @@ export default function TourManager() {
       alertAppDialog('Vui lòng chọn ít nhất 1 hiện vật làm trạm dừng cho hành trình.', { title: 'Chưa chọn trạm dừng hiện vật' });
       return;
     }
+    const maintenanceStops = tourForm.selectedArtifacts
+      .map(id => museumArtifacts.find(a => a.id === id))
+      .filter(a => !a || a.isActive === false);
+    if (maintenanceStops.length > 0) {
+      const names = maintenanceStops.map(a => a?.name).filter(Boolean).join(', ');
+      alertAppDialog(
+        `Lộ trình đang chứa ${maintenanceStops.length} hiện vật tạm bảo trì${names ? ` (${names})` : ''}. Vui lòng bấm "Gỡ ${maintenanceStops.length} trạm bảo trì" hoặc bỏ chọn hiện vật này trước khi lưu bản nháp.`,
+        { title: 'Không thể lưu trạm đang tạm bảo trì' }
+      );
+      return;
+    }
     if ((tourForm.description || '').length > 4000) {
       alertAppDialog('Mô tả lộ trình không được vượt quá 4000 ký tự.', { title: 'Mô tả quá dài' });
       return;
@@ -339,8 +349,6 @@ export default function TourManager() {
       : tour.duration;
 
     setEditingTour(tour);
-    const parsedSourceMins = parseInt(String(sourceDuration || ''), 10);
-    setIsCustomDuration(Number.isFinite(parsedSourceMins) && !DURATION_PRESETS.includes(parsedSourceMins));
     setTourForm({
       title: editSource?.title || tour.title,
       titleEn: (editSource ?? latestVer)?.titleEn ?? '',
@@ -416,7 +424,6 @@ export default function TourManager() {
             type="button"
             onClick={() => {
               setEditingTour(null);
-              setIsCustomDuration(false);
               setTourForm({
                 title: '',
                 duration: '60 phút',
@@ -1162,58 +1169,120 @@ export default function TourManager() {
 
                   {/* KHỐI 2: THỜI LƯỢNG & CHỦ ĐỀ */}
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Thời lượng ước tính *</label>
                     {(() => {
-                      const currentMins = parseInt(String(tourForm.duration || ''), 10);
-                      const matchedPreset = !isCustomDuration && Number.isFinite(currentMins) && DURATION_PRESETS.includes(currentMins);
+                      const rawMins = parseInt(String(tourForm.duration || ''), 10);
+                      const currentMins = Number.isFinite(rawMins) && rawMins > 0 ? rawMins : 0;
+                      const setMinutes = (val) => {
+                        const clamped = Math.max(5, Math.min(1440, val));
+                        setTourForm(prev => ({ ...prev, duration: `${clamped} phút` }));
+                      };
                       return (
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          <select
-                            className="form-select"
-                            aria-label="Chọn thời lượng ước tính"
-                            value={matchedPreset ? String(currentMins) : 'custom'}
-                            onChange={(e) => {
-                              if (e.target.value === 'custom') {
-                                setIsCustomDuration(true);
-                                const fallback = Number.isFinite(currentMins) && currentMins > 0 ? currentMins : 30;
-                                setTourForm(prev => ({ ...prev, duration: `${fallback} phút` }));
-                              } else {
-                                setIsCustomDuration(false);
-                                setTourForm(prev => ({ ...prev, duration: `${e.target.value} phút` }));
-                              }
-                            }}
-                            style={{ flex: 1 }}
-                          >
-                            {DURATION_PRESETS.map(mins => (
-                              <option key={mins} value={String(mins)}>
-                                {mins >= 60 && mins % 60 === 0
-                                  ? `${mins} phút (${mins / 60} giờ)`
-                                  : mins > 60
-                                    ? `${mins} phút (${Math.floor(mins / 60)} giờ ${mins % 60} phút)`
-                                    : `${mins} phút`}
-                              </option>
-                            ))}
-                            <option value="custom">Tùy chỉnh số phút…</option>
-                          </select>
-                          {!matchedPreset && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '130px', flexShrink: 0 }}>
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '10px', flexWrap: 'wrap' }}>
+                            <label className="form-label" style={{ marginBottom: 0 }}>
+                              Thời lượng ước tính *
+                            </label>
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                background: '#FFFFFF',
+                                border: '1px solid #DFD3C9',
+                                borderRadius: '8px',
+                                overflow: 'hidden',
+                                height: '32px'
+                              }}
+                            >
+                              <button
+                                type="button"
+                                aria-label="Giảm 5 phút"
+                                onClick={() => setMinutes((currentMins || 15) - 5)}
+                                style={{
+                                  width: '30px',
+                                  height: '100%',
+                                  border: 'none',
+                                  borderRight: '1px solid #EFE7E1',
+                                  background: '#FAF7F5',
+                                  color: '#5C4A42',
+                                  fontWeight: '700',
+                                  fontSize: '0.95rem',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                −
+                              </button>
                               <input
                                 type="number"
-                                className="form-input"
+                                aria-label="Số phút ước tính"
                                 min={1}
                                 max={1440}
-                                value={Number.isFinite(currentMins) ? currentMins : ''}
+                                value={currentMins || ''}
                                 onChange={(e) => {
-                                  const raw = e.target.value.replace(/[^0-9]/g, '');
-                                  setTourForm(prev => ({ ...prev, duration: raw ? `${raw} phút` : '' }));
+                                  const clean = e.target.value.replace(/[^0-9]/g, '');
+                                  setTourForm(prev => ({ ...prev, duration: clean ? `${clean} phút` : '' }));
                                 }}
-                                placeholder="Số phút"
-                                style={{ width: '100%' }}
+                                style={{
+                                  width: '54px',
+                                  height: '100%',
+                                  border: 'none',
+                                  outline: 'none',
+                                  textAlign: 'center',
+                                  fontSize: '0.84rem',
+                                  fontWeight: '700',
+                                  color: '#2C1810',
+                                  background: 'transparent'
+                                }}
                               />
-                              <span style={{ fontSize: '0.8rem', color: 'var(--color-charcoal-600)', whiteSpace: 'nowrap' }}>phút</span>
+                              <span style={{ fontSize: '0.76rem', color: '#7A6860', paddingRight: '8px', userSelect: 'none' }}>
+                                phút
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="Tăng 5 phút"
+                                onClick={() => setMinutes((currentMins || 10) + 5)}
+                                style={{
+                                  width: '30px',
+                                  height: '100%',
+                                  border: 'none',
+                                  borderLeft: '1px solid #EFE7E1',
+                                  background: '#FAF7F5',
+                                  color: '#5C4A42',
+                                  fontWeight: '700',
+                                  fontSize: '0.95rem',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                +
+                              </button>
                             </div>
-                          )}
-                        </div>
+                          </div>
+
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            {DURATION_PRESETS.map(mins => {
+                              const active = currentMins === mins;
+                              return (
+                                <button
+                                  key={mins}
+                                  type="button"
+                                  onClick={() => setTourForm(prev => ({ ...prev, duration: `${mins} phút` }))}
+                                  style={{
+                                    padding: '5px 12px',
+                                    borderRadius: '999px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: active ? '700' : '600',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s',
+                                    border: active ? '1px solid #6F221F' : '1px solid #E5D8D0',
+                                    background: active ? '#6F221F' : '#FAF7F2',
+                                    color: active ? '#FFFFFF' : '#5C4A42'
+                                  }}
+                                >
+                                  {mins >= 60 && mins % 60 === 0 ? `${mins} phút` : `${mins} phút`}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
                       );
                     })()}
                   </div>
