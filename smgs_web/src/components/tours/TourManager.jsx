@@ -429,8 +429,8 @@ export default function TourManager() {
 
         const tourAndVisitorStats = [
           { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', dot: '#6F221F', color: '#2C1810' },
-          { label: 'Khách đang đi', value: totalActiveVisitors, unit: 'khách', dot: '#16A34A', color: totalActiveVisitors > 0 ? '#15803D' : '#2C1810' },
-          { label: 'Lượt hoàn thành', value: totalCompletedVisits, unit: 'lượt', dot: '#9A6B2F', color: '#2C1810' }
+          { label: 'Tổng khách đang đi', value: totalActiveVisitors, unit: 'khách', dot: '#16A34A', color: totalActiveVisitors > 0 ? '#15803D' : '#2C1810' },
+          { label: 'Tổng lượt hoàn thành', value: totalCompletedVisits, unit: 'lượt', dot: '#9A6B2F', color: '#2C1810' }
         ];
 
         const versionStats = [
