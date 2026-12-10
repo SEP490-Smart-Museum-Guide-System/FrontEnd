@@ -45,7 +45,17 @@ export default function TourManager() {
   const museumExhibitions = exhibitions.filter(item => String(item.museumId) === String(currentMuseum?.id));
   const museumArtifacts = artifacts.filter(item => String(item.museumId) === String(currentMuseum?.id));
   const [activeSection, setActiveSection] = useState('tours'); // 'tours' | 'exhibitions'
-  const [tourFilter, setTourFilter] = useState('public'); // 'public' | 'unpublished' | 'paused' | 'archived' | 'all'
+  const [tourFilter, setTourFilterState] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('smgs_tour_filter');
+      if (saved && ['public', 'unpublished', 'paused', 'archived', 'all'].includes(saved)) return saved;
+    } catch (_) {}
+    return 'public';
+  });
+  const setTourFilter = (next) => {
+    setTourFilterState(next);
+    try { sessionStorage.setItem('smgs_tour_filter', next); } catch (_) {}
+  };
   const [isCreatingTour, setIsCreatingTour] = useState(false);
   const [contentLang, setContentLang] = useState('vi'); // 'vi' | 'en'
   const [editingTour, setEditingTour] = useState(null);
@@ -339,6 +349,22 @@ export default function TourManager() {
     setIsCreatingTour(true);
   };
 
+  // Tự động mở popup chỉnh sửa ngay sau khi bấm "Tạo bản nháp mới" (kể cả khi TourManager bị remount sau reload)
+  useEffect(() => {
+    let pendingId = null;
+    try {
+      pendingId = sessionStorage.getItem('smgs_auto_open_draft_tour');
+    } catch (_) {}
+    if (!pendingId || museumTours.length === 0) return;
+    const targetTour = museumTours.find(t => String(t.id) === String(pendingId));
+    if (!targetTour) return;
+    const hasDraft = (targetTour.versions || []).some(v => v.status === 'draft');
+    if (hasDraft) {
+      try { sessionStorage.removeItem('smgs_auto_open_draft_tour'); } catch (_) {}
+      openTourEditor(targetTour);
+    }
+  }, [museumTours]);
+
   const toggleTopicInTour = (topicName) => {
     setTourForm(prev => {
       const current = prev.selectedTopics || [];
@@ -525,7 +551,7 @@ export default function TourManager() {
               marginBottom: '20px'
             }}
           >
-            {renderKpiGroup('Tổng quan tuyến & khách tham quan', tourAndVisitorStats)}
+            {renderKpiGroup('Tổng quan tuyến cố định', tourAndVisitorStats)}
             {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats)}
           </div>
         );
@@ -687,6 +713,11 @@ export default function TourManager() {
                         Phiên bản đã duyệt: v{approvedVersion.versionNo}
                       </span>
                     )}
+                    {(isArchivedTour || isManualPaused || unavailableStops > 0) && draftVersion && (
+                      <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#475569', whiteSpace: 'nowrap' }}>
+                        Có bản nháp: v{draftVersion.versionNo}
+                      </span>
+                    )}
                     {!isArchivedTour && !isManualPaused && unavailableStops === 0 && (draftVersion || hasSubmittedVersion || latestRejectedVersion) && approvedVersion && !isScheduledFuture && (
                       <span style={{ fontSize: '0.7rem', color: 'var(--color-charcoal-500)', whiteSpace: 'nowrap' }}>
                         Đang công khai: v{approvedVersion.versionNo}
@@ -819,7 +850,11 @@ export default function TourManager() {
                             }
                             setBusyTourId(tour.id);
                             try {
-                              await createTourVersionDraft(tour.id, copySourceVersion?.id || null);
+                              try { sessionStorage.setItem('smgs_auto_open_draft_tour', String(tour.id)); } catch (_) {}
+                              const res = await createTourVersionDraft(tour.id, copySourceVersion?.id || null);
+                              if (!res?.success) {
+                                try { sessionStorage.removeItem('smgs_auto_open_draft_tour'); } catch (_) {}
+                              }
                             } finally {
                               setBusyTourId(null);
                             }
@@ -1936,7 +1971,11 @@ export default function TourManager() {
                                       className="btn btn-secondary btn-sm"
                                       title="Tạo bản nháp mới sao chép từ phiên bản này"
                                       onClick={async () => {
-                                        await createTourVersionDraft(versionModalTour.id, v.id);
+                                        try { sessionStorage.setItem('smgs_auto_open_draft_tour', String(versionModalTour.id)); } catch (_) {}
+                                        const res = await createTourVersionDraft(versionModalTour.id, v.id);
+                                        if (!res?.success) {
+                                          try { sessionStorage.removeItem('smgs_auto_open_draft_tour'); } catch (_) {}
+                                        }
                                         setVersionModalTour(null);
                                       }}
                                     >
