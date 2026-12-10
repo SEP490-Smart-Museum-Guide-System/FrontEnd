@@ -90,6 +90,8 @@ export default function TourManager() {
     description: '',
     selectedArtifacts: []
   });
+  const DURATION_PRESETS = [10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180];
+  const [isCustomDuration, setIsCustomDuration] = useState(false);
 
   // Load topics and version status summary of current museum
   useEffect(() => {
@@ -316,7 +318,7 @@ export default function TourManager() {
     }
   };
 
-  const openTourEditor = (tour) => {
+  const openTourEditor = (tour, customSourceVersion = null) => {
     const sorted = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
     const draftVer = sorted.find(v => v.status === 'draft');
     const submittedVer = sorted.find(v => v.status === 'submitted');
@@ -328,7 +330,7 @@ export default function TourManager() {
       return;
     }
     const latestVer = sorted[0] || null;
-    const editSource = draftVer || (latestVer?.status === 'rejected' ? latestVer : null);
+    const editSource = customSourceVersion || draftVer || (latestVer?.status === 'rejected' ? latestVer : null);
     const sourceArtifacts = editSource?.items?.length
       ? editSource.items.slice().sort((a, b) => a.orderNo - b.orderNo).map(i => i.artifactId)
       : (tour.artifacts || []);
@@ -337,6 +339,8 @@ export default function TourManager() {
       : tour.duration;
 
     setEditingTour(tour);
+    const parsedSourceMins = parseInt(String(sourceDuration || ''), 10);
+    setIsCustomDuration(Number.isFinite(parsedSourceMins) && !DURATION_PRESETS.includes(parsedSourceMins));
     setTourForm({
       title: editSource?.title || tour.title,
       titleEn: (editSource ?? latestVer)?.titleEn ?? '',
@@ -348,22 +352,6 @@ export default function TourManager() {
     });
     setIsCreatingTour(true);
   };
-
-  // Tự động mở popup chỉnh sửa ngay sau khi bấm "Tạo bản nháp mới" (kể cả khi TourManager bị remount sau reload)
-  useEffect(() => {
-    let pendingId = null;
-    try {
-      pendingId = sessionStorage.getItem('smgs_auto_open_draft_tour');
-    } catch (_) {}
-    if (!pendingId || museumTours.length === 0) return;
-    const targetTour = museumTours.find(t => String(t.id) === String(pendingId));
-    if (!targetTour) return;
-    const hasDraft = (targetTour.versions || []).some(v => v.status === 'draft');
-    if (hasDraft) {
-      try { sessionStorage.removeItem('smgs_auto_open_draft_tour'); } catch (_) {}
-      openTourEditor(targetTour);
-    }
-  }, [museumTours]);
 
   const toggleTopicInTour = (topicName) => {
     setTourForm(prev => {
@@ -428,6 +416,7 @@ export default function TourManager() {
             type="button"
             onClick={() => {
               setEditingTour(null);
+              setIsCustomDuration(false);
               setTourForm({
                 title: '',
                 duration: '60 phút',
@@ -466,9 +455,11 @@ export default function TourManager() {
           { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', dot: '#DC2626', color: '#991B1B' }
         ];
 
-        const renderKpiGroup = (groupTitle, items) => (
+        const renderKpiGroup = (groupTitle, items, flexRule) => (
           <div
             style={{
+              flex: flexRule,
+              minWidth: 0,
               background: '#FFFFFF',
               border: '1px solid #EAE0D8',
               borderRadius: '12px',
@@ -502,7 +493,7 @@ export default function TourManager() {
                 <div
                   key={stat.label}
                   style={{
-                    padding: '12px 14px',
+                    padding: '12px 12px',
                     borderRight: idx < items.length - 1 ? '1px solid #F1E9E2' : 'none',
                     display: 'flex',
                     flexDirection: 'column',
@@ -545,14 +536,14 @@ export default function TourManager() {
         return (
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+              display: 'flex',
+              flexWrap: 'wrap',
               gap: '14px',
               marginBottom: '20px'
             }}
           >
-            {renderKpiGroup('Tổng quan tuyến cố định', tourAndVisitorStats)}
-            {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats)}
+            {renderKpiGroup('Tổng quan tuyến cố định', tourAndVisitorStats, '3 1 350px')}
+            {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats, '4.8 1 510px')}
           </div>
         );
       })()}
@@ -843,22 +834,7 @@ export default function TourManager() {
                           className="btn btn-secondary btn-sm"
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                           disabled={isTourBusy}
-                          onClick={async () => {
-                            if (draftVersion) {
-                              openTourEditor(tour);
-                              return;
-                            }
-                            setBusyTourId(tour.id);
-                            try {
-                              try { sessionStorage.setItem('smgs_auto_open_draft_tour', String(tour.id)); } catch (_) {}
-                              const res = await createTourVersionDraft(tour.id, copySourceVersion?.id || null);
-                              if (!res?.success) {
-                                try { sessionStorage.removeItem('smgs_auto_open_draft_tour'); } catch (_) {}
-                              }
-                            } finally {
-                              setBusyTourId(null);
-                            }
-                          }}
+                          onClick={() => openTourEditor(tour, draftVersion ? null : copySourceVersion)}
                         >
                           {draftVersion ? <Pencil size={13} /> : <Copy size={13} />} {draftVersion ? 'Mở bản nháp' : 'Tạo bản nháp mới'}
                         </button>
@@ -901,7 +877,7 @@ export default function TourManager() {
                           <Trash2 size={13} /> Hủy bản nháp (v{draftVersion.versionNo})
                         </button>
                       )}
-                      {!isArchivedTour && (
+                      {!isArchivedTour && (isManualPaused || unavailableStops === 0) && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -1187,13 +1163,59 @@ export default function TourManager() {
                   {/* KHỐI 2: THỜI LƯỢNG & CHỦ ĐỀ */}
                   <div className="form-group" style={{ marginBottom: 0 }}>
                     <label className="form-label">Thời lượng ước tính *</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={tourForm.duration}
-                      onChange={(e) => setTourForm(prev => ({ ...prev, duration: e.target.value }))}
-                      placeholder="45 phút"
-                    />
+                    {(() => {
+                      const currentMins = parseInt(String(tourForm.duration || ''), 10);
+                      const matchedPreset = !isCustomDuration && Number.isFinite(currentMins) && DURATION_PRESETS.includes(currentMins);
+                      return (
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <select
+                            className="form-select"
+                            aria-label="Chọn thời lượng ước tính"
+                            value={matchedPreset ? String(currentMins) : 'custom'}
+                            onChange={(e) => {
+                              if (e.target.value === 'custom') {
+                                setIsCustomDuration(true);
+                                const fallback = Number.isFinite(currentMins) && currentMins > 0 ? currentMins : 30;
+                                setTourForm(prev => ({ ...prev, duration: `${fallback} phút` }));
+                              } else {
+                                setIsCustomDuration(false);
+                                setTourForm(prev => ({ ...prev, duration: `${e.target.value} phút` }));
+                              }
+                            }}
+                            style={{ flex: 1 }}
+                          >
+                            {DURATION_PRESETS.map(mins => (
+                              <option key={mins} value={String(mins)}>
+                                {mins >= 60 && mins % 60 === 0
+                                  ? `${mins} phút (${mins / 60} giờ)`
+                                  : mins > 60
+                                    ? `${mins} phút (${Math.floor(mins / 60)} giờ ${mins % 60} phút)`
+                                    : `${mins} phút`}
+                              </option>
+                            ))}
+                            <option value="custom">Tùy chỉnh số phút…</option>
+                          </select>
+                          {!matchedPreset && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '130px', flexShrink: 0 }}>
+                              <input
+                                type="number"
+                                className="form-input"
+                                min={1}
+                                max={1440}
+                                value={Number.isFinite(currentMins) ? currentMins : ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value.replace(/[^0-9]/g, '');
+                                  setTourForm(prev => ({ ...prev, duration: raw ? `${raw} phút` : '' }));
+                                }}
+                                placeholder="Số phút"
+                                style={{ width: '100%' }}
+                              />
+                              <span style={{ fontSize: '0.8rem', color: 'var(--color-charcoal-600)', whiteSpace: 'nowrap' }}>phút</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="form-group" style={{ marginBottom: 0 }}>
@@ -1969,14 +1991,11 @@ export default function TourManager() {
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm"
-                                      title="Tạo bản nháp mới sao chép từ phiên bản này"
-                                      onClick={async () => {
-                                        try { sessionStorage.setItem('smgs_auto_open_draft_tour', String(versionModalTour.id)); } catch (_) {}
-                                        const res = await createTourVersionDraft(versionModalTour.id, v.id);
-                                        if (!res?.success) {
-                                          try { sessionStorage.removeItem('smgs_auto_open_draft_tour'); } catch (_) {}
-                                        }
+                                      title="Mở trình soạn thảo bản nháp mới sao chép từ phiên bản này"
+                                      onClick={() => {
+                                        const targetTour = versionModalTour;
                                         setVersionModalTour(null);
+                                        openTourEditor(targetTour, v);
                                       }}
                                     >
                                       <Copy size={12} /> Tạo bản nháp từ v{v.versionNo}
