@@ -859,21 +859,13 @@ export default function TourManager() {
                           <RotateCcw size={13} /> Khôi phục tuyến
                         </button>
                       )}
-                      {!isArchivedTour && (tour.completedVisitCount || 0) > 0 && (
+                      {!isArchivedTour && canGovernPublished && (tour.completedVisitCount || 0) > 0 && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                           disabled={isTourBusy}
                           onClick={async () => {
-                            const isPublishedOrApproved = tour.status === 'published' || !!approvedVersion;
-                            if (isPublishedOrApproved && !canGovernPublished) {
-                              alertAppDialog(
-                                'Tuyến này đã được Giám tuyển phê duyệt công bố. Theo phân quyền, việc lưu trữ tuyến đã xuất bản thuộc thẩm quyền của Giám tuyển hoặc Quản trị viên.',
-                                { title: 'Cần quyền Giám tuyển để lưu trữ tuyến đã công bố' }
-                              );
-                              return;
-                            }
                             if (await confirmAppDialog(
                               `Tuyến "${tour.title}" đã có ${tour.completedVisitCount} lượt hoàn thành. Chuyển tuyến sang mục "Đã lưu trữ" để ngừng mở cho khách mới mà vẫn giữ nguyên lịch sử và số liệu đối chiếu?`,
                               { title: 'Lưu trữ tuyến tham quan', confirmText: 'Lưu trữ tuyến' }
@@ -890,21 +882,13 @@ export default function TourManager() {
                           <Archive size={13} /> Lưu trữ tuyến
                         </button>
                       )}
-                      {(tour.completedVisitCount || 0) === 0 && (
+                      {(tour.completedVisitCount || 0) === 0 && (canGovernPublished || !(tour.status === 'published' || !!approvedVersion)) && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: 'var(--color-danger)' }}
                           disabled={isTourBusy}
                           onClick={async () => {
-                            const isPublishedOrApproved = tour.status === 'published' || !!approvedVersion;
-                            if (isPublishedOrApproved && !canGovernPublished) {
-                              alertAppDialog(
-                                'Hành trình này đã được Giám tuyển phê duyệt công bố cho khách tham quan. Theo quy chế phân quyền, Nhân viên bảo tàng chỉ được xóa các hành trình nháp chưa công bố hoặc hủy bản nháp mới; việc gỡ bỏ hành trình đã xuất bản thuộc thẩm quyền của Giám tuyển.',
-                                { title: 'Cần quyền Giám tuyển để gỡ hành trình đã công bố' }
-                              );
-                              return;
-                            }
                             if (await confirmAppDialog(`Bạn có chắc chắn muốn gỡ bỏ toàn bộ hành trình "${tour.title}" không? Thao tác này không thể hoàn tác.`, { title: 'Xác nhận gỡ hành trình', destructive: true, confirmText: 'Gỡ hành trình' })) {
                               setBusyTourId(tour.id);
                               try {
@@ -1191,9 +1175,47 @@ export default function TourManager() {
                         </button>
                       )}
                     </div>
+                    {(() => {
+                      const inactiveSelectedIds = tourForm.selectedArtifacts.filter(id => {
+                        const found = museumArtifacts.find(a => a.id === id);
+                        return !found || found.isActive === false;
+                      });
+                      if (inactiveSelectedIds.length === 0) return null;
+                      return (
+                        <div style={{
+                          marginBottom: '8px',
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          background: '#FFFBEB',
+                          border: '1px solid #FDE68A',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          fontSize: '0.76rem',
+                          color: '#92400E'
+                        }}>
+                          <span>
+                            Có <strong>{inactiveSelectedIds.length} hiện vật đang tạm bảo trì</strong> trong lộ trình này. Cần gỡ ra trước khi lưu bản nháp mới.
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{ padding: '3px 9px', fontSize: '0.72rem', color: '#92400E', borderColor: '#FCD34D', whiteSpace: 'nowrap' }}
+                            onClick={() => setTourForm(prev => ({
+                              ...prev,
+                              selectedArtifacts: prev.selectedArtifacts.filter(id => !inactiveSelectedIds.includes(id))
+                            }))}
+                          >
+                            Gỡ {inactiveSelectedIds.length} trạm bảo trì
+                          </button>
+                        </div>
+                      );
+                    })()}
                     <div style={{ maxHeight: '190px', overflowY: 'auto', border: '1px solid var(--color-paper-border)', borderRadius: '8px', padding: '8px', background: '#FFF' }}>
                       {museumArtifacts.map(art => {
                         const isSelected = tourForm.selectedArtifacts.includes(art.id);
+                        const isMaintenance = art.isActive === false;
                         const stopOrder = tourForm.selectedArtifacts.indexOf(art.id);
                         const artTopics = getArtifactTopicNames(art);
                         const matchesSelectedTopic = (tourForm.selectedTopics || []).length > 0 && artTopics.some(t => tourForm.selectedTopics.includes(t));
@@ -1207,10 +1229,15 @@ export default function TourManager() {
                               gap: '8px',
                               padding: '6px 8px',
                               borderRadius: '6px',
-                              cursor: 'pointer',
+                              cursor: (isMaintenance && !isSelected) ? 'not-allowed' : 'pointer',
+                              opacity: (isMaintenance && !isSelected) ? 0.62 : 1,
                               fontSize: '0.8125rem',
-                              background: isSelected ? '#FEF3C7' : (matchesSelectedTopic ? 'rgba(197, 160, 89, 0.12)' : 'transparent'),
-                              border: matchesSelectedTopic && !isSelected ? '1px dashed var(--color-gold-400)' : '1px solid transparent',
+                              background: isMaintenance && isSelected
+                                ? '#FEF2F2'
+                                : (isSelected ? '#FEF3C7' : (matchesSelectedTopic ? 'rgba(197, 160, 89, 0.12)' : 'transparent')),
+                              border: isMaintenance && isSelected
+                                ? '1px solid #FCA5A5'
+                                : (matchesSelectedTopic && !isSelected ? '1px dashed var(--color-gold-400)' : '1px solid transparent'),
                               marginBottom: '3px'
                             }}
                           >
@@ -1218,17 +1245,26 @@ export default function TourManager() {
                               <input
                                 type="checkbox"
                                 checked={isSelected}
-                                onChange={() => toggleArtifactInTour(art.id)}
+                                disabled={isMaintenance && !isSelected}
+                                onChange={() => {
+                                  if (isMaintenance && !isSelected) return;
+                                  toggleArtifactInTour(art.id);
+                                }}
                                 style={{ flexShrink: 0 }}
                               />
                               {isSelected && (
-                                <span style={{ background: '#F59E0B', color: '#FFF', borderRadius: '4px', padding: '1px 5px', fontSize: '0.7rem', fontWeight: 'bold', flexShrink: 0 }}>
+                                <span style={{ background: isMaintenance ? '#DC2626' : '#F59E0B', color: '#FFF', borderRadius: '4px', padding: '1px 5px', fontSize: '0.7rem', fontWeight: 'bold', flexShrink: 0 }}>
                                   Trạm {stopOrder + 1}
                                 </span>
                               )}
                               <span style={{ fontWeight: isSelected ? '600' : 'normal', color: 'var(--color-charcoal-800)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={art.name}>
                                 {art.name}
                               </span>
+                              {isMaintenance && (
+                                <span style={{ fontSize: '0.68rem', fontWeight: '700', padding: '1px 6px', borderRadius: '999px', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', flexShrink: 0 }}>
+                                  Tạm bảo trì
+                                </span>
+                              )}
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0 }}>
@@ -1624,7 +1660,7 @@ export default function TourManager() {
                     if (v.publicAt && new Date(v.publicAt).getTime() > nowMs) {
                       return { text: 'Hẹn giờ công bố', bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' };
                     }
-                    return { text: 'Bản cũ lưu trữ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
+                    return { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
                   }
                   if (v.status === 'submitted') return { text: 'Chờ phê duyệt', bg: '#FFFAEB', color: '#B54708', border: '#FEDF89' };
                   if (v.status === 'rejected') return { text: 'Bị từ chối', bg: '#FEF3F2', color: '#B42318', border: '#FECDCA' };
