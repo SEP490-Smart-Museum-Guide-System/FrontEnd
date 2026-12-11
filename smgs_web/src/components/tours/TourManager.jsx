@@ -500,26 +500,25 @@ export default function TourManager() {
                 <div
                   key={stat.label}
                   style={{
-                    padding: '12px 12px',
+                    padding: '12px 11px',
                     borderRight: idx < items.length - 1 ? '1px solid #F1E9E2' : 'none',
                     display: 'flex',
                     flexDirection: 'column',
+                    justifyContent: 'space-between',
                     gap: '6px',
                     minWidth: 0
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: stat.dot, flexShrink: 0 }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: stat.dot, flexShrink: 0 }} />
                     <span
                       style={{
-                        fontSize: '0.7rem',
+                        fontSize: '0.66rem',
                         fontWeight: '700',
                         color: '#6B564D',
                         textTransform: 'uppercase',
-                        letterSpacing: '0.02em',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis'
+                        letterSpacing: '0.015em',
+                        lineHeight: 1.3
                       }}
                       title={stat.label}
                     >
@@ -549,8 +548,8 @@ export default function TourManager() {
               marginBottom: '20px'
             }}
           >
-            {renderKpiGroup('Tổng quan tuyến cố định', tourAndVisitorStats, '3 1 350px')}
-            {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats, '4.8 1 510px')}
+            {renderKpiGroup('Tổng quan tuyến cố định', tourAndVisitorStats, '3.7 1 420px')}
+            {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats, '4.3 1 470px')}
           </div>
         );
       })()}
