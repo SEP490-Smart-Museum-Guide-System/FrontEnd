@@ -58,6 +58,8 @@ export default function TourManager() {
   };
   const [isCreatingTour, setIsCreatingTour] = useState(false);
   const [contentLang, setContentLang] = useState('vi'); // 'vi' | 'en'
+  const [editorTab, setEditorTab] = useState('info'); // 'info' | 'stops'
+  const [artifactSearch, setArtifactSearch] = useState('');
   const [editingTour, setEditingTour] = useState(null);
   const [isSubmittingForm, setIsSubmittingForm] = useState(false);
   const [busyTourId, setBusyTourId] = useState(null);
@@ -270,6 +272,7 @@ export default function TourManager() {
       return;
     }
     if (!Array.isArray(tourForm.selectedArtifacts) || tourForm.selectedArtifacts.length === 0) {
+      setEditorTab('stops');
       alertAppDialog('Vui lòng chọn ít nhất 1 hiện vật làm trạm dừng cho hành trình.', { title: 'Chưa chọn trạm dừng hiện vật' });
       return;
     }
@@ -277,6 +280,7 @@ export default function TourManager() {
       .map(id => museumArtifacts.find(a => a.id === id))
       .filter(a => !a || a.isActive === false);
     if (maintenanceStops.length > 0) {
+      setEditorTab('stops');
       const names = maintenanceStops.map(a => a?.name).filter(Boolean).join(', ');
       alertAppDialog(
         `Lộ trình đang chứa ${maintenanceStops.length} hiện vật tạm bảo trì${names ? ` (${names})` : ''}. Vui lòng bấm "Gỡ ${maintenanceStops.length} trạm bảo trì" hoặc bỏ chọn hiện vật này trước khi lưu bản nháp.`,
@@ -349,6 +353,13 @@ export default function TourManager() {
       : tour.duration;
 
     setEditingTour(tour);
+    setContentLang('vi');
+    setArtifactSearch('');
+    const hasInactiveStop = sourceArtifacts.some(id => {
+      const found = museumArtifacts.find(a => a.id === id);
+      return !found || found.isActive === false;
+    });
+    setEditorTab(hasInactiveStop ? 'stops' : 'info');
     setTourForm({
       title: editSource?.title || tour.title,
       titleEn: (editSource ?? latestVer)?.titleEn ?? '',
@@ -424,6 +435,9 @@ export default function TourManager() {
             type="button"
             onClick={() => {
               setEditingTour(null);
+              setContentLang('vi');
+              setEditorTab('info');
+              setArtifactSearch('');
               setTourForm({
                 title: '',
                 duration: '60 phút',
@@ -1043,441 +1057,645 @@ export default function TourManager() {
                 className="modal-body"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'minmax(380px, 460px) 1fr',
+                  gridTemplateColumns: 'minmax(420px, 490px) 1fr',
                   gap: '20px',
                   flex: 1,
                   minHeight: 0,
                   overflow: 'hidden',
-                  padding: '16px'
+                  padding: '18px 20px',
+                  background: '#FDFBF9'
                 }}
               >
-                {/* CỘT TRÁI: FORM NHẬP LIỆU */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', overflowY: 'auto', paddingRight: '6px' }}>
-                  {/* KHỐI 1: NỘI DUNG SONG NGỮ (TIẾNG VIỆT / ENGLISH) */}
-                  <div style={{ background: '#FAF7F2', border: '1px solid var(--color-paper-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.8125rem', fontWeight: '700', color: 'var(--color-burgundy-900)' }}>
-                        Nội dung hiển thị (Song ngữ)
-                      </span>
-                      <div style={{ display: 'inline-flex', background: '#EDE6D8', borderRadius: '8px', padding: '3px', gap: '4px' }}>
+                {/* CỘT TRÁI: WORKSPACE 2 BƯỚC GỌN GÀNG (KHÔNG CUỘN LỒNG NHAU) */}
+                {(() => {
+                  const inactiveSelectedIds = tourForm.selectedArtifacts.filter(id => {
+                    const found = museumArtifacts.find(a => a.id === id);
+                    return !found || found.isActive === false;
+                  });
+                  const searchQuery = artifactSearch.trim().toLowerCase();
+                  const filteredArtifacts = museumArtifacts.filter(art => {
+                    if (!searchQuery) return true;
+                    const topicsStr = getArtifactTopicNames(art).join(' ').toLowerCase();
+                    return (art.name || '').toLowerCase().includes(searchQuery) || topicsStr.includes(searchQuery);
+                  });
+
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden', gap: '14px' }}>
+                      {/* Thanh chuyển 2 bước gọn gàng */}
+                      <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '6px',
+                        padding: '4px',
+                        borderRadius: '10px',
+                        background: '#F1EAE2',
+                        border: '1px solid #E5DBD0',
+                        flexShrink: 0
+                      }}>
                         <button
                           type="button"
-                          onClick={() => setContentLang('vi')}
+                          onClick={() => setEditorTab('info')}
                           style={{
                             border: 'none',
-                            borderRadius: '6px',
-                            padding: '4px 10px',
-                            fontSize: '0.75rem',
+                            borderRadius: '7px',
+                            padding: '8px 12px',
+                            fontSize: '0.8rem',
                             fontWeight: '700',
                             cursor: 'pointer',
-                            display: 'inline-flex',
+                            display: 'flex',
                             alignItems: 'center',
-                            gap: '5px',
-                            background: contentLang === 'vi' ? 'var(--color-burgundy-700)' : 'transparent',
-                            color: contentLang === 'vi' ? '#FFF' : 'var(--color-charcoal-700)',
+                            justifyContent: 'center',
+                            gap: '7px',
+                            background: editorTab === 'info' ? '#FFFFFF' : 'transparent',
+                            color: editorTab === 'info' ? '#6F221F' : '#6B564D',
+                            boxShadow: editorTab === 'info' ? '0 1px 3px rgba(44,24,16,0.1)' : 'none',
                             transition: 'all 0.15s'
                           }}
                         >
-                          <span>Tiếng Việt *</span>
-                          {tourForm.title?.trim() && (
-                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: contentLang === 'vi' ? '#86EFAC' : '#16A34A' }} />
-                          )}
+                          <span style={{
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '50%',
+                            fontSize: '0.7rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: editorTab === 'info' ? '#6F221F' : '#DCD0C4',
+                            color: editorTab === 'info' ? '#FFFFFF' : '#5C4A42'
+                          }}>1</span>
+                          <span>Thông tin hành trình</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => setContentLang('en')}
+                          onClick={() => setEditorTab('stops')}
                           style={{
                             border: 'none',
-                            borderRadius: '6px',
-                            padding: '4px 10px',
-                            fontSize: '0.75rem',
+                            borderRadius: '7px',
+                            padding: '8px 12px',
+                            fontSize: '0.8rem',
                             fontWeight: '700',
                             cursor: 'pointer',
-                            display: 'inline-flex',
+                            display: 'flex',
                             alignItems: 'center',
-                            gap: '5px',
-                            background: contentLang === 'en' ? 'var(--color-burgundy-700)' : 'transparent',
-                            color: contentLang === 'en' ? '#FFF' : 'var(--color-charcoal-700)',
+                            justifyContent: 'center',
+                            gap: '7px',
+                            background: editorTab === 'stops' ? '#FFFFFF' : 'transparent',
+                            color: editorTab === 'stops' ? '#6F221F' : '#6B564D',
+                            boxShadow: editorTab === 'stops' ? '0 1px 3px rgba(44,24,16,0.1)' : 'none',
                             transition: 'all 0.15s'
                           }}
                         >
-                          <span>English</span>
-                          {(tourForm.titleEn?.trim() || tourForm.descriptionEn?.trim()) ? (
-                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: contentLang === 'en' ? '#86EFAC' : '#16A34A' }} />
-                          ) : (
-                            <span style={{ fontSize: '0.68rem', opacity: 0.75 }}>(Tùy chọn)</span>
+                          <span style={{
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '50%',
+                            fontSize: '0.7rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: editorTab === 'stops' ? '#6F221F' : '#DCD0C4',
+                            color: editorTab === 'stops' ? '#FFFFFF' : '#5C4A42'
+                          }}>2</span>
+                          <span>Điểm dừng ({tourForm.selectedArtifacts.length})</span>
+                          {inactiveSelectedIds.length > 0 && (
+                            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#DC2626' }} title="Có hiện vật đang bảo trì" />
                           )}
                         </button>
                       </div>
-                    </div>
 
-                    {contentLang === 'vi' ? (
-                      <>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label className="form-label">Tên hành trình (Tiếng Việt) *</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            maxLength={200}
-                            value={tourForm.title}
-                            onChange={(e) => setTourForm(prev => ({ ...prev, title: e.target.value }))}
-                            placeholder="Ví dụ: Hành trình Di sản Đông Sơn & Triều Lý"
-                          />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label className="form-label">Mô tả lộ trình (Tiếng Việt)</label>
-                          <textarea
-                            className="form-textarea"
-                            rows={3}
-                            maxLength={4000}
-                            value={tourForm.description}
-                            onChange={(e) => setTourForm(prev => ({ ...prev, description: e.target.value }))}
-                            placeholder="Mô tả ý nghĩa và điểm nhấn của tour này..."
-                          />
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label className="form-label">Tour Title (English)</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            lang="en"
-                            maxLength={200}
-                            value={tourForm.titleEn ?? ''}
-                            onChange={(e) => setTourForm(prev => ({ ...prev, titleEn: e.target.value }))}
-                            placeholder="E.g.: Dong Son & Ly Dynasty Heritage Journey"
-                          />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label className="form-label">Route Description (English)</label>
-                          <textarea
-                            className="form-textarea"
-                            lang="en"
-                            rows={3}
-                            maxLength={4000}
-                            value={tourForm.descriptionEn ?? ''}
-                            onChange={(e) => setTourForm(prev => ({ ...prev, descriptionEn: e.target.value }))}
-                            placeholder="Describe the highlights and story of this tour in English..."
-                          />
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {/* KHỐI 2: THỜI LƯỢNG & CHỦ ĐỀ */}
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    {(() => {
-                      const rawMins = parseInt(String(tourForm.duration || ''), 10);
-                      const currentMins = Number.isFinite(rawMins) && rawMins > 0 ? rawMins : 0;
-                      const setMinutes = (val) => {
-                        const clamped = Math.max(5, Math.min(1440, val));
-                        setTourForm(prev => ({ ...prev, duration: `${clamped} phút` }));
-                      };
-                      return (
-                        <>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '10px', flexWrap: 'wrap' }}>
-                            <label className="form-label" style={{ marginBottom: 0 }}>
-                              Thời lượng ước tính *
-                            </label>
-                            <div
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                background: '#FFFFFF',
-                                border: '1px solid #DFD3C9',
-                                borderRadius: '8px',
-                                overflow: 'hidden',
-                                height: '32px'
-                              }}
-                            >
+                      {editorTab === 'info' ? (
+                        <div style={{
+                          flex: 1,
+                          minHeight: 0,
+                          overflowY: 'auto',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '16px',
+                          padding: '16px',
+                          borderRadius: '12px',
+                          background: '#FFFFFF',
+                          border: '1px solid #EAE0D8'
+                        }}>
+                          {/* Language Header */}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', paddingBottom: '12px', borderBottom: '1px solid #F2EAE3' }}>
+                            <div>
+                              <div style={{ fontSize: '0.84rem', fontWeight: '700', color: '#2C1810' }}>
+                                Thông tin hiển thị
+                              </div>
+                              <div style={{ fontSize: '0.74rem', color: '#7A6860' }}>
+                                Hỗ trợ song ngữ Tiếng Việt và Tiếng Anh
+                              </div>
+                            </div>
+                            <div style={{ display: 'inline-flex', background: '#F3ECE4', borderRadius: '8px', padding: '3px', gap: '3px' }}>
                               <button
                                 type="button"
-                                aria-label="Giảm 5 phút"
-                                onClick={() => setMinutes((currentMins || 15) - 5)}
+                                onClick={() => setContentLang('vi')}
                                 style={{
-                                  width: '30px',
-                                  height: '100%',
                                   border: 'none',
-                                  borderRight: '1px solid #EFE7E1',
-                                  background: '#FAF7F5',
-                                  color: '#5C4A42',
+                                  borderRadius: '6px',
+                                  padding: '5px 10px',
+                                  fontSize: '0.74rem',
                                   fontWeight: '700',
-                                  fontSize: '0.95rem',
-                                  cursor: 'pointer'
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  background: contentLang === 'vi' ? '#6F221F' : 'transparent',
+                                  color: contentLang === 'vi' ? '#FFFFFF' : '#5C4A42'
                                 }}
                               >
-                                −
+                                <span>Tiếng Việt</span>
+                                {tourForm.title?.trim() && (
+                                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: contentLang === 'vi' ? '#86EFAC' : '#16A34A' }} />
+                                )}
                               </button>
-                              <input
-                                type="number"
-                                aria-label="Số phút ước tính"
-                                min={1}
-                                max={1440}
-                                value={currentMins || ''}
-                                onChange={(e) => {
-                                  const clean = e.target.value.replace(/[^0-9]/g, '');
-                                  setTourForm(prev => ({ ...prev, duration: clean ? `${clean} phút` : '' }));
-                                }}
-                                style={{
-                                  width: '54px',
-                                  height: '100%',
-                                  border: 'none',
-                                  outline: 'none',
-                                  textAlign: 'center',
-                                  fontSize: '0.84rem',
-                                  fontWeight: '700',
-                                  color: '#2C1810',
-                                  background: 'transparent'
-                                }}
-                              />
-                              <span style={{ fontSize: '0.76rem', color: '#7A6860', paddingRight: '8px', userSelect: 'none' }}>
-                                phút
-                              </span>
                               <button
                                 type="button"
-                                aria-label="Tăng 5 phút"
-                                onClick={() => setMinutes((currentMins || 10) + 5)}
+                                onClick={() => setContentLang('en')}
                                 style={{
-                                  width: '30px',
-                                  height: '100%',
                                   border: 'none',
-                                  borderLeft: '1px solid #EFE7E1',
-                                  background: '#FAF7F5',
-                                  color: '#5C4A42',
+                                  borderRadius: '6px',
+                                  padding: '5px 10px',
+                                  fontSize: '0.74rem',
                                   fontWeight: '700',
-                                  fontSize: '0.95rem',
-                                  cursor: 'pointer'
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  background: contentLang === 'en' ? '#6F221F' : 'transparent',
+                                  color: contentLang === 'en' ? '#FFFFFF' : '#5C4A42'
                                 }}
                               >
-                                +
+                                <span>English</span>
+                                {(tourForm.titleEn?.trim() || tourForm.descriptionEn?.trim()) && (
+                                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: contentLang === 'en' ? '#86EFAC' : '#16A34A' }} />
+                                )}
                               </button>
                             </div>
                           </div>
 
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {DURATION_PRESETS.map(mins => {
-                              const active = currentMins === mins;
+                          {contentLang === 'vi' ? (
+                            <>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label className="form-label" style={{ fontSize: '0.82rem', fontWeight: '700', color: '#2C1810', marginBottom: '6px' }}>
+                                  Tên hành trình (Tiếng Việt) <span style={{ color: '#B42318' }}>*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-input"
+                                  maxLength={200}
+                                  value={tourForm.title}
+                                  onChange={(e) => setTourForm(prev => ({ ...prev, title: e.target.value }))}
+                                  placeholder="Ví dụ: Hành trình Di sản Đông Sơn & Triều Lý"
+                                />
+                              </div>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label className="form-label" style={{ fontSize: '0.82rem', fontWeight: '700', color: '#2C1810', marginBottom: '6px' }}>
+                                  Mô tả lộ trình (Tiếng Việt)
+                                </label>
+                                <textarea
+                                  className="form-textarea"
+                                  rows={4}
+                                  maxLength={4000}
+                                  value={tourForm.description}
+                                  onChange={(e) => setTourForm(prev => ({ ...prev, description: e.target.value }))}
+                                  placeholder="Mô tả ý nghĩa, điểm nhấn nổi bật của tuyến tham quan này..."
+                                />
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label className="form-label" style={{ fontSize: '0.82rem', fontWeight: '700', color: '#2C1810', marginBottom: '6px' }}>
+                                  Tour Title (English) <span style={{ fontWeight: '400', color: '#8C7A70' }}>(Tùy chọn)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-input"
+                                  lang="en"
+                                  maxLength={200}
+                                  value={tourForm.titleEn ?? ''}
+                                  onChange={(e) => setTourForm(prev => ({ ...prev, titleEn: e.target.value }))}
+                                  placeholder="E.g.: Dong Son & Ly Dynasty Heritage Journey"
+                                />
+                              </div>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label className="form-label" style={{ fontSize: '0.82rem', fontWeight: '700', color: '#2C1810', marginBottom: '6px' }}>
+                                  Route Description (English) <span style={{ fontWeight: '400', color: '#8C7A70' }}>(Tùy chọn)</span>
+                                </label>
+                                <textarea
+                                  className="form-textarea"
+                                  lang="en"
+                                  rows={4}
+                                  maxLength={4000}
+                                  value={tourForm.descriptionEn ?? ''}
+                                  onChange={(e) => setTourForm(prev => ({ ...prev, descriptionEn: e.target.value }))}
+                                  placeholder="Describe the highlights and story of this tour in English..."
+                                />
+                              </div>
+                            </>
+                          )}
+
+                          {/* Thời lượng ước tính: 1 hàng đều tăm tắp 6 mốc + Stepper */}
+                          <div style={{ paddingTop: '12px', borderTop: '1px solid #F2EAE3' }}>
+                            {(() => {
+                              const rawMins = parseInt(String(tourForm.duration || ''), 10);
+                              const currentMins = Number.isFinite(rawMins) && rawMins > 0 ? rawMins : 0;
+                              const setMinutes = (val) => {
+                                const clamped = Math.max(5, Math.min(1440, val));
+                                setTourForm(prev => ({ ...prev, duration: `${clamped} phút` }));
+                              };
                               return (
-                                <button
-                                  key={mins}
-                                  type="button"
-                                  onClick={() => setTourForm(prev => ({ ...prev, duration: `${mins} phút` }))}
-                                  style={{
-                                    padding: '5px 12px',
-                                    borderRadius: '999px',
-                                    fontSize: '0.78rem',
-                                    fontWeight: active ? '700' : '600',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.15s',
-                                    border: active ? '1px solid #6F221F' : '1px solid #E5D8D0',
-                                    background: active ? '#6F221F' : '#FAF7F2',
-                                    color: active ? '#FFFFFF' : '#5C4A42'
-                                  }}
-                                >
-                                  {mins >= 60 && mins % 60 === 0 ? `${mins} phút` : `${mins} phút`}
-                                </button>
+                                <>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '10px' }}>
+                                    <label className="form-label" style={{ marginBottom: 0, fontSize: '0.82rem', fontWeight: '700', color: '#2C1810' }}>
+                                      Thời lượng ước tính <span style={{ color: '#B42318' }}>*</span>
+                                    </label>
+                                    <div style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      background: '#FFFFFF',
+                                      border: '1px solid #DFD3C9',
+                                      borderRadius: '8px',
+                                      overflow: 'hidden',
+                                      height: '32px'
+                                    }}>
+                                      <button
+                                        type="button"
+                                        aria-label="Giảm 5 phút"
+                                        onClick={() => setMinutes((currentMins || 15) - 5)}
+                                        style={{
+                                          width: '30px',
+                                          height: '100%',
+                                          border: 'none',
+                                          borderRight: '1px solid #EFE7E1',
+                                          background: '#FAF7F5',
+                                          color: '#5C4A42',
+                                          fontWeight: '700',
+                                          fontSize: '0.95rem',
+                                          cursor: 'pointer'
+                                        }}
+                                      >
+                                        −
+                                      </button>
+                                      <input
+                                        type="number"
+                                        aria-label="Số phút ước tính"
+                                        min={1}
+                                        max={1440}
+                                        value={currentMins || ''}
+                                        onChange={(e) => {
+                                          const clean = e.target.value.replace(/[^0-9]/g, '');
+                                          setTourForm(prev => ({ ...prev, duration: clean ? `${clean} phút` : '' }));
+                                        }}
+                                        style={{
+                                          width: '50px',
+                                          height: '100%',
+                                          border: 'none',
+                                          outline: 'none',
+                                          textAlign: 'center',
+                                          fontSize: '0.84rem',
+                                          fontWeight: '700',
+                                          color: '#2C1810',
+                                          background: 'transparent'
+                                        }}
+                                      />
+                                      <span style={{ fontSize: '0.75rem', color: '#7A6860', paddingRight: '8px', userSelect: 'none' }}>
+                                        phút
+                                      </span>
+                                      <button
+                                        type="button"
+                                        aria-label="Tăng 5 phút"
+                                        onClick={() => setMinutes((currentMins || 10) + 5)}
+                                        style={{
+                                          width: '30px',
+                                          height: '100%',
+                                          border: 'none',
+                                          borderLeft: '1px solid #EFE7E1',
+                                          background: '#FAF7F5',
+                                          color: '#5C4A42',
+                                          fontWeight: '700',
+                                          fontSize: '0.95rem',
+                                          cursor: 'pointer'
+                                        }}
+                                      >
+                                        +
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: '6px' }}>
+                                    {DURATION_PRESETS.map(mins => {
+                                      const active = currentMins === mins;
+                                      return (
+                                        <button
+                                          key={mins}
+                                          type="button"
+                                          onClick={() => setTourForm(prev => ({ ...prev, duration: `${mins} phút` }))}
+                                          style={{
+                                            padding: '6px 4px',
+                                            borderRadius: '8px',
+                                            fontSize: '0.75rem',
+                                            fontWeight: active ? '700' : '600',
+                                            cursor: 'pointer',
+                                            transition: 'all 0.15s',
+                                            border: active ? '1px solid #6F221F' : '1px solid #E5D8D0',
+                                            background: active ? '#6F221F' : '#FAF7F2',
+                                            color: active ? '#FFFFFF' : '#5C4A42',
+                                            textAlign: 'center'
+                                          }}
+                                        >
+                                          {mins}p
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </>
                               );
-                            })}
+                            })()}
                           </div>
-                        </>
-                      );
-                    })()}
-                  </div>
 
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <label className="form-label" style={{ marginBottom: 0 }}>
-                        Chủ đề tham quan (có thể chọn nhiều):
-                      </label>
-                      {(tourForm.selectedTopics || []).length > 0 && (
-                        <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--color-burgundy-700)' }}>
-                          Đã chọn {tourForm.selectedTopics.length} chủ đề
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '8px 10px', border: '1px solid var(--color-paper-border)', borderRadius: '8px', background: '#FFF', maxHeight: '110px', overflowY: 'auto' }}>
-                      {topicsList.length > 0 ? topicsList.map(t => {
-                        const checked = (tourForm.selectedTopics || []).includes(t.name);
-                        return (
-                          <label
-                            key={t.id}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '4px 10px',
-                              borderRadius: '16px',
-                              fontSize: '0.78rem',
-                              fontWeight: checked ? '600' : '500',
-                              cursor: 'pointer',
-                              border: checked ? '1px solid var(--color-burgundy-700)' : '1px solid var(--color-paper-border)',
-                              background: checked ? 'var(--color-paper-accent)' : '#FAF7F2',
-                              color: checked ? 'var(--color-burgundy-900)' : 'var(--color-charcoal-700)',
-                              transition: 'all 0.15s'
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleTopicInTour(t.name)}
-                              style={{ margin: 0, cursor: 'pointer' }}
-                            />
-                            <span>{t.name}</span>
-                          </label>
-                        );
-                      }) : (
-                        <span style={{ fontSize: '0.78rem', color: 'var(--color-charcoal-500)' }}>
-                          Bảo tàng chưa có chủ đề nào.
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Select Artifact Stops */}
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <label className="form-label" style={{ marginBottom: 0 }}>
-                        Chọn các hiện vật thuộc tuyến ({tourForm.selectedArtifacts.length} trạm):
-                      </label>
-                      {tourForm.selectedArtifacts.length > 0 && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          style={{ padding: '2px 8px', fontSize: '0.75rem' }}
-                          onClick={() => setTourForm(prev => ({ ...prev, selectedArtifacts: [] }))}
-                        >
-                          Bỏ chọn tất cả
-                        </button>
-                      )}
-                    </div>
-                    {(() => {
-                      const inactiveSelectedIds = tourForm.selectedArtifacts.filter(id => {
-                        const found = museumArtifacts.find(a => a.id === id);
-                        return !found || found.isActive === false;
-                      });
-                      if (inactiveSelectedIds.length === 0) return null;
-                      return (
-                        <div style={{
-                          marginBottom: '8px',
-                          padding: '8px 10px',
-                          borderRadius: '8px',
-                          background: '#FFFBEB',
-                          border: '1px solid #FDE68A',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '8px',
-                          fontSize: '0.76rem',
-                          color: '#92400E'
-                        }}>
-                          <span>
-                            Có <strong>{inactiveSelectedIds.length} hiện vật đang tạm bảo trì</strong> trong lộ trình này. Cần gỡ ra trước khi lưu bản nháp mới.
-                          </span>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ padding: '3px 9px', fontSize: '0.72rem', color: '#92400E', borderColor: '#FCD34D', whiteSpace: 'nowrap' }}
-                            onClick={() => setTourForm(prev => ({
-                              ...prev,
-                              selectedArtifacts: prev.selectedArtifacts.filter(id => !inactiveSelectedIds.includes(id))
-                            }))}
-                          >
-                            Gỡ {inactiveSelectedIds.length} trạm bảo trì
-                          </button>
+                          {/* Gợi ý chuyển sang Bước 2 */}
+                          <div style={{
+                            marginTop: 'auto',
+                            padding: '12px 14px',
+                            borderRadius: '10px',
+                            background: '#FAF6F0',
+                            border: '1px solid #EBE0D3',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '12px'
+                          }}>
+                            <div style={{ fontSize: '0.76rem', color: '#6B564D', lineHeight: 1.45 }}>
+                              Đã chọn <strong style={{ color: '#2C1810' }}>{tourForm.selectedArtifacts.length} điểm dừng</strong>. Bạn có thể chọn ở bước 2 hoặc bấm trực tiếp ghim trên sơ đồ bên phải.
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                              onClick={() => setEditorTab('stops')}
+                            >
+                              Chọn điểm dừng →
+                            </button>
+                          </div>
                         </div>
-                      );
-                    })()}
-                    <div style={{ maxHeight: '190px', overflowY: 'auto', border: '1px solid var(--color-paper-border)', borderRadius: '8px', padding: '8px', background: '#FFF' }}>
-                      {museumArtifacts.map(art => {
-                        const isSelected = tourForm.selectedArtifacts.includes(art.id);
-                        const isMaintenance = art.isActive === false;
-                        const stopOrder = tourForm.selectedArtifacts.indexOf(art.id);
-                        const artTopics = getArtifactTopicNames(art);
-                        const matchesSelectedTopic = (tourForm.selectedTopics || []).length > 0 && artTopics.some(t => tourForm.selectedTopics.includes(t));
-                        return (
-                          <label
-                            key={art.id}
-                            style={{
+                      ) : (
+                        /* BƯỚC 2: ĐIỂM DỪNG & LỘ TRÌNH (TOÀN BỘ CHIỀU CAO CỘT TRÁI) */
+                        <div style={{
+                          flex: 1,
+                          minHeight: 0,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '12px',
+                          padding: '14px 16px',
+                          borderRadius: '12px',
+                          background: '#FFFFFF',
+                          border: '1px solid #EAE0D8',
+                          overflow: 'hidden'
+                        }}>
+                          {/* Tìm kiếm + Lọc nhanh chủ đề */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0 }}>
+                            <input
+                              type="text"
+                              className="form-input"
+                              value={artifactSearch}
+                              onChange={(e) => setArtifactSearch(e.target.value)}
+                              placeholder="Tìm hiện vật theo tên hoặc chủ đề…"
+                              style={{ fontSize: '0.82rem', padding: '7px 11px' }}
+                            />
+                            {topicsList.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                                {topicsList.map(t => {
+                                  const active = (tourForm.selectedTopics || []).includes(t.name);
+                                  return (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      onClick={() => toggleTopicInTour(t.name)}
+                                      style={{
+                                        padding: '3px 10px',
+                                        borderRadius: '999px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: active ? '700' : '500',
+                                        cursor: 'pointer',
+                                        border: active ? '1px solid #6F221F' : '1px solid #E5D8D0',
+                                        background: active ? '#6F221F' : '#FAF7F2',
+                                        color: active ? '#FFFFFF' : '#5C4A42',
+                                        transition: 'all 0.15s'
+                                      }}
+                                    >
+                                      {t.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Cảnh báo trạm bảo trì (nếu có) */}
+                          {inactiveSelectedIds.length > 0 && (
+                            <div style={{
+                              padding: '9px 11px',
+                              borderRadius: '8px',
+                              background: '#FFFBEB',
+                              border: '1px solid #FDE68A',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
                               gap: '8px',
-                              padding: '6px 8px',
-                              borderRadius: '6px',
-                              cursor: (isMaintenance && !isSelected) ? 'not-allowed' : 'pointer',
-                              opacity: (isMaintenance && !isSelected) ? 0.62 : 1,
-                              fontSize: '0.8125rem',
-                              background: isMaintenance && isSelected
-                                ? '#FEF2F2'
-                                : (isSelected ? '#FEF3C7' : (matchesSelectedTopic ? 'rgba(197, 160, 89, 0.12)' : 'transparent')),
-                              border: isMaintenance && isSelected
-                                ? '1px solid #FCA5A5'
-                                : (matchesSelectedTopic && !isSelected ? '1px dashed var(--color-gold-400)' : '1px solid transparent'),
-                              marginBottom: '3px'
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                disabled={isMaintenance && !isSelected}
-                                onChange={() => {
-                                  if (isMaintenance && !isSelected) return;
-                                  toggleArtifactInTour(art.id);
-                                }}
-                                style={{ flexShrink: 0 }}
-                              />
-                              {isSelected && (
-                                <span style={{ background: isMaintenance ? '#DC2626' : '#F59E0B', color: '#FFF', borderRadius: '4px', padding: '1px 5px', fontSize: '0.7rem', fontWeight: 'bold', flexShrink: 0 }}>
-                                  Trạm {stopOrder + 1}
-                                </span>
-                              )}
-                              <span style={{ fontWeight: isSelected ? '600' : 'normal', color: 'var(--color-charcoal-800)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={art.name}>
-                                {art.name}
+                              fontSize: '0.76rem',
+                              color: '#92400E',
+                              flexShrink: 0
+                            }}>
+                              <span>
+                                Có <strong>{inactiveSelectedIds.length} trạm đang bảo trì</strong> cần gỡ trước khi lưu.
                               </span>
-                              {isMaintenance && (
-                                <span style={{ fontSize: '0.68rem', fontWeight: '700', padding: '1px 6px', borderRadius: '999px', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', flexShrink: 0 }}>
-                                  Tạm bảo trì
-                                </span>
-                              )}
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                style={{ padding: '3px 9px', fontSize: '0.72rem', color: '#92400E', borderColor: '#FCD34D', whiteSpace: 'nowrap' }}
+                                onClick={() => setTourForm(prev => ({
+                                  ...prev,
+                                  selectedArtifacts: prev.selectedArtifacts.filter(id => !inactiveSelectedIds.includes(id))
+                                }))}
+                              >
+                                Gỡ {inactiveSelectedIds.length} trạm bảo trì
+                              </button>
                             </div>
+                          )}
 
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0 }}>
-                              {artTopics.length > 0 ? artTopics.map(topicName => (
-                                <span
-                                  key={topicName}
+                          {/* Lộ trình đã chọn dạng chip gọn */}
+                          {tourForm.selectedArtifacts.length > 0 && (
+                            <div style={{
+                              padding: '8px 10px',
+                              borderRadius: '8px',
+                              background: '#FAF6F0',
+                              border: '1px solid #EBE0D3',
+                              flexShrink: 0
+                            }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                                <span style={{ fontSize: '0.73rem', fontWeight: '700', color: '#5C4A42' }}>
+                                  Thứ tự lộ trình ({tourForm.selectedArtifacts.length} trạm)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setTourForm(prev => ({ ...prev, selectedArtifacts: [] }))}
+                                  style={{ border: 'none', background: 'transparent', color: '#B42318', fontSize: '0.72rem', fontWeight: '600', cursor: 'pointer', padding: 0 }}
+                                >
+                                  Bỏ chọn tất cả
+                                </button>
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                                {tourForm.selectedArtifacts.map((artId, idx) => {
+                                  const art = museumArtifacts.find(a => a.id === artId);
+                                  const isMaint = !art || art.isActive === false;
+                                  return (
+                                    <span
+                                      key={artId}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px',
+                                        padding: '3px 8px',
+                                        borderRadius: '999px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '600',
+                                        background: isMaint ? '#FEF2F2' : '#FFFFFF',
+                                        border: isMaint ? '1px solid #FCA5A5' : '1px solid #DFD3C9',
+                                        color: isMaint ? '#991B1B' : '#2C1810'
+                                      }}
+                                    >
+                                      <span style={{
+                                        width: '16px',
+                                        height: '16px',
+                                        borderRadius: '50%',
+                                        fontSize: '0.66rem',
+                                        fontWeight: '800',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        background: isMaint ? '#DC2626' : '#6F221F',
+                                        color: '#FFFFFF'
+                                      }}>{idx + 1}</span>
+                                      <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {art?.name || `Hiện vật #${artId}`}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        aria-label="Gỡ trạm"
+                                        onClick={() => toggleArtifactInTour(artId)}
+                                        style={{ border: 'none', background: 'transparent', color: '#8C7A70', cursor: 'pointer', padding: 0, lineHeight: 1, fontSize: '0.82rem' }}
+                                      >
+                                        ×
+                                      </button>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Danh sách hiện vật toàn chiều cao còn lại */}
+                          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', paddingRight: '2px' }}>
+                            {filteredArtifacts.map(art => {
+                              const isSelected = tourForm.selectedArtifacts.includes(art.id);
+                              const isMaintenance = art.isActive === false;
+                              const stopOrder = tourForm.selectedArtifacts.indexOf(art.id);
+                              const artTopics = getArtifactTopicNames(art);
+                              const matchesSelectedTopic = (tourForm.selectedTopics || []).length > 0 && artTopics.some(t => tourForm.selectedTopics.includes(t));
+                              return (
+                                <label
+                                  key={art.id}
                                   style={{
-                                    fontSize: '0.68rem',
-                                    fontWeight: '600',
-                                    padding: '1px 7px',
-                                    borderRadius: '10px',
-                                    background: (tourForm.selectedTopics || []).includes(topicName) ? 'var(--color-burgundy-700)' : '#F1ECE1',
-                                    color: (tourForm.selectedTopics || []).includes(topicName) ? '#FFF' : 'var(--color-burgundy-800)',
-                                    border: '1px solid var(--color-paper-border)',
-                                    whiteSpace: 'nowrap'
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '8px',
+                                    padding: '8px 10px',
+                                    borderRadius: '8px',
+                                    cursor: (isMaintenance && !isSelected) ? 'not-allowed' : 'pointer',
+                                    opacity: (isMaintenance && !isSelected) ? 0.58 : 1,
+                                    fontSize: '0.8125rem',
+                                    background: isMaintenance && isSelected
+                                      ? '#FEF2F2'
+                                      : (isSelected ? '#FEF9EC' : (matchesSelectedTopic ? '#FAF5EB' : '#FFFFFF')),
+                                    border: isMaintenance && isSelected
+                                      ? '1px solid #FCA5A5'
+                                      : (isSelected ? '1px solid #E5B95C' : '1px solid #EFE7E1'),
+                                    transition: 'all 0.12s'
                                   }}
                                 >
-                                  {topicName}
-                                </span>
-                              )) : (
-                                <span style={{ fontSize: '0.68rem', color: 'var(--color-charcoal-400)', fontStyle: 'italic' }}>
-                                  Chưa gán chủ đề
-                                </span>
-                              )}
-                            </div>
-                          </label>
-                        );
-                      })}
-                      {museumArtifacts.length === 0 && (
-                        <p style={{ fontSize: '0.8125rem', color: 'var(--color-charcoal-500)', padding: '8px', textAlign: 'center' }}>
-                          Bảo tàng chưa có hiện vật nào.
-                        </p>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      disabled={isMaintenance && !isSelected}
+                                      onChange={() => {
+                                        if (isMaintenance && !isSelected) return;
+                                        toggleArtifactInTour(art.id);
+                                      }}
+                                      style={{ flexShrink: 0, accentColor: '#6F221F' }}
+                                    />
+                                    {isSelected && (
+                                      <span style={{
+                                        width: '20px',
+                                        height: '20px',
+                                        borderRadius: '50%',
+                                        background: isMaintenance ? '#DC2626' : '#6F221F',
+                                        color: '#FFFFFF',
+                                        fontSize: '0.68rem',
+                                        fontWeight: '800',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexShrink: 0
+                                      }}>
+                                        {stopOrder + 1}
+                                      </span>
+                                    )}
+                                    <span style={{ fontWeight: isSelected ? '700' : '500', color: '#2C1810', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={art.name}>
+                                      {art.name}
+                                    </span>
+                                    {isMaintenance && (
+                                      <span style={{ fontSize: '0.67rem', fontWeight: '700', padding: '1px 7px', borderRadius: '999px', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', flexShrink: 0 }}>
+                                        Tạm bảo trì
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                                    {artTopics.slice(0, 2).map(topicName => (
+                                      <span
+                                        key={topicName}
+                                        style={{
+                                          fontSize: '0.67rem',
+                                          fontWeight: '600',
+                                          padding: '2px 7px',
+                                          borderRadius: '999px',
+                                          background: (tourForm.selectedTopics || []).includes(topicName) ? '#6F221F' : '#F3ECE4',
+                                          color: (tourForm.selectedTopics || []).includes(topicName) ? '#FFFFFF' : '#6B564D',
+                                          whiteSpace: 'nowrap'
+                                        }}
+                                      >
+                                        {topicName}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </label>
+                              );
+                            })}
+                            {filteredArtifacts.length === 0 && (
+                              <div style={{ fontSize: '0.8rem', color: '#7A6860', padding: '24px 8px', textAlign: 'center' }}>
+                                Không tìm thấy hiện vật phù hợp.
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
-                  </div>
-                </div>
+                  );
+                })()}
 
                 {/* CỘT PHẢI: SƠ ĐỒ MẶT BẰNG BẢO TÀNG */}
                 <div style={{ display: 'flex', flexDirection: 'column', background: '#F8F5EE', borderRadius: '8px', border: '1px solid var(--color-paper-border)', padding: '12px', minHeight: 0, overflow: 'hidden' }}>
@@ -1775,19 +1993,29 @@ export default function TourManager() {
                 </div>
               </div>
 
-              <div className="modal-footer" style={{ flexShrink: 0 }}>
-                <button type="button" onClick={() => setIsCreatingTour(false)} className="btn btn-secondary" disabled={isSubmittingForm}>Hủy</button>
-                <button type="submit" className="btn btn-primary" disabled={isSubmittingForm}>
-                  {(() => {
-                    if (isSubmittingForm) return 'Đang lưu…';
-                    if (!editingTour) return 'Tạo hành trình (v1)';
-                    const vers = editingTour.versions || [];
-                    const draftVer = vers.find(v => v.status === 'draft');
-                    if (draftVer) return `Lưu bản nháp v${draftVer.versionNo}`;
-                    const maxVerNo = vers.reduce((m, v) => Math.max(m, v.versionNo || 0), 0);
-                    return `Tạo bản nháp v${maxVerNo + 1}`;
-                  })()}
-                </button>
+              <div className="modal-footer" style={{ flexShrink: 0, justifyContent: 'space-between', alignItems: 'center', padding: '12px 20px', background: '#FFFFFF' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.8rem', color: '#6B564D' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '999px', background: '#FAF6F0', border: '1px solid #EBE0D3', fontWeight: '600', color: '#2C1810' }}>
+                    <Clock size={13} color="#6F221F" /> {tourForm.duration || '—'}
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '999px', background: '#FAF6F0', border: '1px solid #EBE0D3', fontWeight: '600', color: '#2C1810' }}>
+                    <Layers size={13} color="#6F221F" /> {tourForm.selectedArtifacts.length} trạm dừng
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <button type="button" onClick={() => setIsCreatingTour(false)} className="btn btn-secondary" disabled={isSubmittingForm}>Hủy</button>
+                  <button type="submit" className="btn btn-primary" disabled={isSubmittingForm}>
+                    {(() => {
+                      if (isSubmittingForm) return 'Đang lưu…';
+                      if (!editingTour) return 'Tạo hành trình (v1)';
+                      const vers = editingTour.versions || [];
+                      const draftVer = vers.find(v => v.status === 'draft');
+                      if (draftVer) return `Lưu bản nháp v${draftVer.versionNo}`;
+                      const maxVerNo = vers.reduce((m, v) => Math.max(m, v.versionNo || 0), 0);
+                      return `Tạo bản nháp v${maxVerNo + 1}`;
+                    })()}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
