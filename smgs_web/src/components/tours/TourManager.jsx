@@ -661,6 +661,9 @@ export default function TourManager() {
             const latestRejectedVersion = !draftVersion && !submittedVersion && latestVersion?.status === 'rejected'
               ? latestVersion
               : null;
+            const latestWithdrawnVersion = !draftVersion && !submittedVersion && !approvedVersion && latestVersion?.status === 'withdrawn'
+              ? latestVersion
+              : null;
             const approvedPublicMs = approvedVersion?.publicAt ? new Date(approvedVersion.publicAt).getTime() : null;
             const isScheduledFuture = approvedPublicMs !== null && Number.isFinite(approvedPublicMs) && approvedPublicMs > Date.now();
             const copySourceVersion = draftVersion || latestRejectedVersion || approvedVersion || latestVersion || null;
@@ -709,6 +712,10 @@ export default function TourManager() {
                     ) : latestRejectedVersion && !approvedVersion ? (
                       <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEE2E2', color: '#B91C1C', border: '1px solid #FCA5A5' }}>
                         Bị từ chối (v{latestRejectedVersion.versionNo})
+                      </span>
+                    ) : latestWithdrawnVersion ? (
+                      <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEF2F2', color: '#991B1B', border: '1px solid #FCA5A5' }}>
+                        Đã thu hồi (v{latestWithdrawnVersion.versionNo})
                       </span>
                     ) : isScheduledFuture && tour.status !== 'published' ? (
                       <span className="badge-status badge-gold" style={{ whiteSpace: 'nowrap' }}>
@@ -771,6 +778,22 @@ export default function TourManager() {
                     }}>
                       <strong>Giám tuyển từ chối v{latestRejectedVersion.versionNo}:</strong>{' '}
                       {latestRejectedVersion.reviewNote || 'Vui lòng hiệu đính lại nội dung và trạm dừng trước khi gửi duyệt lại.'}
+                    </div>
+                  )}
+
+                  {latestWithdrawnVersion && (
+                    <div style={{
+                      marginBottom: '12px',
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      background: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      fontSize: '0.77rem',
+                      color: '#991B1B',
+                      lineHeight: 1.45
+                    }}>
+                      <strong>Giám tuyển đã thu hồi v{latestWithdrawnVersion.versionNo}:</strong>{' '}
+                      {latestWithdrawnVersion.withdrawReason || 'Phiên bản này đã bị thu hồi; hãy tạo bản nháp mới để hiệu đính và gửi duyệt lại.'}
                     </div>
                   )}
 
