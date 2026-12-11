@@ -817,7 +817,7 @@ export default function TourManager() {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <GitBranch size={14} color="var(--color-burgundy-700)" style={{ flexShrink: 0 }} />
-                      <span>Tổng số phiên bản: <strong style={{ color: 'var(--color-charcoal-900)' }}>{sortedVersions.length}</strong></span>
+                      <span>Tổng số phiên bản của tuyến: <strong style={{ color: 'var(--color-charcoal-900)' }}>{sortedVersions.length}</strong></span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
                       <Users size={14} color={(tour.activeVisitorCount || 0) > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
