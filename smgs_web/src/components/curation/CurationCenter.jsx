@@ -16,7 +16,10 @@ import {
   Search,
   Paperclip,
   Compass,
-  RotateCcw
+  RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Users
 } from 'lucide-react';
 import { useApp, resolveSubmitterName, formatCurationDate } from '../../context/AppContext';
 import { backend } from '../../services/backend';
@@ -32,12 +35,12 @@ const itemMeta = (item) => item.type === 'new_tour'
   : `Hiện vật: ${item.targetArtifactName || item.artifactName || 'Chưa xác định'}`;
 
 const statusLabel = {
-  pending_review: 'Chờ thẩm định',
-  published: 'Đang áp dụng',
+  pending_review: 'Chờ phê duyệt',
+  published: 'Đang công khai',
   draft: 'Bản nháp',
-  rejected: 'Đã từ chối',
+  rejected: 'Bị từ chối',
   withdrawn: 'Đã thu hồi',
-  archived: 'Đã thay thế',
+  archived: 'Phiên bản cũ',
 };
 
 const typeIcon = {
@@ -72,6 +75,7 @@ export default function CurationCenter() {
   const [filter, setFilter] = useState('pending_review');
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'tour' | 'artifact'
   const [searchTerm, setSearchTerm] = useState('');
+  const [expandedGroups, setExpandedGroups] = useState({});
   const [selected, setSelected] = useState(null);
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
   const [reviewAudioUrl, setReviewAudioUrl] = useState('');
@@ -177,21 +181,22 @@ export default function CurationCenter() {
     return idMap;
   }, [queue]);
 
-  // Chuẩn hóa nhóm trạng thái thống nhất cho cả Nội dung hiện vật và Tuyến tham quan:
-  // 'pending_review' | 'active' (đang áp dụng / hẹn giờ) | 'inactive' (đã thay thế / đã thu hồi) | 'rejected'
+  // Chuẩn hóa 5 trạng thái đồng nhất cho cả Nội dung hiện vật và Tuyến tham quan:
+  // 'pending_review' | 'live' (đang công khai / hẹn giờ) | 'superseded' (phiên bản cũ) | 'withdrawn' (đã thu hồi) | 'rejected' (bị từ chối)
   const getNormalizedBucket = (item) => {
     if (item.status === 'pending_review') return 'pending_review';
     if (item.status === 'rejected') return 'rejected';
-    if (item.status === 'withdrawn' || item.status === 'archived') return 'inactive';
+    if (item.status === 'withdrawn') return 'withdrawn';
+    if (item.status === 'archived') return 'superseded';
     if (item.status === 'published') {
       if (item.type === 'new_tour') {
         const pubMs = item.publicAt ? new Date(item.publicAt).getTime() : 0;
-        if (pubMs > Date.now()) return 'active';
-        return liveVersionIdByTour.get(item.tourId) === item.id ? 'active' : 'inactive';
+        if (pubMs > Date.now()) return 'live';
+        return liveVersionIdByTour.get(item.tourId) === item.id ? 'live' : 'superseded';
       }
-      return 'active';
+      return 'live';
     }
-    return 'inactive';
+    return 'superseded';
   };
 
   const categoryScopedQueue = useMemo(() => {
@@ -212,6 +217,71 @@ export default function CurationCenter() {
     });
   }, [categoryScopedQueue, filter, searchTerm, liveVersionIdByTour]);
 
+  // Gom nhóm các phiên bản thuộc cùng 1 tuyến tham quan hoặc cùng 1 hiện vật + ngôn ngữ để danh sách gọn gàng
+  const groupedItems = useMemo(() => {
+    const bucketRank = (item) => {
+      const b = getNormalizedBucket(item);
+      if (b === 'pending_review') return 0;
+      if (b === 'live') return 1;
+      if (b === 'rejected') return 2;
+      if (b === 'withdrawn') return 3;
+      return 4;
+    };
+    const compareVersions = (a, b) => {
+      const rankDiff = bucketRank(a) - bucketRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      if (a.type === 'new_tour' && b.type === 'new_tour') {
+        const vDiff = (b.versionNo || 0) - (a.versionNo || 0);
+        if (vDiff !== 0) return vDiff;
+      }
+      const timeA = a.submittedDate ? new Date(a.submittedDate).getTime() : 0;
+      const timeB = b.submittedDate ? new Date(b.submittedDate).getTime() : 0;
+      if (timeB !== timeA) return timeB - timeA;
+      return Number(b.backendId || 0) - Number(a.backendId || 0);
+    };
+
+    const groupsMap = new Map();
+    filteredItems.forEach((item) => {
+      const key = item.type === 'new_tour'
+        ? `tour:${item.tourId || item.id}`
+        : `artifact:${item.targetArtifactId || item.id}:${(item.languageCode || 'vi').toLowerCase()}`;
+      if (!groupsMap.has(key)) groupsMap.set(key, []);
+      groupsMap.get(key).push(item);
+    });
+
+    return Array.from(groupsMap.entries()).map(([groupKey, items]) => {
+      const sorted = [...items].sort(compareVersions);
+      return {
+        groupKey,
+        primary: sorted[0],
+        older: sorted.slice(1)
+      };
+    });
+  }, [filteredItems, liveVersionIdByTour]);
+
+  const collapsibleGroupKeys = useMemo(
+    () => groupedItems.filter(g => g.older.length > 0).map(g => g.groupKey),
+    [groupedItems]
+  );
+  const allCollapsibleExpanded = collapsibleGroupKeys.length > 0 && collapsibleGroupKeys.every(k => !!expandedGroups[k]);
+  const hiddenOlderCount = useMemo(
+    () => groupedItems.reduce((sum, g) => sum + g.older.length, 0),
+    [groupedItems]
+  );
+
+  const toggleGroupExpand = (groupKey) => {
+    setExpandedGroups(prev => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  };
+  const toggleExpandAllGroups = () => {
+    if (allCollapsibleExpanded) {
+      setExpandedGroups({});
+    } else {
+      const next = {};
+      collapsibleGroupKeys.forEach(k => { next[k] = true; });
+      setExpandedGroups(next);
+    }
+  };
+
   const countByStatus = (bucket) => {
     if (bucket === 'all') return categoryScopedQueue.length;
     return categoryScopedQueue.filter(item => getNormalizedBucket(item) === bucket).length;
@@ -229,23 +299,23 @@ export default function CurationCenter() {
         if (liveVersionIdByTour.get(item.tourId) === item.id) {
           return { text: 'Đang công khai', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' };
         }
-        return { text: 'Đã thay thế', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
+        return { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
       }
       if (item.status === 'withdrawn') {
         return { text: 'Đã thu hồi', bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' };
       }
       if (item.status === 'pending_review') {
-        return { text: 'Chờ thẩm định', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' };
+        return { text: 'Chờ phê duyệt', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' };
       }
       if (item.status === 'rejected') {
-        return { text: 'Đã từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' };
+        return { text: 'Bị từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' };
       }
     }
     const styles = {
-      pending_review: { text: 'Chờ thẩm định', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' },
-      published: { text: 'Đang áp dụng', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' },
-      rejected: { text: 'Đã từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' },
-      archived: { text: 'Đã thay thế', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' },
+      pending_review: { text: 'Chờ phê duyệt', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' },
+      published: { text: 'Đang công khai', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' },
+      rejected: { text: 'Bị từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' },
+      archived: { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' },
       withdrawn: { text: 'Đã thu hồi', bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' },
     };
     return styles[item.status] || { text: statusLabel[item.status] || item.status, bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
@@ -269,7 +339,7 @@ export default function CurationCenter() {
     });
 
     if (matched) {
-      if (filter !== 'all' && matched.status !== filter) {
+      if (filter !== 'all' && getNormalizedBucket(matched) !== filter) {
         setFilter('all');
       }
       openItem(matched);
@@ -495,14 +565,15 @@ export default function CurationCenter() {
         </div>
       </div>
 
-      {/* Unified Clickable KPI Strip (5 ô cố định đồng nhất mọi loại hồ sơ; tổng 4 trạng thái = Tổng hồ sơ 100%) */}
+      {/* Unified Clickable KPI Strip (6 ô rõ nghĩa, đồng nhất mọi tab; tổng 5 trạng thái = Tất cả 100%) */}
       {(() => {
         const kpiCards = [
-          { key: 'all', label: 'Tổng hồ sơ', dot: '#6F221F', color: '#2C1810' },
-          { key: 'pending_review', label: 'Chờ thẩm định', dot: '#D97706', color: '#B45309' },
-          { key: 'active', label: 'Đang áp dụng', dot: '#16A34A', color: '#166534' },
-          { key: 'inactive', label: 'Đã thay thế / thu hồi', dot: '#64748B', color: '#475569' },
-          { key: 'rejected', label: 'Đã từ chối', dot: '#DC2626', color: '#991B1B' },
+          { key: 'all', label: 'Tất cả', dot: '#6F221F', color: '#2C1810' },
+          { key: 'pending_review', label: 'Chờ phê duyệt', dot: '#D97706', color: '#B45309' },
+          { key: 'live', label: 'Đang công khai', dot: '#16A34A', color: '#166534' },
+          { key: 'superseded', label: 'Phiên bản cũ', dot: '#64748B', color: '#475569' },
+          { key: 'withdrawn', label: 'Đã thu hồi', dot: '#E11D48', color: '#9F1239' },
+          { key: 'rejected', label: 'Bị từ chối', dot: '#DC2626', color: '#991B1B' },
         ];
 
         return (
@@ -513,7 +584,7 @@ export default function CurationCenter() {
               borderRadius: '12px',
               marginBottom: '20px',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))',
               overflow: 'hidden',
               boxShadow: '0 1px 2px rgba(44, 24, 16, 0.04)'
             }}
@@ -531,7 +602,7 @@ export default function CurationCenter() {
                     border: 'none',
                     borderRight: idx < kpiCards.length - 1 ? '1px solid #F1E9E2' : 'none',
                     borderBottom: isSelected ? '3px solid #6F221F' : '3px solid transparent',
-                    padding: '13px 16px 10px',
+                    padding: '13px 14px 10px',
                     background: isSelected ? '#FAF5F0' : '#FFFFFF',
                     cursor: 'pointer',
                     display: 'flex',
@@ -543,16 +614,16 @@ export default function CurationCenter() {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: card.dot, flexShrink: 0 }} />
-                    <span style={{ fontSize: '0.69rem', fontWeight: '700', color: isSelected ? '#6F221F' : '#6B564D', textTransform: 'uppercase', letterSpacing: '0.02em', lineHeight: 1.3 }}>
+                    <span style={{ fontSize: '0.68rem', fontWeight: '700', color: isSelected ? '#6F221F' : '#6B564D', textTransform: 'uppercase', letterSpacing: '0.02em', lineHeight: 1.3 }}>
                       {card.label}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
-                    <span style={{ fontSize: '1.4rem', fontWeight: '800', color: card.color, lineHeight: 1.1 }}>
+                    <span style={{ fontSize: '1.38rem', fontWeight: '800', color: card.color, lineHeight: 1.1 }}>
                       {value}
                     </span>
-                    <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
-                      hồ sơ
+                    <span style={{ fontSize: '0.73rem', fontWeight: '500', color: '#7A6860' }}>
+                      phiên bản
                     </span>
                   </div>
                 </button>
@@ -564,215 +635,304 @@ export default function CurationCenter() {
 
       {/* Main Queue List Card */}
       <section className="card" style={{ padding: '0', overflow: 'hidden' }}>
-        <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)' }}>
+        <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
           <div>
             <h2 className="card-title" style={{ fontSize: '1.05rem', margin: 0 }}>
               {{
-                pending_review: 'Hồ sơ chờ thẩm định',
-                active: 'Hồ sơ đang áp dụng',
-                inactive: 'Hồ sơ đã thay thế / thu hồi',
-                rejected: 'Hồ sơ đã từ chối',
+                pending_review: 'Chờ phê duyệt',
+                live: 'Đang công khai',
+                superseded: 'Phiên bản cũ',
+                withdrawn: 'Đã thu hồi',
+                rejected: 'Bị từ chối',
                 all: 'Tất cả hồ sơ đã đệ trình'
-              }[filter] || 'Danh sách hồ sơ'} ({filteredItems.length})
+              }[filter] || 'Danh sách phiên bản'}
+              {hiddenOlderCount > 0
+                ? ` · ${groupedItems.length} ${categoryFilter === 'tour' ? 'tuyến' : 'mục'} (${filteredItems.length} phiên bản)`
+                : ` (${filteredItems.length} phiên bản)`}
             </h2>
             <span style={{ color: 'var(--color-charcoal-500)', fontSize: '.78rem' }}>
-              Giám tuyển thẩm định, phê duyệt hoặc thu hồi các phiên bản nội dung & tuyến tham quan của bảo tàng phụ trách
+              Thẩm định, phê duyệt hoặc thu hồi từng phiên bản. Để tạm ngưng, lưu trữ hoặc xóa cả tuyến, chọn mục Quản lý tuyến tham quan.
             </span>
           </div>
-          <span style={{ fontSize: '0.8rem', color: countByStatus('pending_review') > 0 ? '#B45309' : '#6B564D', fontWeight: '600' }}>
-            {countByStatus('pending_review')} hồ sơ chờ duyệt
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {collapsibleGroupKeys.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={toggleExpandAllGroups}
+                style={{ fontSize: '0.75rem', padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                {allCollapsibleExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                {allCollapsibleExpanded ? 'Thu gọn phiên bản cũ' : `Mở rộng tất cả (+${hiddenOlderCount} bản cũ)`}
+              </button>
+            )}
+            <span style={{ fontSize: '0.8rem', color: countByStatus('pending_review') > 0 ? '#B45309' : '#6B564D', fontWeight: '600' }}>
+              {countByStatus('pending_review')} chờ duyệt
+            </span>
+          </div>
         </div>
 
         <div className="role-dashboard-list">
-          {filteredItems.length > 0 ? (
-            filteredItems.map(item => {
-              const Icon = typeIcon[item.type] || FileText;
-              const submitterDisplay = resolveSubmitterName(item.submittedBy, item.isAiGenerated, users, currentUser);
-              const dateDisplay = formatCurationDate(item.submittedDate);
-              const badge = getRowStatusBadge(item);
-              const isPending = item.status === 'pending_review';
-              const isTour = item.type === 'new_tour';
-              return (
-                <article
-                  className="role-dashboard-row"
-                  key={item.id}
-                  style={{
-                    padding: '15px 20px',
-                    transition: 'background var(--transition-fast)',
-                    cursor: 'pointer'
-                  }}
-                  onClick={() => openItem(item)}
-                >
-                  <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', minWidth: 0, flex: 1 }}>
-                    <div style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '10px',
-                      background: '#FAF5EE',
-                      border: '1px solid #EAE0D8',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#6F221F',
-                      flexShrink: 0
-                    }}>
-                      <Icon size={18} />
-                    </div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: '0.93rem', color: '#2C1810' }}>
-                          {item.title}
-                        </strong>
-                        {isTour && (
-                          <span style={{
-                            fontSize: '0.7rem',
-                            fontWeight: '700',
-                            padding: '1px 8px',
-                            borderRadius: '999px',
-                            background: '#F5EDE8',
-                            color: '#6F221F',
-                            border: '1px solid #E5D4CC'
-                          }}>
-                            v{item.versionNo || 1}
-                          </span>
-                        )}
-                        {item.languageCode && (
-                          <span style={{
-                            fontSize: '0.68rem',
-                            fontWeight: '700',
-                            padding: '1px 6px',
-                            borderRadius: '4px',
-                            background: item.languageCode?.toLowerCase() === 'en' ? '#EFF6FF' : '#F1F5F9',
-                            color: item.languageCode?.toLowerCase() === 'en' ? '#1D4ED8' : '#475569',
-                            border: `1px solid ${item.languageCode?.toLowerCase() === 'en' ? '#BFDBFE' : '#CBD5E1'}`
-                          }}>
-                            {item.languageCode?.toUpperCase()}
-                          </span>
-                        )}
-                        {!isTour && (item.evidenceFileUrl || item.evidenceLocation || item.evidenceExcerpt) && (
-                          <span style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontSize: '0.68rem',
-                            fontWeight: '700',
-                            padding: '1px 7px',
-                            borderRadius: '999px',
-                            background: '#ECFDF5',
-                            color: '#166534',
-                            border: '1px solid #BBF7D0'
-                          }}>
-                            <Paperclip size={11} /> Có tài liệu nguồn
-                          </span>
-                        )}
-                        {isTour && (item.unavailableStopCount || 0) > 0 && (
-                          <span style={{
-                            fontSize: '0.68rem',
-                            fontWeight: '700',
-                            padding: '1px 7px',
-                            borderRadius: '999px',
-                            background: '#FFFBEB',
-                            color: '#92400E',
-                            border: '1px solid #FCD34D'
-                          }}>
-                            ⚠ {item.unavailableStopCount} trạm bảo trì
-                          </span>
-                        )}
-                      </div>
-
-                      <div style={{ color: '#6B564D', fontSize: '0.77rem', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
-                        {isTour ? (
-                          <>
-                            <span style={{ fontWeight: '600', color: '#5C4A42' }}>
-                              {(item.items || []).length} trạm dừng · {item.estimatedMinutes || 0} phút
+          {groupedItems.length > 0 ? (
+            groupedItems.map(({ groupKey, primary: item, older }) => {
+              const isExpanded = !!expandedGroups[groupKey];
+              const renderRowContent = (rowItem, isSubRow = false) => {
+                const Icon = typeIcon[rowItem.type] || FileText;
+                const submitterDisplay = resolveSubmitterName(rowItem.submittedBy, rowItem.isAiGenerated, users, currentUser);
+                const dateDisplay = formatCurationDate(rowItem.submittedDate);
+                const badge = getRowStatusBadge(rowItem);
+                const isPending = rowItem.status === 'pending_review';
+                const isTour = rowItem.type === 'new_tour';
+                const activeVisitors = rowItem.activeVisitorCount || 0;
+                return (
+                  <article
+                    className="role-dashboard-row"
+                    key={rowItem.id}
+                    style={{
+                      padding: isSubRow ? '11px 20px 11px 56px' : '15px 20px',
+                      background: isSubRow ? '#FCF9F6' : undefined,
+                      borderTop: isSubRow ? '1px dashed #EAE0D8' : undefined,
+                      transition: 'background var(--transition-fast)',
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => openItem(rowItem)}
+                  >
+                    <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', minWidth: 0, flex: 1 }}>
+                      {isSubRow ? (
+                        <div style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '8px',
+                          background: '#FFFFFF',
+                          border: '1px solid #E5D8D0',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#7A6860',
+                          flexShrink: 0,
+                          fontSize: '0.7rem',
+                          fontWeight: '700'
+                        }}>
+                          {isTour ? `v${rowItem.versionNo || 1}` : <Icon size={14} />}
+                        </div>
+                      ) : (
+                        <div style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '10px',
+                          background: '#FAF5EE',
+                          border: '1px solid #EAE0D8',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#6F221F',
+                          flexShrink: 0
+                        }}>
+                          <Icon size={18} />
+                        </div>
+                      )}
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: isSubRow ? '0.86rem' : '0.93rem', color: isSubRow ? '#4A3831' : '#2C1810' }}>
+                            {rowItem.title}
+                          </strong>
+                          {isTour && !isSubRow && (
+                            <span style={{
+                              fontSize: '0.7rem',
+                              fontWeight: '700',
+                              padding: '1px 8px',
+                              borderRadius: '999px',
+                              background: '#F5EDE8',
+                              color: '#6F221F',
+                              border: '1px solid #E5D4CC'
+                            }}>
+                              v{rowItem.versionNo || 1}
                             </span>
-                            {(item.activeVisitorCount || 0) > 0 && (
-                              <span style={{ padding: '0 7px', borderRadius: '999px', background: '#ECFDF3', color: '#15803D', border: '1px solid #BBF7D0', fontWeight: '700', fontSize: '0.7rem' }}>
-                                {item.activeVisitorCount} khách đang đi
-                              </span>
-                            )}
-                            {(item.completedVisitCount || 0) > 0 && (
-                              <span>· {item.completedVisitCount} lượt hoàn thành</span>
-                            )}
-                          </>
-                        ) : (
-                          <span style={{ fontWeight: '600', color: '#6F221F' }}>{itemMeta(item)}</span>
-                        )}
-                        <span>· Người nộp: {submitterDisplay} · {dateDisplay}</span>
-                      </div>
+                          )}
+                          {rowItem.languageCode && (
+                            <span style={{
+                              fontSize: '0.68rem',
+                              fontWeight: '700',
+                              padding: '1px 6px',
+                              borderRadius: '4px',
+                              background: rowItem.languageCode?.toLowerCase() === 'en' ? '#EFF6FF' : '#F1F5F9',
+                              color: rowItem.languageCode?.toLowerCase() === 'en' ? '#1D4ED8' : '#475569',
+                              border: `1px solid ${rowItem.languageCode?.toLowerCase() === 'en' ? '#BFDBFE' : '#CBD5E1'}`
+                            }}>
+                              {rowItem.languageCode?.toUpperCase()}
+                            </span>
+                          )}
+                          {!isTour && (rowItem.evidenceFileUrl || rowItem.evidenceLocation || rowItem.evidenceExcerpt) && (
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              fontSize: '0.68rem',
+                              fontWeight: '700',
+                              padding: '1px 7px',
+                              borderRadius: '999px',
+                              background: '#ECFDF5',
+                              color: '#166534',
+                              border: '1px solid #BBF7D0'
+                            }}>
+                              <Paperclip size={11} /> Có tài liệu nguồn
+                            </span>
+                          )}
+                          {isTour && (rowItem.unavailableStopCount || 0) > 0 && (
+                            <span style={{
+                              fontSize: '0.68rem',
+                              fontWeight: '700',
+                              padding: '1px 7px',
+                              borderRadius: '999px',
+                              background: '#FFFBEB',
+                              color: '#92400E',
+                              border: '1px solid #FCD34D'
+                            }}>
+                              ⚠ {rowItem.unavailableStopCount} trạm bảo trì
+                            </span>
+                          )}
+                        </div>
 
-                      {isTour ? (
-                        item.status === 'withdrawn' && item.withdrawReason ? (
-                          <p style={{ margin: '5px 0 0', color: '#991B1B', fontSize: '0.8rem', lineHeight: 1.4 }}>
-                            <strong>Lý do thu hồi:</strong> {item.withdrawReason}
-                          </p>
-                        ) : item.status === 'rejected' && item.feedback ? (
-                          <p style={{ margin: '5px 0 0', color: '#991B1B', fontSize: '0.8rem', lineHeight: 1.4 }}>
-                            <strong>Lý do từ chối:</strong> {item.feedback}
-                          </p>
-                        ) : item.proposedContent ? (
+                        <div style={{ color: '#6B564D', fontSize: '0.77rem', display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap', marginTop: '4px' }}>
+                          {isTour ? (
+                            <>
+                              <span style={{ fontWeight: '600', color: '#5C4A42' }}>
+                                {(rowItem.items || []).length} trạm dừng · {rowItem.estimatedMinutes || 0} phút
+                              </span>
+                              <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '1px 8px',
+                                borderRadius: '999px',
+                                background: activeVisitors > 0 ? '#ECFDF3' : '#F8FAFC',
+                                color: activeVisitors > 0 ? '#15803D' : '#64748B',
+                                border: `1px solid ${activeVisitors > 0 ? '#BBF7D0' : '#E2E8F0'}`,
+                                fontWeight: '700',
+                                fontSize: '0.7rem'
+                              }}>
+                                <Users size={11} />
+                                {activeVisitors} khách đang đi
+                              </span>
+                              {(rowItem.completedVisitCount || 0) > 0 && (
+                                <span>· {rowItem.completedVisitCount} lượt hoàn thành</span>
+                              )}
+                            </>
+                          ) : (
+                            <span style={{ fontWeight: '600', color: '#6F221F' }}>{itemMeta(rowItem)}</span>
+                          )}
+                          <span>· Người nộp: {submitterDisplay} · {dateDisplay}</span>
+                        </div>
+
+                        {isTour ? (
+                          rowItem.status === 'withdrawn' && rowItem.withdrawReason ? (
+                            <p style={{ margin: '5px 0 0', color: '#991B1B', fontSize: '0.79rem', lineHeight: 1.4 }}>
+                              <strong>Lý do thu hồi:</strong> {rowItem.withdrawReason}
+                            </p>
+                          ) : rowItem.status === 'rejected' && rowItem.feedback ? (
+                            <p style={{ margin: '5px 0 0', color: '#991B1B', fontSize: '0.79rem', lineHeight: 1.4 }}>
+                              <strong>Lý do từ chối:</strong> {rowItem.feedback}
+                            </p>
+                          ) : !isSubRow && rowItem.proposedContent ? (
+                            <p style={{
+                              margin: '5px 0 0',
+                              color: '#5C4A42',
+                              fontSize: '0.8rem',
+                              lineHeight: 1.45,
+                              display: '-webkit-box',
+                              WebkitLineClamp: 1,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden'
+                            }}>
+                              {rowItem.proposedContent}
+                            </p>
+                          ) : null
+                        ) : !isSubRow ? (
                           <p style={{
                             margin: '5px 0 0',
                             color: '#5C4A42',
                             fontSize: '0.8rem',
                             lineHeight: 1.45,
                             display: '-webkit-box',
-                            WebkitLineClamp: 1,
+                            WebkitLineClamp: 2,
                             WebkitBoxOrient: 'vertical',
                             overflow: 'hidden'
                           }}>
-                            {item.proposedContent}
+                            {rowItem.changesSummary}
                           </p>
-                        ) : null
-                      ) : (
-                        <p style={{
-                          margin: '5px 0 0',
-                          color: '#5C4A42',
-                          fontSize: '0.8rem',
-                          lineHeight: 1.45,
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden'
-                        }}>
-                          {item.changesSummary}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                        ) : null}
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-                    <span style={{
-                      fontSize: '0.73rem',
-                      fontWeight: '700',
-                      padding: '4px 10px',
-                      borderRadius: '999px',
-                      whiteSpace: 'nowrap',
-                      background: badge.bg,
-                      color: badge.color,
-                      border: `1px solid ${badge.border}`
-                    }}>
-                      {badge.text}
-                    </span>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${isPending ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openItem(item);
-                      }}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
-                    >
-                      <Eye size={14} /> {isPending ? 'Thẩm định' : 'Xem chi tiết'}
-                    </button>
-                  </div>
-                </article>
+                        {!isSubRow && older.length > 0 && (
+                          <div style={{ marginTop: '7px' }}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleGroupExpand(groupKey);
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '3px 10px',
+                                borderRadius: '999px',
+                                border: '1px solid #E5D4CC',
+                                background: isExpanded ? '#F5EDE8' : '#FAF7F4',
+                                color: '#6F221F',
+                                fontSize: '0.73rem',
+                                fontWeight: '700',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                              {isExpanded
+                                ? `Thu gọn ${older.length} phiên bản trước`
+                                : `Xem thêm ${older.length} phiên bản trước`}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+                      <span style={{
+                        fontSize: '0.73rem',
+                        fontWeight: '700',
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        whiteSpace: 'nowrap',
+                        background: badge.bg,
+                        color: badge.color,
+                        border: `1px solid ${badge.border}`
+                      }}>
+                        {badge.text}
+                      </span>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isPending ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openItem(rowItem);
+                        }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+                      >
+                        <Eye size={14} /> {isPending ? 'Thẩm định' : 'Xem chi tiết'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              };
+
+              return (
+                <React.Fragment key={groupKey}>
+                  {renderRowContent(item, false)}
+                  {isExpanded && older.map(subItem => renderRowContent(subItem, true))}
+                </React.Fragment>
               );
             })
           ) : (
             <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--color-charcoal-500)' }}>
-              Không có hồ sơ nào phù hợp với bộ lọc hiện tại.
+              Không có phiên bản nào phù hợp với bộ lọc hiện tại.
             </div>
           )}
         </div>
