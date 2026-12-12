@@ -13,9 +13,10 @@ import {
   Sparkles,
   AlertCircle,
   ShieldCheck,
-  Trash2,
   Search,
-  Paperclip
+  Paperclip,
+  Compass,
+  RotateCcw
 } from 'lucide-react';
 import { useApp, resolveSubmitterName, formatCurationDate } from '../../context/AppContext';
 import { backend } from '../../services/backend';
@@ -32,25 +33,25 @@ const itemMeta = (item) => item.type === 'new_tour'
 
 const statusLabel = {
   pending_review: 'Chờ thẩm định',
-  published: 'Đã xuất bản',
-  draft: 'Yêu cầu hiệu đính',
-  rejected: 'Từ chối',
+  published: 'Đã phê duyệt',
+  draft: 'Bản nháp',
+  rejected: 'Đã từ chối',
   withdrawn: 'Đã thu hồi',
-  archived: 'Đã lưu trữ',
+  archived: 'Phiên bản cũ',
 };
 
 const typeIcon = {
   audio_narration: Volume2,
   quiz: HelpCircle,
   artifact_update: FileText,
-  new_tour: Sparkles,
+  new_tour: Compass,
 };
 
 const typeName = {
   audio_narration: 'Thuyết minh đa phương tiện',
   quiz: 'Bộ câu hỏi tương tác (Quiz)',
   artifact_update: 'Cập nhật thông tin hiện vật',
-  new_tour: 'Lịch trình / Tour mẫu mới',
+  new_tour: 'Phiên bản tuyến tham quan',
 };
 
 export default function CurationCenter() {
@@ -163,7 +164,10 @@ export default function CurationCenter() {
 
   const filteredItems = useMemo(() => {
     return categoryScopedQueue.filter(item => {
-      const matchStatus = filter === 'all' || item.status === filter;
+      const matchStatus = filter === 'all'
+        || (filter === 'withdrawn_or_archived'
+          ? (item.status === 'withdrawn' || item.status === 'archived')
+          : item.status === filter);
       const artName = (item.targetArtifactName || item.artifactName || '').toLowerCase();
       const title = (item.title || '').toLowerCase();
       const submitter = (item.submittedBy || '').toLowerCase();
@@ -173,9 +177,67 @@ export default function CurationCenter() {
     });
   }, [categoryScopedQueue, filter, searchTerm]);
 
-  const countByStatus = (status) => categoryScopedQueue.filter(item => item.status === status).length;
+  const countByStatus = (status) => {
+    if (status === 'all') return categoryScopedQueue.length;
+    if (status === 'withdrawn_or_archived') {
+      return categoryScopedQueue.filter(item => item.status === 'withdrawn' || item.status === 'archived').length;
+    }
+    return categoryScopedQueue.filter(item => item.status === status).length;
+  };
   const totalTourItems = useMemo(() => queue.filter(item => item.type === 'new_tour').length, [queue]);
   const totalArtifactItems = useMemo(() => queue.filter(item => item.type !== 'new_tour').length, [queue]);
+
+  // Xác định phiên bản đang công khai mới nhất cho mỗi TourId để phân biệt "Đang công khai" vs "Phiên bản cũ"
+  const liveVersionIdByTour = useMemo(() => {
+    const nowMs = Date.now();
+    const map = new Map();
+    queue
+      .filter(i => i.type === 'new_tour' && i.status === 'published')
+      .forEach(i => {
+        const pubMs = i.publicAt ? new Date(i.publicAt).getTime() : 0;
+        if (pubMs > nowMs) return; // Hẹn giờ tương lai, chưa công khai
+        const prev = map.get(i.tourId);
+        if (!prev || (i.versionNo || 0) > (prev.versionNo || 0)) {
+          map.set(i.tourId, i);
+        }
+      });
+    const idMap = new Map();
+    map.forEach((v, k) => idMap.set(k, v.id));
+    return idMap;
+  }, [queue]);
+
+  const getRowStatusBadge = (item) => {
+    if (item.type === 'new_tour') {
+      if (item.status === 'published') {
+        const pubMs = item.publicAt ? new Date(item.publicAt).getTime() : 0;
+        if (pubMs > Date.now()) {
+          return { text: 'Hẹn giờ công bố', bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' };
+        }
+        if (liveVersionIdByTour.get(item.tourId) === item.id) {
+          return { text: 'Đang công khai', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' };
+        }
+        return { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
+      }
+      if (item.status === 'withdrawn') {
+        return { text: 'Đã thu hồi', bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' };
+      }
+      if (item.status === 'pending_review') {
+        return { text: 'Chờ thẩm định', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' };
+      }
+      if (item.status === 'rejected') {
+        return { text: 'Đã từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' };
+      }
+      return { text: 'Bản nháp', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1' };
+    }
+    const styles = {
+      pending_review: { text: 'Chờ thẩm định', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' },
+      published: { text: 'Đã phê duyệt', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' },
+      draft: { text: 'Bản nháp', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1' },
+      rejected: { text: 'Đã từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' },
+      archived: { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' },
+    };
+    return styles[item.status] || { text: statusLabel[item.status] || item.status, bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
+  };
 
   // Tự động mở hồ sơ thẩm định khi điều hướng từ thông báo (Deep-Link)
   useEffect(() => {
@@ -352,104 +414,53 @@ export default function CurationCenter() {
         </p>
       </section>
 
-      {/* Bộ lọc Phân loại Hồ sơ: Tất cả | Tuyến tham quan (Tour) | Nội dung hiện vật */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
-        <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--color-charcoal-600)', marginRight: '4px' }}>
-          Phân loại hồ sơ:
-        </span>
-        {[
-          ['all', 'Tất cả hồ sơ', queue.length],
-          ['tour', 'Tuyến tham quan (Tour)', totalTourItems],
-          ['artifact', 'Nội dung hiện vật', totalArtifactItems],
-        ].map(([key, label, count]) => {
-          const active = categoryFilter === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setCategoryFilter(key)}
-              className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                borderRadius: '10px',
-                padding: '6px 14px',
-                fontWeight: active ? '700' : '600'
-              }}
-            >
-              <span>{label}</span>
-              <span style={{
-                padding: '1px 7px',
-                borderRadius: '8px',
-                fontSize: '0.72rem',
-                fontWeight: '700',
-                background: active ? 'rgba(255,255,255,0.22)' : 'var(--color-paper-accent)',
-                color: active ? '#FFF' : 'var(--color-burgundy-800)'
-              }}>
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="cc-kpis">
-        {[
-          ['pending_review', 'Chờ thẩm định', 'warn'],
-          ['draft', 'Yêu cầu hiệu đính', 'gold'],
-          ['published', 'Đã xuất bản', 'ok'],
-          ['rejected', 'Đã từ chối', 'bad'],
-        ].map(([value, label, tone]) => (
-          <button type="button" key={value} className={`cc-kpi cc-kpi-${tone} ${filter === value ? 'is-active' : ''}`} onClick={() => setFilter(value)}>
-            <strong>{countByStatus(value)}</strong>
-            <span>{label}</span>
-          </button>
-        ))}
-        <div className="cc-kpi cc-kpi-total"><strong>{categoryScopedQueue.length}</strong><span>Tổng hồ sơ</span></div>
-      </div>
-
-      {/* Filter and Search Bar */}
+      {/* Toolbar: Phân loại hồ sơ + Tìm kiếm trên cùng 1 hàng */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: '12px',
         flexWrap: 'wrap',
-        gap: '16px',
-        marginBottom: '20px'
+        marginBottom: '16px'
       }}>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#6B564D', marginRight: '2px' }}>
+            Phân loại hồ sơ:
+          </span>
           {[
-            ['pending_review', 'Chờ thẩm định', 'var(--color-burgundy-700)'],
-            ['draft', 'Yêu cầu hiệu đính', 'var(--color-gold-600)'],
-            ['published', 'Đã xuất bản', 'var(--color-success)'],
-            ['rejected', 'Từ chối', 'var(--color-charcoal-500)'],
-            ['all', 'Tất cả', 'var(--color-charcoal-700)'],
-          ].map(([value, label, color]) => {
-            const isActive = filter === value;
-            const count = value === 'all' ? categoryScopedQueue.length : countByStatus(value);
+            ['all', 'Tất cả hồ sơ', queue.length],
+            ['tour', 'Tuyến tham quan', totalTourItems],
+            ['artifact', 'Nội dung hiện vật', totalArtifactItems],
+          ].map(([key, label, count]) => {
+            const active = categoryFilter === key;
             return (
               <button
-                key={value}
+                key={key}
                 type="button"
-                onClick={() => setFilter(value)}
-                className={`btn btn-sm ${isActive ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setCategoryFilter(key)}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
-                  borderRadius: '20px',
-                  padding: '6px 14px'
+                  gap: '7px',
+                  borderRadius: '999px',
+                  padding: '6px 14px',
+                  fontSize: '0.8rem',
+                  fontWeight: active ? '700' : '600',
+                  cursor: 'pointer',
+                  border: active ? '1px solid #6F221F' : '1px solid #E5D8D0',
+                  background: active ? '#6F221F' : '#FFFFFF',
+                  color: active ? '#FFFFFF' : '#5C4A42',
+                  transition: 'all 0.15s'
                 }}
               >
                 <span>{label}</span>
                 <span style={{
-                  padding: '2px 7px',
-                  borderRadius: '10px',
+                  padding: '1px 7px',
+                  borderRadius: '999px',
                   fontSize: '0.72rem',
                   fontWeight: '700',
-                  background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--color-paper-accent)',
-                  color: isActive ? '#FFF' : color
+                  background: active ? 'rgba(255,255,255,0.22)' : '#F5EDE8',
+                  color: active ? '#FFFFFF' : '#6F221F'
                 }}>
                   {count}
                 </span>
@@ -459,32 +470,106 @@ export default function CurationCenter() {
         </div>
 
         {/* Search input */}
-        <div style={{ position: 'relative', width: '280px' }}>
-          <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--color-charcoal-400)' }} />
+        <div style={{ position: 'relative', width: '280px', maxWidth: '100%' }}>
+          <Search size={15} style={{ position: 'absolute', left: '11px', top: '11px', color: '#8C7A70' }} />
           <input
             type="text"
             className="form-input"
-            style={{ paddingLeft: '32px', paddingTop: '7px', paddingBottom: '7px', minHeight: '38px', fontSize: '0.85rem' }}
-            placeholder="Tìm hiện vật, tiêu đề, người nộp..."
+            style={{ paddingLeft: '34px', paddingTop: '7px', paddingBottom: '7px', minHeight: '38px', fontSize: '0.84rem', background: '#FFFFFF' }}
+            placeholder="Tìm theo tên, tiêu đề, người nộp…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
       </div>
 
+      {/* Unified Clickable KPI Strip (1 thanh duy nhất, không lặp hàng nút lọc thứ 2; tổng các trạng thái = Tổng hồ sơ 100%) */}
+      {(() => {
+        const archiveBucketLabel = categoryFilter === 'tour'
+          ? 'Đã thu hồi'
+          : categoryFilter === 'artifact'
+            ? 'Phiên bản cũ'
+            : 'Thu hồi & bản cũ';
+
+        const kpiCards = [
+          { key: 'all', label: 'Tổng hồ sơ', dot: '#6F221F', color: '#2C1810' },
+          { key: 'pending_review', label: 'Chờ thẩm định', dot: '#D97706', color: '#B45309' },
+          { key: 'draft', label: 'Bản nháp', dot: '#64748B', color: '#334155' },
+          { key: 'published', label: 'Đã phê duyệt', dot: '#16A34A', color: '#166534' },
+          { key: 'withdrawn_or_archived', label: archiveBucketLabel, dot: '#7C3AED', color: '#5B21B6' },
+          { key: 'rejected', label: 'Đã từ chối', dot: '#DC2626', color: '#991B1B' },
+        ];
+
+        return (
+          <div
+            style={{
+              background: '#FFFFFF',
+              border: '1px solid #EAE0D8',
+              borderRadius: '12px',
+              marginBottom: '20px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+              overflow: 'hidden',
+              boxShadow: '0 1px 2px rgba(44, 24, 16, 0.04)'
+            }}
+          >
+            {kpiCards.map((card, idx) => {
+              const isSelected = filter === card.key;
+              const value = countByStatus(card.key);
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  onClick={() => setFilter(card.key)}
+                  style={{
+                    textAlign: 'left',
+                    border: 'none',
+                    borderRight: idx < kpiCards.length - 1 ? '1px solid #F1E9E2' : 'none',
+                    borderBottom: isSelected ? '3px solid #6F221F' : '3px solid transparent',
+                    padding: '13px 14px 10px',
+                    background: isSelected ? '#FAF5F0' : '#FFFFFF',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    transition: 'background 0.15s'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: card.dot, flexShrink: 0 }} />
+                    <span style={{ fontSize: '0.68rem', fontWeight: '700', color: isSelected ? '#6F221F' : '#6B564D', textTransform: 'uppercase', letterSpacing: '0.02em', lineHeight: 1.3 }}>
+                      {card.label}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
+                    <span style={{ fontSize: '1.4rem', fontWeight: '800', color: card.color, lineHeight: 1.1 }}>
+                      {value}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
+                      hồ sơ
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
+
       {/* Main Queue List Card */}
       <section className="card" style={{ padding: '0', overflow: 'hidden' }}>
         <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)' }}>
           <div>
             <h2 className="card-title" style={{ fontSize: '1.05rem', margin: 0 }}>
-              Hàng đợi Thẩm định ({filteredItems.length})
+              Danh sách Hồ sơ Thẩm định ({filteredItems.length})
             </h2>
             <span style={{ color: 'var(--color-charcoal-500)', fontSize: '.78rem' }}>
-              Quy chế: Giám tuyển chỉ phê duyệt nội dung của bảo tàng mình phụ trách
+              Giám tuyển thẩm định, phê duyệt hoặc thu hồi các phiên bản nội dung & tuyến tham quan của bảo tàng phụ trách
             </span>
           </div>
-          <span style={{ fontSize: '0.8rem', color: 'var(--color-gold-600)', fontWeight: '600' }}>
-            {countByStatus('pending_review')} mục cần thẩm định ngay
+          <span style={{ fontSize: '0.8rem', color: countByStatus('pending_review') > 0 ? '#B45309' : '#6B564D', fontWeight: '600' }}>
+            {countByStatus('pending_review')} hồ sơ chờ thẩm định ngay
           </span>
         </div>
 
@@ -494,37 +579,53 @@ export default function CurationCenter() {
               const Icon = typeIcon[item.type] || FileText;
               const submitterDisplay = resolveSubmitterName(item.submittedBy, item.isAiGenerated, users, currentUser);
               const dateDisplay = formatCurationDate(item.submittedDate);
+              const badge = getRowStatusBadge(item);
+              const isPending = item.status === 'pending_review';
+              const isTour = item.type === 'new_tour';
               return (
                 <article
                   className="role-dashboard-row"
                   key={item.id}
                   style={{
-                    padding: '16px 20px',
+                    padding: '15px 20px',
                     transition: 'background var(--transition-fast)',
                     cursor: 'pointer'
                   }}
                   onClick={() => openItem(item)}
                 >
-                  <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', minWidth: 0 }}>
+                  <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', minWidth: 0, flex: 1 }}>
                     <div style={{
                       width: '38px',
                       height: '38px',
-                      borderRadius: '8px',
-                      background: 'var(--color-paper-accent)',
-                      border: '1px solid var(--color-paper-border)',
+                      borderRadius: '10px',
+                      background: '#FAF5EE',
+                      border: '1px solid #EAE0D8',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      color: 'var(--color-burgundy-700)',
+                      color: '#6F221F',
                       flexShrink: 0
                     }}>
                       <Icon size={18} />
                     </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: '0.925rem', color: 'var(--color-charcoal-900)' }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '0.93rem', color: '#2C1810' }}>
                           {item.title}
                         </strong>
+                        {isTour && (
+                          <span style={{
+                            fontSize: '0.7rem',
+                            fontWeight: '700',
+                            padding: '1px 8px',
+                            borderRadius: '999px',
+                            background: '#F5EDE8',
+                            color: '#6F221F',
+                            border: '1px solid #E5D4CC'
+                          }}>
+                            v{item.versionNo || 1}
+                          </span>
+                        )}
                         {item.languageCode && (
                           <span style={{
                             fontSize: '0.68rem',
@@ -538,7 +639,7 @@ export default function CurationCenter() {
                             {item.languageCode?.toUpperCase()}
                           </span>
                         )}
-                        {item.type !== 'new_tour' && (item.evidenceFileUrl || item.evidenceLocation || item.evidenceExcerpt) && (
+                        {!isTour && (item.evidenceFileUrl || item.evidenceLocation || item.evidenceExcerpt) && (
                           <span style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -554,105 +655,106 @@ export default function CurationCenter() {
                             <Paperclip size={11} /> Có tài liệu nguồn
                           </span>
                         )}
-                        {false && (
+                        {isTour && (item.unavailableStopCount || 0) > 0 && (
                           <span style={{
                             fontSize: '0.68rem',
                             fontWeight: '700',
-                            padding: '1px 6px',
-                            borderRadius: '4px',
-                            background: 'var(--color-burgundy-50)',
-                            color: 'var(--color-burgundy-700)',
-                            border: '1px solid var(--color-burgundy-100)'
+                            padding: '1px 7px',
+                            borderRadius: '999px',
+                            background: '#FFFBEB',
+                            color: '#92400E',
+                            border: '1px solid #FCD34D'
                           }}>
-                            ƯU TIÊN CAO
+                            ⚠ {item.unavailableStopCount} trạm bảo trì
                           </span>
                         )}
                       </div>
-                      <small style={{ color: 'var(--color-charcoal-500)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
-                        <strong style={{ color: 'var(--color-burgundy-700)' }}>{itemMeta(item)}</strong>
-                        {item.type === 'new_tour' && (
-                          <span style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            padding: '1px 8px',
-                            borderRadius: '10px',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            background: (item.activeVisitorCount || 0) > 0 ? '#FEF3C7' : '#F0FDF4',
-                            color: (item.activeVisitorCount || 0) > 0 ? '#B45309' : '#15803D',
-                            border: `1px solid ${(item.activeVisitorCount || 0) > 0 ? '#FDE68A' : '#BBF7D0'}`
-                          }}>
-                            {(item.activeVisitorCount || 0) > 0
-                              ? `🟢 ${item.activeVisitorCount} khách đang đi`
-                              : (item.tourActiveVisitorCount || 0) > 0
-                                ? '⚪ 0 khách đang đi'
-                                : '⚪ 0 khách đang đi (Có thể gỡ)'}
-                          </span>
+
+                      <div style={{ color: '#6B564D', fontSize: '0.77rem', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+                        {isTour ? (
+                          <>
+                            <span style={{ fontWeight: '600', color: '#5C4A42' }}>
+                              {(item.items || []).length} trạm dừng · {item.estimatedMinutes || 0} phút
+                            </span>
+                            {(item.activeVisitorCount || 0) > 0 && (
+                              <span style={{ padding: '0 7px', borderRadius: '999px', background: '#ECFDF3', color: '#15803D', border: '1px solid #BBF7D0', fontWeight: '700', fontSize: '0.7rem' }}>
+                                {item.activeVisitorCount} khách đang đi
+                              </span>
+                            )}
+                            {(item.completedVisitCount || 0) > 0 && (
+                              <span>· {item.completedVisitCount} lượt hoàn thành</span>
+                            )}
+                          </>
+                        ) : (
+                          <span style={{ fontWeight: '600', color: '#6F221F' }}>{itemMeta(item)}</span>
                         )}
                         <span>· Người nộp: {submitterDisplay} · {dateDisplay}</span>
-                      </small>
-                      <p style={{ margin: '6px 0 0', color: 'var(--color-charcoal-700)', fontSize: '.82rem', lineHeight: 1.4 }}>
-                        {item.changesSummary}
-                      </p>
+                      </div>
+
+                      {isTour ? (
+                        item.status === 'withdrawn' && item.withdrawReason ? (
+                          <p style={{ margin: '5px 0 0', color: '#991B1B', fontSize: '0.8rem', lineHeight: 1.4 }}>
+                            <strong>Lý do thu hồi:</strong> {item.withdrawReason}
+                          </p>
+                        ) : item.status === 'rejected' && item.feedback ? (
+                          <p style={{ margin: '5px 0 0', color: '#991B1B', fontSize: '0.8rem', lineHeight: 1.4 }}>
+                            <strong>Lý do từ chối:</strong> {item.feedback}
+                          </p>
+                        ) : item.proposedContent ? (
+                          <p style={{
+                            margin: '5px 0 0',
+                            color: '#5C4A42',
+                            fontSize: '0.8rem',
+                            lineHeight: 1.45,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 1,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden'
+                          }}>
+                            {item.proposedContent}
+                          </p>
+                        ) : null
+                      ) : (
+                        <p style={{
+                          margin: '5px 0 0',
+                          color: '#5C4A42',
+                          fontSize: '0.8rem',
+                          lineHeight: 1.45,
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden'
+                        }}>
+                          {item.changesSummary}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-                    <span className={`badge-status badge-${item.status}`}>
-                      {statusLabel[item.status]}
+                    <span style={{
+                      fontSize: '0.73rem',
+                      fontWeight: '700',
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      whiteSpace: 'nowrap',
+                      background: badge.bg,
+                      color: badge.color,
+                      border: `1px solid ${badge.border}`
+                    }}>
+                      {badge.text}
                     </span>
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
+                      className={`btn btn-sm ${isPending ? 'btn-primary' : 'btn-secondary'}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         openItem(item);
                       }}
-                      style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
                     >
-                      <Eye size={14} /> Thẩm định
+                      <Eye size={14} /> {isPending ? 'Thẩm định' : 'Xem chi tiết'}
                     </button>
-                    {item.type === 'new_tour' && item.tourId && (() => {
-                      const versionActive = item.activeVisitorCount || 0;
-                      const totalTourActive = Math.max(item.tourActiveVisitorCount || 0, versionActive);
-                      return (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          title={versionActive > 0
-                            ? `Đang có ${versionActive} khách tham quan trên phiên bản này`
-                            : totalTourActive > 0
-                              ? `Phiên bản này có 0 khách, nhưng phiên bản trước của tuyến này đang có ${totalTourActive} khách đi`
-                              : 'Giám tuyển gỡ bỏ hành trình này'}
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            if (totalTourActive > 0) {
-                              alertAppDialog(
-                                versionActive > 0
-                                  ? `Hiện đang có ${versionActive} khách tham quan trực tiếp trên phiên bản v${item.versionNo} của hành trình "${item.title}". Vui lòng đợi khách hoàn thành hoặc dừng chuyến tham quan trước khi gỡ bỏ hành trình này.`
-                                  : `Phiên bản v${item.versionNo} hiện có 0 khách, nhưng phiên bản trước của hành trình "${item.title}" vẫn đang có ${totalTourActive} khách tham quan trực tiếp. Hệ thống giữ nguyên phiên bản cũ cho khách đi nốt trước khi cho phép gỡ toàn bộ hành trình.`,
-                                { title: 'Đang có khách tham quan trực tiếp' }
-                              );
-                              return;
-                            }
-                            if (await confirmAppDialog(`Hiện không có khách nào đang đi trên tuyến này. Với quyền Giám tuyển, bạn có chắc chắn muốn gỡ bỏ và xóa toàn bộ hành trình "${item.title}" khỏi bảo tàng không?`, { title: 'Giám tuyển gỡ bỏ hành trình', destructive: true, confirmText: 'Gỡ bỏ hành trình' })) {
-                              await deleteTour(item.tourId);
-                            }
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            color: totalTourActive > 0 ? 'var(--color-charcoal-400)' : 'var(--color-danger)',
-                            borderColor: totalTourActive > 0 ? 'var(--color-paper-border)' : 'var(--color-danger)',
-                            opacity: totalTourActive > 0 ? 0.75 : 1
-                          }}
-                        >
-                          <Trash2 size={14} /> {versionActive > 0 ? `Đang có ${versionActive} khách` : totalTourActive > 0 ? `Đang có ${totalTourActive} khách (bản cũ)` : 'Gỡ hành trình'}
-                        </button>
-                      );
-                    })()}
                   </div>
                 </article>
               );
@@ -1367,47 +1469,13 @@ export default function CurationCenter() {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    style={{ color: '#B42318', borderColor: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                    style={{ color: '#B42318', borderColor: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                     disabled={submittingDecision}
                     onClick={() => setWithdrawModalOpen(true)}
                   >
-                    Thu hồi phiên bản v{selected.versionNo}
+                    <RotateCcw size={14} /> Thu hồi phiên bản v{selected.versionNo}
                   </button>
                 )}
-                {selected.type === 'new_tour' && selected.tourId && (() => {
-                  const versionActive = tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0;
-                  const totalTourActive = Math.max(selected.tourActiveVisitorCount || 0, versionActive);
-                  return (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{
-                        color: totalTourActive > 0 ? 'var(--color-charcoal-400)' : 'var(--color-danger)',
-                        borderColor: totalTourActive > 0 ? 'var(--color-paper-border)' : 'var(--color-danger)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px'
-                      }}
-                      onClick={async () => {
-                        if (totalTourActive > 0) {
-                          alertAppDialog(
-                            versionActive > 0
-                              ? `Hiện đang có ${versionActive} khách tham quan trực tiếp trên phiên bản v${selected.versionNo} của hành trình "${selected.title}". Vui lòng đợi khách hoàn thành hoặc dừng chuyến tham quan trước khi gỡ bỏ hành trình này.`
-                              : `Phiên bản v${selected.versionNo} hiện có 0 khách, nhưng phiên bản trước của hành trình "${selected.title}" vẫn đang có ${totalTourActive} khách tham quan trực tiếp. Hệ thống giữ nguyên phiên bản cũ cho khách đi nốt trước khi cho phép gỡ toàn bộ hành trình.`,
-                            { title: 'Đang có khách tham quan trực tiếp' }
-                          );
-                          return;
-                        }
-                        if (await confirmAppDialog(`Hiện không có khách nào đang đi trên tuyến này. Với quyền Giám tuyển, bạn có chắc chắn muốn gỡ bỏ và xóa toàn bộ hành trình "${selected.title}" khỏi bảo tàng không?`, { title: 'Giám tuyển gỡ bỏ hành trình', destructive: true, confirmText: 'Gỡ bỏ hành trình' })) {
-                          const res = await deleteTour(selected.tourId);
-                          if (res?.success) closeItem();
-                        }
-                      }}
-                    >
-                      <Trash2 size={14} /> {versionActive > 0 ? `Đang có ${versionActive} khách` : totalTourActive > 0 ? `Đang có ${totalTourActive} khách (bản cũ)` : 'Gỡ hành trình'}
-                    </button>
-                  );
-                })()}
               </div>
 
               {selected.status === 'pending_review' && (

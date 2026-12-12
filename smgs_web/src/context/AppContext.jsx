@@ -234,6 +234,8 @@ function DataProvider({ children, session, login, endSession }) {
               items: v.items || [],
               estimatedMinutes: v.estimatedMinutes || t.estimatedMinutes || 60,
               versionNo: v.versionNo || 1,
+              publicAt: v.publicAt || null,
+              tourOperationalStatus: t.operationalStatus || 'active',
               activeVisitorCount: v.activeVisitorCount ?? 0,
               completedVisitCount: v.completedVisitCount ?? 0,
               tourActiveVisitorCount: t.activeVisitorCount ?? v.activeVisitorCount ?? 0,
