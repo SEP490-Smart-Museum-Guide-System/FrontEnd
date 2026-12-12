@@ -324,9 +324,13 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                             Expanded(
                               child: Text(
                                 active
-                                    ? (l10n.isEn
-                                        ? '$unavailableCount exhibit(s) are temporarily under maintenance and exempted. Guidance automatically skips to the next available stop.'
-                                        : 'Có $unavailableCount hiện vật đang tạm bảo trì và đã được miễn quét. Hệ thống tự chuyển sang điểm dừng khả dụng tiếp theo.')
+                                    ? (effectiveTotal == 0 && visitedCount == 0
+                                        ? (l10n.isEn
+                                            ? 'All exhibits on this route are currently under maintenance. Since no stop has been scanned yet, this tour cannot be completed — please cancel to choose another route (your pass remains valid).'
+                                            : 'Tất cả hiện vật trong hành trình hiện đang tạm bảo trì. Do chưa có trạm nào được quét nên không thể hoàn thành tuyến này — vui lòng hủy để chọn hành trình khác (vé tham quan của bạn vẫn còn nguyên hiệu lực).')
+                                        : (l10n.isEn
+                                            ? '$unavailableCount exhibit(s) are temporarily under maintenance and exempted. Guidance automatically skips to the next available stop.'
+                                            : 'Có $unavailableCount hiện vật đang tạm bảo trì và đã được miễn quét. Hệ thống tự chuyển sang điểm dừng khả dụng tiếp theo.'))
                                     : (l10n.isEn
                                         ? '$unavailableCount exhibit(s) were exempted due to museum maintenance.'
                                         : 'Đã miễn $unavailableCount hiện vật do tạm bảo trì trong lượt tham quan này.'),
@@ -761,7 +765,9 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                   SecondaryButton(
                     label: _busy
                         ? (l10n.isEn ? 'Canceling…' : 'Đang hủy hành trình…')
-                        : (l10n.isEn ? 'Cancel / Stop Tour Early' : 'Bận việc / Hủy hành trình đang đi'),
+                        : (effectiveTotal == 0 && visitedCount == 0
+                            ? (l10n.isEn ? 'Cancel & Choose Another Tour' : 'Hủy hành trình & chọn tuyến khác')
+                            : (l10n.isEn ? 'Cancel / Stop Tour Early' : 'Bận việc / Hủy hành trình đang đi')),
                     icon: Icons.cancel_outlined,
                     onPressed: _busy
                         ? null
