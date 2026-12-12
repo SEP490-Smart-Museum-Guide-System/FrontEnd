@@ -33,11 +33,11 @@ const itemMeta = (item) => item.type === 'new_tour'
 
 const statusLabel = {
   pending_review: 'Chờ thẩm định',
-  published: 'Đã phê duyệt',
+  published: 'Đang áp dụng',
   draft: 'Bản nháp',
   rejected: 'Đã từ chối',
   withdrawn: 'Đã thu hồi',
-  archived: 'Phiên bản cũ',
+  archived: 'Đã thay thế',
 };
 
 const typeIcon = {
@@ -147,6 +147,8 @@ export default function CurationCenter() {
 
   const queue = useMemo(
     () => curationQueue.filter(item => {
+      // Bản nháp chưa nộp thuộc phạm vi soạn thảo của Nhân viên, không đưa vào hàng đợi phê duyệt của Giám tuyển
+      if (item.status === 'draft') return false;
       if (item.museumId && (currentMuseum?.id || currentMuseum?.backendId)) {
         return String(item.museumId) === String(currentMuseum?.id) || String(item.museumId) === String(currentMuseum?.backendId);
       }
@@ -156,38 +158,7 @@ export default function CurationCenter() {
     [curationQueue, currentMuseum, museumArtifactIds]
   );
 
-  const categoryScopedQueue = useMemo(() => {
-    if (categoryFilter === 'tour') return queue.filter(item => item.type === 'new_tour');
-    if (categoryFilter === 'artifact') return queue.filter(item => item.type !== 'new_tour');
-    return queue;
-  }, [queue, categoryFilter]);
-
-  const filteredItems = useMemo(() => {
-    return categoryScopedQueue.filter(item => {
-      const matchStatus = filter === 'all'
-        || (filter === 'withdrawn_or_archived'
-          ? (item.status === 'withdrawn' || item.status === 'archived')
-          : item.status === filter);
-      const artName = (item.targetArtifactName || item.artifactName || '').toLowerCase();
-      const title = (item.title || '').toLowerCase();
-      const submitter = (item.submittedBy || '').toLowerCase();
-      const term = searchTerm.trim().toLowerCase();
-      const matchSearch = term === '' || title.includes(term) || artName.includes(term) || submitter.includes(term);
-      return matchStatus && matchSearch;
-    });
-  }, [categoryScopedQueue, filter, searchTerm]);
-
-  const countByStatus = (status) => {
-    if (status === 'all') return categoryScopedQueue.length;
-    if (status === 'withdrawn_or_archived') {
-      return categoryScopedQueue.filter(item => item.status === 'withdrawn' || item.status === 'archived').length;
-    }
-    return categoryScopedQueue.filter(item => item.status === status).length;
-  };
-  const totalTourItems = useMemo(() => queue.filter(item => item.type === 'new_tour').length, [queue]);
-  const totalArtifactItems = useMemo(() => queue.filter(item => item.type !== 'new_tour').length, [queue]);
-
-  // Xác định phiên bản đang công khai mới nhất cho mỗi TourId để phân biệt "Đang công khai" vs "Phiên bản cũ"
+  // Xác định phiên bản đang công khai mới nhất cho mỗi TourId để phân biệt "Đang công khai" vs "Đã thay thế"
   const liveVersionIdByTour = useMemo(() => {
     const nowMs = Date.now();
     const map = new Map();
@@ -195,7 +166,7 @@ export default function CurationCenter() {
       .filter(i => i.type === 'new_tour' && i.status === 'published')
       .forEach(i => {
         const pubMs = i.publicAt ? new Date(i.publicAt).getTime() : 0;
-        if (pubMs > nowMs) return; // Hẹn giờ tương lai, chưa công khai
+        if (pubMs > nowMs) return; // Hẹn giờ tương lai
         const prev = map.get(i.tourId);
         if (!prev || (i.versionNo || 0) > (prev.versionNo || 0)) {
           map.set(i.tourId, i);
@@ -205,6 +176,48 @@ export default function CurationCenter() {
     map.forEach((v, k) => idMap.set(k, v.id));
     return idMap;
   }, [queue]);
+
+  // Chuẩn hóa nhóm trạng thái thống nhất cho cả Nội dung hiện vật và Tuyến tham quan:
+  // 'pending_review' | 'active' (đang áp dụng / hẹn giờ) | 'inactive' (đã thay thế / đã thu hồi) | 'rejected'
+  const getNormalizedBucket = (item) => {
+    if (item.status === 'pending_review') return 'pending_review';
+    if (item.status === 'rejected') return 'rejected';
+    if (item.status === 'withdrawn' || item.status === 'archived') return 'inactive';
+    if (item.status === 'published') {
+      if (item.type === 'new_tour') {
+        const pubMs = item.publicAt ? new Date(item.publicAt).getTime() : 0;
+        if (pubMs > Date.now()) return 'active';
+        return liveVersionIdByTour.get(item.tourId) === item.id ? 'active' : 'inactive';
+      }
+      return 'active';
+    }
+    return 'inactive';
+  };
+
+  const categoryScopedQueue = useMemo(() => {
+    if (categoryFilter === 'tour') return queue.filter(item => item.type === 'new_tour');
+    if (categoryFilter === 'artifact') return queue.filter(item => item.type !== 'new_tour');
+    return queue;
+  }, [queue, categoryFilter]);
+
+  const filteredItems = useMemo(() => {
+    return categoryScopedQueue.filter(item => {
+      const matchStatus = filter === 'all' || getNormalizedBucket(item) === filter;
+      const artName = (item.targetArtifactName || item.artifactName || '').toLowerCase();
+      const title = (item.title || '').toLowerCase();
+      const submitter = (item.submittedBy || '').toLowerCase();
+      const term = searchTerm.trim().toLowerCase();
+      const matchSearch = term === '' || title.includes(term) || artName.includes(term) || submitter.includes(term);
+      return matchStatus && matchSearch;
+    });
+  }, [categoryScopedQueue, filter, searchTerm, liveVersionIdByTour]);
+
+  const countByStatus = (bucket) => {
+    if (bucket === 'all') return categoryScopedQueue.length;
+    return categoryScopedQueue.filter(item => getNormalizedBucket(item) === bucket).length;
+  };
+  const totalTourItems = useMemo(() => queue.filter(item => item.type === 'new_tour').length, [queue]);
+  const totalArtifactItems = useMemo(() => queue.filter(item => item.type !== 'new_tour').length, [queue]);
 
   const getRowStatusBadge = (item) => {
     if (item.type === 'new_tour') {
@@ -216,7 +229,7 @@ export default function CurationCenter() {
         if (liveVersionIdByTour.get(item.tourId) === item.id) {
           return { text: 'Đang công khai', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' };
         }
-        return { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
+        return { text: 'Đã thay thế', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
       }
       if (item.status === 'withdrawn') {
         return { text: 'Đã thu hồi', bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' };
@@ -227,14 +240,13 @@ export default function CurationCenter() {
       if (item.status === 'rejected') {
         return { text: 'Đã từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' };
       }
-      return { text: 'Bản nháp', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1' };
     }
     const styles = {
       pending_review: { text: 'Chờ thẩm định', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' },
-      published: { text: 'Đã phê duyệt', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' },
-      draft: { text: 'Bản nháp', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1' },
+      published: { text: 'Đang áp dụng', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' },
       rejected: { text: 'Đã từ chối', bg: '#FEF2F2', color: '#B91C1C', border: '#FCA5A5' },
-      archived: { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' },
+      archived: { text: 'Đã thay thế', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' },
+      withdrawn: { text: 'Đã thu hồi', bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' },
     };
     return styles[item.status] || { text: statusLabel[item.status] || item.status, bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
   };
@@ -408,9 +420,9 @@ export default function CurationCenter() {
         <div className="role-dashboard-eyebrow">
           BÀN LÀM VIỆC GIÁM TUYỂN · {currentMuseum?.shortName || currentMuseum?.name}
         </div>
-        <h1>Thẩm định & Kiểm chuẩn Nội dung Di sản</h1>
+        <h1>Thẩm định & Phê duyệt Nội dung</h1>
         <p>
-          Thẩm tra độc lập thông tin hiện vật, bản dịch thuật ngữ, kịch bản thuyết minh và ngân hàng câu hỏi tương tác AI do Nhân viên bảo tàng đệ trình trước khi công bố cho Khách tham quan.
+          Thẩm tra độc lập thông tin hiện vật, bản dịch song ngữ, kịch bản thuyết minh và các phiên bản tuyến tham quan do Nhân viên bảo tàng đệ trình trước khi công bố cho Khách tham quan.
         </p>
       </section>
 
@@ -483,20 +495,13 @@ export default function CurationCenter() {
         </div>
       </div>
 
-      {/* Unified Clickable KPI Strip (1 thanh duy nhất, không lặp hàng nút lọc thứ 2; tổng các trạng thái = Tổng hồ sơ 100%) */}
+      {/* Unified Clickable KPI Strip (5 ô cố định đồng nhất mọi loại hồ sơ; tổng 4 trạng thái = Tổng hồ sơ 100%) */}
       {(() => {
-        const archiveBucketLabel = categoryFilter === 'tour'
-          ? 'Đã thu hồi'
-          : categoryFilter === 'artifact'
-            ? 'Phiên bản cũ'
-            : 'Thu hồi & bản cũ';
-
         const kpiCards = [
           { key: 'all', label: 'Tổng hồ sơ', dot: '#6F221F', color: '#2C1810' },
           { key: 'pending_review', label: 'Chờ thẩm định', dot: '#D97706', color: '#B45309' },
-          { key: 'draft', label: 'Bản nháp', dot: '#64748B', color: '#334155' },
-          { key: 'published', label: 'Đã phê duyệt', dot: '#16A34A', color: '#166534' },
-          { key: 'withdrawn_or_archived', label: archiveBucketLabel, dot: '#7C3AED', color: '#5B21B6' },
+          { key: 'active', label: 'Đang áp dụng', dot: '#16A34A', color: '#166534' },
+          { key: 'inactive', label: 'Đã thay thế / thu hồi', dot: '#64748B', color: '#475569' },
           { key: 'rejected', label: 'Đã từ chối', dot: '#DC2626', color: '#991B1B' },
         ];
 
@@ -508,7 +513,7 @@ export default function CurationCenter() {
               borderRadius: '12px',
               marginBottom: '20px',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
               overflow: 'hidden',
               boxShadow: '0 1px 2px rgba(44, 24, 16, 0.04)'
             }}
@@ -526,7 +531,7 @@ export default function CurationCenter() {
                     border: 'none',
                     borderRight: idx < kpiCards.length - 1 ? '1px solid #F1E9E2' : 'none',
                     borderBottom: isSelected ? '3px solid #6F221F' : '3px solid transparent',
-                    padding: '13px 14px 10px',
+                    padding: '13px 16px 10px',
                     background: isSelected ? '#FAF5F0' : '#FFFFFF',
                     cursor: 'pointer',
                     display: 'flex',
@@ -538,7 +543,7 @@ export default function CurationCenter() {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: card.dot, flexShrink: 0 }} />
-                    <span style={{ fontSize: '0.68rem', fontWeight: '700', color: isSelected ? '#6F221F' : '#6B564D', textTransform: 'uppercase', letterSpacing: '0.02em', lineHeight: 1.3 }}>
+                    <span style={{ fontSize: '0.69rem', fontWeight: '700', color: isSelected ? '#6F221F' : '#6B564D', textTransform: 'uppercase', letterSpacing: '0.02em', lineHeight: 1.3 }}>
                       {card.label}
                     </span>
                   </div>
@@ -562,14 +567,20 @@ export default function CurationCenter() {
         <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)' }}>
           <div>
             <h2 className="card-title" style={{ fontSize: '1.05rem', margin: 0 }}>
-              Danh sách Hồ sơ Thẩm định ({filteredItems.length})
+              {{
+                pending_review: 'Hồ sơ chờ thẩm định',
+                active: 'Hồ sơ đang áp dụng',
+                inactive: 'Hồ sơ đã thay thế / thu hồi',
+                rejected: 'Hồ sơ đã từ chối',
+                all: 'Tất cả hồ sơ đã đệ trình'
+              }[filter] || 'Danh sách hồ sơ'} ({filteredItems.length})
             </h2>
             <span style={{ color: 'var(--color-charcoal-500)', fontSize: '.78rem' }}>
               Giám tuyển thẩm định, phê duyệt hoặc thu hồi các phiên bản nội dung & tuyến tham quan của bảo tàng phụ trách
             </span>
           </div>
           <span style={{ fontSize: '0.8rem', color: countByStatus('pending_review') > 0 ? '#B45309' : '#6B564D', fontWeight: '600' }}>
-            {countByStatus('pending_review')} hồ sơ chờ thẩm định ngay
+            {countByStatus('pending_review')} hồ sơ chờ duyệt
           </span>
         </div>
 
