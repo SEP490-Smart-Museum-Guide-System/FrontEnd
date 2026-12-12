@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset, Rect;
 
 class IndoorNode {
   final String id;
@@ -87,6 +88,49 @@ class IndoorEdge {
   );
 }
 
+class IndoorRoom {
+  final int galleryId;
+  final int? number;
+  final String name;
+  final Rect bounds;
+  final Offset labelPoint;
+  const IndoorRoom(this.galleryId, this.number, this.name, this.bounds, this.labelPoint);
+
+  static IndoorRoom? parse(Map json) {
+    final points = [
+      for (final p in (json['points'] as List? ?? []).whereType<Map>())
+        if (p['x'] is num && p['y'] is num)
+          Offset((p['x'] as num).toDouble(), (p['y'] as num).toDouble()),
+    ];
+    if (points.length < 3 || json['galleryId'] is! int) return null;
+    final xs = points.map((p) => p.dx);
+    final ys = points.map((p) => p.dy);
+    final bounds = Rect.fromLTRB(xs.reduce(math.min), ys.reduce(math.min),
+        xs.reduce(math.max), ys.reduce(math.max));
+    if (bounds.isEmpty) return null;
+    // Place the number inside the widest segment across the middle of the room.
+    final y = bounds.center.dy;
+    final crossings = <double>[];
+    for (int i = 0; i < points.length; i++) {
+      final a = points[i], b = points[(i + 1) % points.length];
+      if ((a.dy > y) != (b.dy > y)) {
+        crossings.add(a.dx + (b.dx - a.dx) * (y - a.dy) / (b.dy - a.dy));
+      }
+    }
+    crossings.sort();
+    var widest = 0.0, x = bounds.center.dx;
+    for (int i = 1; i < crossings.length; i += 2) {
+      final width = crossings[i] - crossings[i - 1];
+      if (width > widest) {
+        widest = width;
+        x = (crossings[i] + crossings[i - 1]) / 2;
+      }
+    }
+    return IndoorRoom(json['galleryId'], json['roomNumber'], json['galleryName'] ?? '',
+        bounds, Offset(x, y));
+  }
+}
+
 class PublishedIndoorMap {
   final dynamic id;
   final int museumId;
@@ -100,6 +144,7 @@ class PublishedIndoorMap {
   final List<IndoorNode> nodes;
   final List<IndoorMarker> markers;
   final List<IndoorEdge> edges;
+  final List<IndoorRoom> rooms;
 
   const PublishedIndoorMap({
     required this.id,
@@ -114,9 +159,26 @@ class PublishedIndoorMap {
     required this.nodes,
     required this.markers,
     required this.edges,
+    this.rooms = const [],
   });
 
   factory PublishedIndoorMap.fromJson(Map<String, dynamic> json) {
+    final zones = (json['roomZones'] as List? ?? []).whereType<Map>();
+    final used = zones.map((zone) => zone['roomNumber']).whereType<int>().toSet();
+    var next = 1;
+    final rooms = <IndoorRoom>[];
+    for (final zone in zones) {
+      while (used.contains(next)) {
+        next++;
+      }
+      final room = IndoorRoom.parse(zone['roomNumber'] == null
+          ? {...zone, 'roomNumber': next}
+          : zone);
+      if (room == null) continue;
+      rooms.add(room);
+      if (zone['roomNumber'] == null) next++;
+    }
+    rooms.sort((a, b) => a.number!.compareTo(b.number!));
     return PublishedIndoorMap(
       id: json['id'],
       museumId: (json['museumId'] as num?)?.toInt() ?? 0,
@@ -129,6 +191,7 @@ class PublishedIndoorMap {
       publishedAt: json['publishedAt']?.toString(),
       nodes: (json['nodes'] as List?)?.map((n) => IndoorNode.fromJson(n)).toList() ?? [],
       markers: (json['markers'] as List?)?.map((m) => IndoorMarker.fromJson(m)).toList() ?? [],
+      rooms: rooms,
       edges: (json['edges'] as List?)?.map((e) => IndoorEdge.fromJson(e)).toList() ?? [],
     );
   }

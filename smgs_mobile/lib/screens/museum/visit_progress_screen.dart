@@ -37,8 +37,8 @@ class VisitProgressScreen extends StatefulWidget {
 class _VisitProgressScreenState extends State<VisitProgressScreen> {
   bool _busy = false;
   String? _error;
-  void _openMap(Map<String, dynamic> visit, {int? nextArtifactId}) {
-    openPage(
+  Future<void> _openMap(Map<String, dynamic> visit, {int? nextArtifactId}) async {
+    await openPage(
       context,
       VisitorDirectoryScreen(
         museumId: visit['museumId'] as int,
@@ -687,11 +687,9 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                 SecondaryButton(
                   label: l10n.isEn ? 'Directions on Museum Map' : 'Chỉ đường trên sơ đồ bảo tàng',
                   icon: Icons.map_outlined,
-                  onPressed: () {
-                    final nextStop = stops.where((s) => s['lastVisitedAt'] == null).firstOrNull ??
-                        (stops.isNotEmpty ? stops.first : null);
-                    final nextArtId = (nextStop?['artifactId'] as num?)?.toInt();
-                    _openMap(visit, nextArtifactId: nextArtId);
+                  onPressed: () async {
+                    await _openMap(visit, nextArtifactId: progress['nextArtifactId'] as int?);
+                    if (mounted) reload();
                   },
                 ),
                 const SizedBox(height: 10),

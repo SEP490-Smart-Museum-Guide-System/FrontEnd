@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { normalizePoint, zoomAt } from './indoorGraph';
 
-export default function MapCanvas({ document, imageUrl, tool, selected, onSelect, onPlace, onMove, route, disabled }) {
+export default function MapCanvas({ document, imageUrl, tool, selected, onSelect, onPlace, onMove, route, disabled, outline, onVertexMove, galleries = [], issues = [] }) {
   const svg = useRef(null);
   const drag = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
@@ -36,6 +36,13 @@ export default function MapCanvas({ document, imageUrl, tool, selected, onSelect
     if (event.button === 1 || (tool === 'pan' && !item) || (!tool && !item)) {
       const matrix = svg.current.getScreenCTM();
       drag.current = { pointerId: event.pointerId, pan: true, clientX: event.clientX, clientY: event.clientY, view, pixelsPerUnit: matrix.a };
+    } else if (tool === 'zone') {
+      if (!outline) return;
+      if (kind === 'vertex') {
+        drag.current = { pointerId: event.pointerId, kind, id: item.id, start: p, x: item.x, y: item.y, clientX: event.clientX, clientY: event.clientY, moved: false };
+      } else if (p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height) {
+        onPlace(normalizePoint(p.x, p.y, width, height));
+      }
     } else if (item) {
       onSelect(kind, item.id, false);
       drag.current = { pointerId: event.pointerId, kind, id: item.id, start: p, x: item.x, y: item.y, clientX: event.clientX, clientY: event.clientY, moved: false };
@@ -53,7 +60,11 @@ export default function MapCanvas({ document, imageUrl, tool, selected, onSelect
       if (!current.moved && Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) < 4) return;
       current.moved = true;
       const p = position(event);
-      if (p && current.kind !== 'edges') onMove(current.kind, current.id, normalizePoint(current.x * width + p.x - current.start.x, current.y * height + p.y - current.start.y, width, height));
+      if (p && current.kind !== 'edges') {
+        const point = normalizePoint(current.x * width + p.x - current.start.x, current.y * height + p.y - current.start.y, width, height);
+        if (current.kind === 'vertex') onVertexMove(current.id, point);
+        else onMove(current.kind, current.id, point);
+      }
     }
   }
   function up(event) {
@@ -82,6 +93,11 @@ export default function MapCanvas({ document, imageUrl, tool, selected, onSelect
       onPointerDown={e => down(e)} onPointerMove={move} onPointerUp={up}
       onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}>
       {imageUrl && <image href={imageUrl} width={width} height={height} />}
+      {(document.roomZones || []).filter(z => z.galleryId !== outline?.galleryId).map(zone =>
+        <g key={zone.galleryId} pointerEvents="none">
+          <polygon points={zone.points.map(p => `${p.x * width},${p.y * height}`).join(' ')} fill="#0f766e" fillOpacity=".12" stroke="#0f766e" strokeWidth={radius / 4} />
+          <text x={zone.points[0].x * width} y={zone.points[0].y * height} fontSize={radius * 1.6} stroke="white" strokeWidth={radius / 4} paintOrder="stroke">{[zone.roomNumber, galleries.find(g => g.id === zone.galleryId)?.name].filter(Boolean).join(" · ")}</text>
+        </g>)}
       {document.edges.map(edge => {
         const a = nodes.get(edge.fromNodeId), b = nodes.get(edge.toNodeId);
         if (!a || !b) return null;
@@ -94,10 +110,15 @@ export default function MapCanvas({ document, imageUrl, tool, selected, onSelect
         </g>;
       })}
       {['nodes', 'markers'].flatMap(kind => document[kind].map(item => <g key={item.id} onPointerDown={e => down(e, kind, item)}>
+        {issues.some(issue => issue.id === item.id && issue.blocked) && <circle cx={item.x * width} cy={item.y * height} r={radius * 1.8} fill="none" stroke="#dc2626" strokeWidth={radius / 2} />}
         <circle cx={item.x * width} cy={item.y * height} r={radius * (kind === 'markers' ? 1.15 : 0.7)}
           fill={kind === 'markers' ? '#9f1239' : '#1d4ed8'} stroke={selected?.id === item.id ? '#fbbf24' : 'white'} strokeWidth={radius / 3} />
         <text x={item.x * width + radius} y={item.y * height - radius} fontSize={radius * 1.5} stroke="white" strokeWidth={radius / 5} paintOrder="stroke" fill="#17202a">{item.label}</text>
       </g>))}
+      {outline && <g>
+        <polygon points={outline.points.map(p => `${p.x * width},${p.y * height}`).join(' ')} fill="#0284c7" fillOpacity=".15" stroke="#0369a1" strokeDasharray="5 3" pointerEvents="none" />
+        {outline.points.map((p, i) => <circle key={i} cx={p.x * width} cy={p.y * height} r={radius * .65} fill="#0369a1" stroke="white" onPointerDown={e => down(e, 'vertex', { ...p, id: i })} />)}
+      </g>}
     </svg>
     <p className="indoor-hint">Giữ chuột trái trên điểm để kéo trực tiếp. Giữ nút giữa chuột (nút lăn) để kéo bản đồ; Ctrl + lăn chuột để thu/phóng tại vị trí con trỏ.</p>
     <p className="indoor-hint">Xanh: điểm dẫn đường · Đỏ: điểm đánh dấu · Xanh lá: tuyến thử. Đường nét đứt không dành cho xe lăn. Nhân viên chịu trách nhiệm tránh tường và khu vực cấm.</p>

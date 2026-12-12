@@ -124,6 +124,81 @@ Finder get pageScroll => find
     .first;
 
 void main() {
+  testWidgets('pan, pinch and return to the last scanned artifact', (tester) async {
+    await screenSize(tester, const Size(390, 844));
+    await http.runWithClient(() async {
+      await tester.pumpWidget(host(const VisitorIndoorMapScreen(mapId: 5)));
+      await tester.pumpAndSettle();
+      final viewer = find.byType(InteractiveViewer);
+      final camera = tester.widget<InteractiveViewer>(viewer).transformationController!;
+      final center = tester.getSize(viewer).center(Offset.zero);
+      final fit = camera.value.entry(0, 0);
+      expect((camera.toScene(center) - const Offset(300, 200)).distance, lessThan(0.01));
+      final focal = tester.getCenter(viewer);
+      final left = await tester.startGesture(focal - const Offset(30, 0));
+      final right = await tester.startGesture(focal + const Offset(30, 0));
+      await left.moveBy(const Offset(-40, 0));
+      await right.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await left.up();
+      await right.up();
+      expect(camera.value.entry(0, 0), greaterThan(fit));
+      await tester.tap(find.byTooltip('Căn giữa vừa khung hình'));
+      await tester.pumpAndSettle();
+      await tester.dragFrom(focal + const Offset(-50, 120), const Offset(45, 65));
+      await tester.pumpAndSettle();
+      expect((camera.toScene(center) - const Offset(300, 200)).distance, greaterThan(10));
+      await tester.tap(find.byTooltip('Về vị trí của bạn'));
+      await tester.pumpAndSettle();
+      expect((camera.toScene(center) - const Offset(60, 80)).distance, lessThan(0.01));
+      expect(find.text('Bạn ở đây'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }, () => MockClient((request) async => data(
+      request.url.path.endsWith('/published')
+          ? {...mapJson(), 'imageKey': null}
+          : {
+              'source': 'artifact_qr', 'mapId': 5, 'markerId': 'start',
+              'isFresh': false, 'confirmedAt': '2025-01-01T10:00:00Z',
+            },
+    )));
+  });
+
+  testWidgets('room legend focuses the room and switches map labels', (tester) async {
+    await screenSize(tester, const Size(390, 844));
+    await http.runWithClient(() async {
+      await tester.pumpWidget(host(const VisitorIndoorMapScreen(mapId: 5)));
+      await tester.pumpAndSettle();
+      expect(find.text('12'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('Trống đồng'), findsNothing);
+      await tester.tap(find.byTooltip('Chú thích và lọc phòng'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.widgetWithText(ListTile, 'Kỷ vật'), matching: find.text('1')), findsOneWidget);
+      await tester.tap(find.text('Đông Sơn'));
+      await tester.pumpAndSettle();
+      expect(find.text('12'), findsNothing);
+      expect(find.text('Trống đồng'), findsOneWidget);
+      final viewer = find.byType(InteractiveViewer);
+      final camera = tester.widget<InteractiveViewer>(viewer).transformationController!;
+      final center = camera.toScene(tester.getSize(viewer).center(Offset.zero));
+      expect((center - const Offset(420, 240)).distance, lessThan(0.01));
+      await tester.tap(find.byTooltip('Căn giữa vừa khung hình'));
+      await tester.pumpAndSettle();
+      expect(find.text('12'), findsOneWidget);
+      expect(find.text('Trống đồng'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }, () => MockClient((request) async => data(request.url.path.endsWith('/published')
+      ? {...mapJson(), 'imageKey': null, 'roomZones': [
+          {'galleryId': 4, 'galleryName': 'Kỷ vật', 'points': [
+            {'x': .1, 'y': .1}, {'x': .3, 'y': .1}, {'x': .3, 'y': .3},
+          ]},
+          {'galleryId': 3, 'roomNumber': 12, 'galleryName': 'Đông Sơn', 'points': [
+            {'x': .6, 'y': .5}, {'x': .8, 'y': .5}, {'x': .8, 'y': .7}, {'x': .6, 'y': .7},
+          ]}
+        ]}
+      : {})));
+  });
+
   testWidgets('fresh checkpoint on another floor routes without a prompt', (
     tester,
   ) async {

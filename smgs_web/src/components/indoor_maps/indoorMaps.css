@@ -25,3 +25,8 @@
 
 .indoor-management [role="tablist"] { border-bottom: 1px solid #ded5c9; padding-bottom: 10px; }
 .indoor-management [role="tab"][aria-selected="true"] { background: var(--color-burgundy-700, #6b2e2e); color: white; }
+
+.room-outline-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.room-outline-list li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--color-paper-border); padding: 8px 0; }
+.room-outline-list li strong { min-width: 3ch; text-align: center; color: var(--color-burgundy-700); }
+.room-outline-list li span { flex: 1; min-width: 8em; }

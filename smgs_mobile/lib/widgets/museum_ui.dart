@@ -15,9 +15,9 @@ export 'secondary_button.dart';
 export 'heritage_decoration.dart';
 export 'heritage_motion.dart';
 
-void openPage(BuildContext context, Widget page) {
+Future<void> openPage(BuildContext context, Widget page) async {
   final reduced = reduceHeritageMotion(context);
-  Navigator.of(context).push(
+  await Navigator.of(context).push(
     PageRouteBuilder<void>(
       settings: RouteSettings(name: page.runtimeType.toString()),
       transitionDuration: reduced ? Duration.zero : HeritageMotion.standard,

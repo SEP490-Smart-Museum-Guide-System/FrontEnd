@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_localizations.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../models/indoor_map.dart';
+import '../../models/tour_map_progress.dart';
 import '../../models/artifact.dart';
 import '../../services/discovery_api_service.dart';
 import '../../widgets/artifact_photo.dart';
@@ -59,6 +60,46 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   IndoorMarker? _startMarker;
 
   IndoorMarker? _selectedDestination;
+  TourMapProgress? _tour;
+  bool _tourLoadFailed = false;
+  int _progressRequest = 0;
+
+  Future<void> _refreshTour() async {
+    final id = widget.visitId;
+    if (id == null) return;
+    final request = ++_progressRequest;
+    try {
+      final data = await VisitorExperienceApi.progress(id);
+      if (!mounted || request != _progressRequest) return;
+      final hasTour = data['tourId'] != null || data['tourVersionId'] != null ||
+          data['personalizedTourId'] != null;
+      setState(() {
+        _tour = hasTour ? TourMapProgress(data) : null;
+        _tourLoadFailed = false;
+      });
+    } catch (_) {
+      if (mounted && request == _progressRequest) {
+        setState(() {
+          _tour = null;
+          _tourLoadFailed = true;
+        });
+      }
+    }
+  }
+
+  int? _mapForStop(int? id) {
+    if (id == null) return null;
+    final artifact = _rows('artifacts').where((a) => a['id'] == id).firstOrNull;
+    final maps = (artifact?['maps'] as List? ?? []).whereType<Map>();
+    return (maps.where((m) => m['id'] == _currentMapId).firstOrNull ?? maps.firstOrNull)?['id'] as int?;
+  }
+
+  Future<void> _openMap() async {
+    await _refreshTour();
+    if (!mounted) return;
+    _currentMapId = _mapForStop(_tour?.nextId) ?? _currentMapId;
+    await _loadPublishedMap();
+  }
   List<Map<String, dynamic>> _routeSegments = [];
   int _segmentIndex = 0;
   int? _journeyTargetMapId;
@@ -75,7 +116,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   void initState() {
     super.initState();
     _currentMapId = widget.mapId;
-    _loadPublishedMap();
+    _transformController.addListener(_updateMapDetail);
+    _openMap();
     _positionTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
       setState(() {
@@ -152,14 +194,15 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         _manualStart = false;
         _confirmedAt = null;
         _lastPosition = null;
-        final targets = widget.targetArtifactId == null
+        final targetId = _tourLoadFailed ? null : (_tour == null ? widget.targetArtifactId : _tour!.nextId);
+        final targets = targetId == null
             ? <IndoorMarker>[]
             : mapData.markers
                   .where(
                     (m) =>
                         m.isActive &&
                         m.isDestination &&
-                        m.artifactId == widget.targetArtifactId,
+                        m.artifactId == targetId,
                   )
                   .toList();
         _selectedDestination = !showSegment && _journeyTargetMapId == mapData.id
@@ -389,6 +432,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }
 
   void _scan() {
+    if (_isProcessingScan) return;
     _scannerController ??= MobileScannerController();
     setState(() => _showQrScanner = true);
   }
@@ -553,6 +597,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }) {
     const blue = Color(0xFF155DE0);
     final hasPhoto = marker.type == 'artifact' && marker.artifactId != null;
+    final stop = _tour?.byId[marker.artifactId];
     final outline = isStart
         ? blue
         : isSelected
@@ -618,6 +663,23 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   ),
                 ),
               ),
+              if (stop != null)
+                Positioned(
+                  left: -5, top: -6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: stop.visited ? Colors.teal.shade800 : stop.artifactId == _tour?.nextId
+                          ? AppColors.deepBurgundy : Colors.blueGrey.shade700,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      child: Text('${stop.visited ? "✓ " : stop.artifactId == _tour?.nextId ? "➜ " : ""}${stop.order}',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ),
               if (hasPhoto && isStart)
                 Positioned(
                   top: -5,
@@ -649,11 +711,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     if (_map == null) return;
     final matrix = _transformController.value.clone();
     final currentScale = matrix.entry(0, 0);
-    final targetScale = (currentScale * factor).clamp(0.05, 4.0);
+    final targetScale = (currentScale * factor).clamp(0.02, 4.0);
     final appliedFactor = targetScale / currentScale;
-    final size = MediaQuery.of(context).size;
+    final size = _viewport;
     final focalX = size.width / 2;
-    final focalY = (size.height - kToolbarHeight) * 0.42;
+    final focalY = size.height / 2;
 
     final tx = matrix.entry(0, 3);
     final ty = matrix.entry(1, 3);
@@ -662,7 +724,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
     _transformController.value = Matrix4.identity()
       ..translateByDouble(nextTx, nextTy, 0, 1)
-      ..scaleByDouble(targetScale, targetScale, 1, 1);
+      ..scaleByDouble(targetScale, targetScale, targetScale, 1);
   }
 
   Widget _mapControlButton({
@@ -851,6 +913,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                         maxHeight: MediaQuery.sizeOf(context).height * .18,
                       ),
                       child: SingleChildScrollView(
+                        hitTestBehavior: HitTestBehavior.deferToChild,
                         child: Column(
                           children: [
                             for (final f in floors)
@@ -924,6 +987,12 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     icon: Icons.remove_rounded,
                     tooltip: (AppLocalizations.current.isEn ? 'Zoom out' : 'Thu nhỏ sơ đồ'),
                     onTap: () => _zoomBy(1 / 1.35),
+                  ),
+                  const SizedBox(height: 3),
+                  _mapControlButton(
+                    icon: Icons.my_location_rounded,
+                    tooltip: AppLocalizations.current.isEn ? 'Show my location' : 'Về vị trí của bạn',
+                    onTap: _locate,
                   ),
                   const SizedBox(height: 3),
                   _mapControlButton(
@@ -1214,7 +1283,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   Expanded(
                     child: Align(
                       alignment: Alignment.bottomLeft,
-                      child: SingleChildScrollView(child: controls.last),
+                      child: SingleChildScrollView(hitTestBehavior: HitTestBehavior.deferToChild,child: controls.last),
                     ),
                   ),
                   Expanded(
@@ -1224,6 +1293,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                         controls.first,
                         Flexible(
                           child: SingleChildScrollView(
+                            hitTestBehavior: HitTestBehavior.deferToChild,
                             child: Column(
                               children: controls.sublist(1, controls.length - 1),
                             ),
@@ -1240,6 +1310,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   controls.first,
                   Flexible(
                     child: SingleChildScrollView(
+                      hitTestBehavior: HitTestBehavior.deferToChild,
                       child: Column(children: controls.skip(1).toList()),
                     ),
                   ),
@@ -1249,53 +1320,94 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     );
   }
 
-  Size? _viewport;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final size = MediaQuery.sizeOf(context);
-    if (_viewport != size) {
-      _viewport = size;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _fitMap();
-      });
-    }
+  Size _viewport = Size.zero;
+  int _pulseSequence = 0;
+
+  bool _showArtifacts = false;
+
+  double _overviewScale(PublishedIndoorMap map) => (0.94 * math.min(
+      _viewport.width / map.imageWidth, _viewport.height / map.imageHeight)).clamp(0.02, 4.0);
+
+  void _updateMapDetail() {
+    final map = _map;
+    if (map == null || _viewport.isEmpty) return;
+    final detail = _transformController.value.entry(0, 0) >= math.min(4.0, _overviewScale(map) * 1.8);
+    if (detail != _showArtifacts) setState(() => _showArtifacts = detail);
+  }
+
+  Future<void> _chooseRoom() async {
+    final map = _map;
+    if (map == null) return;
+    final en = AppLocalizations.current.isEn;
+    final room = await showModalBottomSheet<IndoorRoom>(
+      context: context, showDragHandle: true, useSafeArea: true,
+      builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(en ? 'Rooms on this floor' : 'Các phòng trên tầng', style: Theme.of(context).textTheme.titleMedium),
+        Flexible(child: ListView(shrinkWrap: true, children: [
+          ListTile(leading: const Icon(Icons.layers_outlined),
+            title: Text(en ? 'Entire floor' : 'Xem toàn tầng'),
+            onTap: () { Navigator.pop(context); _fitMap(); }),
+          for (final room in map.rooms)
+            ListTile(
+              leading: Text(room.number?.toString() ?? '–'),
+              title: Text(_rows('galleries').where((g) => g['id'] == room.galleryId)
+                  .firstOrNull?['name'] ?? (room.name.isEmpty ? '${en ? "Room" : "Phòng"} #${room.galleryId}' : room.name)),
+              onTap: () => Navigator.pop(context, room)),
+        ])),
+      ]),
+    );
+    if (!mounted || room == null || map != _map) return;
+    final bounds = room.bounds;
+    final scale = 0.82 * math.min(_viewport.width / (bounds.width * map.imageWidth),
+        _viewport.height / (bounds.height * map.imageHeight));
+    _setCamera(bounds.center.dx, bounds.center.dy, scale.clamp(0.02, 4.0));
   }
 
   void _fitMap() {
-    if (_map == null || _map!.imageWidth <= 0 || _map!.imageHeight <= 0) return;
-    final screen = MediaQuery.of(context).size;
-    final height =
-        (screen.height -
-            kToolbarHeight -
-            MediaQuery.of(context).padding.vertical) *
-        0.65;
-    final scale = math
-        .min(screen.width / _map!.imageWidth, height / _map!.imageHeight)
-        .clamp(0.02, 4.0);
-    _transformController.value = Matrix4.identity()
-      ..translateByDouble(
-        (screen.width - _map!.imageWidth * scale) / 2,
-        (height - _map!.imageHeight * scale) / 2 + 16,
-        0,
-        1,
-      )
-      ..scaleByDouble(scale, scale, 1, 1);
+    final map = _map;
+    if (map == null || _viewport.isEmpty ||
+        map.imageWidth <= 0 || map.imageHeight <= 0) return;
+    final scale = _overviewScale(map);
+    _setCamera(0.5, 0.5, scale);
   }
 
-  void _centerOnCoordinates(double normX, double normY) {
-    if (_map == null) return;
-    const targetScale = 1.5;
-    final px = normX * _map!.imageWidth;
-    final py = normY * _map!.imageHeight;
+  void _centerOnCoordinates(double x, double y) => _setCamera(x, y, 1.5);
 
-    final size = MediaQuery.of(context).size;
-    final targetX = -(px * targetScale - size.width / 2);
-    final targetY = -(py * targetScale - size.height / 3);
-
+  void _setCamera(double x, double y, double scale) {
+    final map = _map;
+    if (map == null || _viewport.isEmpty) return;
     _transformController.value = Matrix4.identity()
-      ..translateByDouble(targetX, targetY, 0, 1)
-      ..scaleByDouble(targetScale, targetScale, 1, 1);
+      ..translateByDouble(
+        _viewport.width / 2 - x * map.imageWidth * scale,
+        _viewport.height / 2 - y * map.imageHeight * scale, 0, 1)
+      ..scaleByDouble(scale, scale, scale, 1);
+  }
+
+  IndoorMarker? get _observedMarker {
+    final map = _map;
+    if (map == null || map.id != _lastPosition?['mapId']) return null;
+    return map.markers.where((marker) =>
+        marker.isActive && marker.id == _lastPosition?['markerId']).firstOrNull;
+  }
+
+  Future<void> _locate() async {
+    final mapId = _lastPosition?['mapId'];
+    if (mapId != null && mapId != _currentMapId) {
+      await _switch(mapId);
+      if (!mounted) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _currentMapId != mapId || _errorMessage != null) return;
+    }
+    final marker = _observedMarker;
+    if (marker == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        AppLocalizations.current.isEn ? 'Scan a nearby QR code to locate yourself.'
+            : 'Quét mã QR gần bạn để xác định vị trí trên sơ đồ.',
+      )));
+      return;
+    }
+    _centerOnCoordinates(marker.x, marker.y);
+    setState(() => _pulseSequence++);
   }
 
   void _prepareMapAfterScan(dynamic scannedMapId) {
@@ -1317,6 +1429,56 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       await _recalculateRoute();
     }
   }
+
+  void _selectNextStop() {
+    final next = _tourLoadFailed ? null : _tour?.nextId;
+    final markers = _map?.markers.where((m) => next != null && m.isActive &&
+        m.isDestination && m.artifactId == next).toList();
+    setState(() {
+      _routeRequest++;
+      _routeSegments = [];
+      _routeNodeIds = [];
+      _journeyDestination = null;
+      _journeyTargetMapId = null;
+      _selectedArtifact = null;
+      _selectedDestination = markers?.length == 1 ? markers!.single : null;
+    });
+  }
+
+  Future<void> _showStops() async {
+    final tour = _tour!;
+    final en = AppLocalizations.current.isEn;
+    final chosen = await showModalBottomSheet<TourMapStop>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(child: ListView(shrinkWrap: true, children: [
+        for (final stop in tour.stops)
+          ListTile(
+            leading: CircleAvatar(child: Text('${stop.order}')),
+            title: Text(stop.name),
+            subtitle: Text([
+              if (stop.visited) en ? 'Visited' : 'Đã xem'
+              else if (stop.unavailable) en ? 'Unavailable' : 'Không khả dụng'
+              else if (stop.artifactId == tour.nextId) en ? 'Next stop' : 'Trạm tiếp theo',
+              if (_mapForStop(stop.artifactId) == null && !_hasPin(stop.artifactId))
+                en ? 'No published map location' : 'Chưa có vị trí trên sơ đồ',
+            ].join(' · ')),
+            enabled: !stop.unavailable && (_mapForStop(stop.artifactId) != null || _hasPin(stop.artifactId)),
+            onTap: () => Navigator.pop(context, stop),
+          ),
+      ])),
+    );
+    if (!mounted || chosen == null) return;
+    await _switch(_mapForStop(chosen.artifactId) ?? _currentMapId);
+    if (!mounted) return;
+    final marker = _map?.markers.where((m) => m.isActive && m.artifactId == chosen.artifactId).firstOrNull;
+    if (marker != null) {
+      _selectDestination(marker);
+      _centerOnCoordinates(marker.x, marker.y);
+    }
+  }
+
+  bool _hasPin(int id) => _map?.markers.any((m) => m.isActive && m.artifactId == id) ?? false;
 
   Future<void> _handleQrDetected(String rawCode) async {
     if (!_showQrScanner || _isProcessingScan || _map == null) return;
@@ -1358,8 +1520,16 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       }
       final recognition = await _scanRequest!.record();
       _scanRequest = null;
-      if (mounted) showExplorationRewards(context, recognition);
       if (!mounted) return;
+      setState(() => _showQrScanner = false);
+      final scanner = _scannerController;
+      _scannerController = null;
+      await scanner?.dispose();
+      if (!mounted) return;
+      showExplorationRewards(context, recognition);
+      await _refreshTour();
+      if (!mounted) return;
+      if (_tour != null || _tourLoadFailed) _selectNextStop();
       final location = await MuseumPresenceApi.current(
         _map!.museumId,
         visitId: widget.visitId,
@@ -1378,14 +1548,12 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           (AppLocalizations.current.isEn ? 'This artifact has no valid map location.' : 'Hiện vật chưa có vị trí hợp lệ trên sơ đồ.'),
         );
       }
-      _prepareMapAfterScan(location['mapId']);
-      setState(() {
-        _showQrScanner = false;
-        _isProcessingScan = false;
-        _selectedDestination = null;
-      });
-      await _scannerController?.dispose();
-      _scannerController = null;
+      if (_tour != null) {
+        _currentMapId = _mapForStop(_tour!.nextId) ?? location['mapId'] ?? _currentMapId;
+      } else {
+        _prepareMapAfterScan(location['mapId']);
+      }
+      setState(() => _isProcessingScan = false);
       if (mounted) await _reloadAfterScan(location);
     } catch (e) {
       if (!mounted) return;
@@ -1409,16 +1577,10 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final age = _confirmedAt == null
-        ? null
-        : DateTime.now().toUtc().difference(_confirmedAt!.toUtc());
-    final position =
-        _manualStart ||
-            (age != null &&
-                !age.isNegative &&
-                age <= const Duration(minutes: 5))
-        ? _startMarker
-        : null;
+    final en = AppLocalizations.current.isEn;
+    final tour = _tour;
+    final next = tour?.next;
+    final position = _observedMarker;
     final map = _map;
     final labelWidth = map?.imageWidth.clamp(0.0, 156.0).toDouble() ?? 0.0;
 
@@ -1472,7 +1634,31 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
             ),
           ],
         ),
+        bottom: tour == null && !_tourLoadFailed ? null : PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: SizedBox(height: 44, width: double.infinity, child: TextButton.icon(
+            icon: Icon(_tourLoadFailed ? Icons.refresh : Icons.format_list_numbered),
+            onPressed: _tourLoadFailed ? () async {
+              await _refreshTour();
+              if (!mounted || _tourLoadFailed || _tour == null) return;
+              await _switch(_mapForStop(_tour!.nextId) ?? _currentMapId);
+              if (mounted) _selectNextStop();
+            } : _showStops,
+            label: Text(_tourLoadFailed
+                ? (en ? 'Reload tour progress' : 'Tải lại tiến độ tour')
+                : '${tour!.visited}/${tour.total} · ${next == null
+                    ? (tour.total > 0 && tour.visited == tour.total
+                      ? (en ? "All stops visited" : "Đã xem hết các trạm")
+                      : (en ? "Tour stops" : "Các trạm trong tour"))
+                    : "${en ? 'Next stop' : 'Trạm tiếp theo'} ${next.order}: ${next.name}"}',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+          )),
+        ),
         actions: [
+          if (!_isLoading && map != null && map.rooms.isNotEmpty)
+            IconButton(icon: const Icon(Icons.format_list_numbered),
+              tooltip: en ? 'Room legend and filter' : 'Chú thích và lọc phòng',
+              onPressed: _chooseRoom),
           IconButton.filledTonal(
             style: IconButton.styleFrom(
               backgroundColor: VisitorColors.surface1,
@@ -1523,7 +1709,14 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                 ),
               ),
             )
-          : Stack(
+          : LayoutBuilder(builder: (context, constraints) {
+              if (_viewport != constraints.biggest) {
+                _viewport = constraints.biggest;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _fitMap();
+                });
+              }
+              return Stack(
               children: [
                 // 1. Interactive Canvas Map Viewport
                 Positioned.fill(
@@ -1532,7 +1725,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     constrained: false,
                     minScale: 0.02,
                     maxScale: 4.0,
-                    boundaryMargin: const EdgeInsets.all(300),
+                    boundaryMargin: const EdgeInsets.all(double.infinity),
                     child: GestureDetector(
                       onDoubleTapDown: (tap) {
                         final plan = _map;
@@ -1610,7 +1803,21 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                       );
                                     },
                                   ),
-                                  if (map != null)
+                                  if (!_showArtifacts && map != null)
+                                    for (final room in map.rooms.where((r) => r.number != null))
+                                      Positioned(
+                                        left: room.labelPoint.dx * map.imageWidth,
+                                        top: room.labelPoint.dy * map.imageHeight,
+                                        child: IgnorePointer(child: FractionalTranslation(
+                                          translation: const Offset(-0.5, -0.5),
+                                          child: Text('${room.number}', style: TextStyle(
+                                            fontSize: 16 / _overviewScale(map),
+                                            fontWeight: FontWeight.w600, color: const Color(0x88612D25),
+                                            shadows: const [Shadow(color: Colors.white, blurRadius: 2)],
+                                          )),
+                                        )),
+                                      ),
+                                  if (_showArtifacts && map != null)
                                     for (final marker in map.markers.where(
                                       (m) =>
                                           m.isActive &&
@@ -1669,52 +1876,6 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                           ),
                                         ),
                                       ),
-                                  if (position != null && map != null)
-                                    Positioned(
-                                      left:
-                                          (position.x * map.imageWidth -
-                                                  labelWidth / 2)
-                                              .clamp(
-                                                0.0,
-                                                map.imageWidth - labelWidth,
-                                              )
-                                              .toDouble(),
-                                      top: position.y * map.imageHeight >= 75
-                                          ? position.y * map.imageHeight - 75
-                                          : position.y * map.imageHeight + 35,
-                                      width: labelWidth,
-                                      child: IgnorePointer(
-                                        child: Center(
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 4,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              border: Border.all(
-                                                color: const Color(0xFF2563EB),
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    VisitorRadius.xs,
-                                                  ),
-                                            ),
-                                            child: Text(
-                                              _manualStart
-                                                  ? (AppLocalizations.current.isEn ? 'Selected starting point' : 'Điểm xuất phát chọn tay')
-                                                  : (AppLocalizations.current.isEn ? 'Just confirmed: ${position.label}' : 'Vừa xác nhận: ${position.label}'),
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                color: Color(0xFF1749A8),
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
                                 ],
                               ),
                             )
@@ -1723,6 +1884,24 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   ),
                 ),
 
+                if (position != null && map != null)
+                  AnimatedBuilder(
+                    animation: _transformController,
+                    child: _LocationBadge(
+                      key: ValueKey((map.id, position.id, _pulseSequence)),
+                      label: en ? 'You are here' : 'Bạn ở đây',
+                    ),
+                    builder: (context, badge) {
+                      final point = MatrixUtils.transformPoint(_transformController.value,
+                          Offset(position.x * map.imageWidth, position.y * map.imageHeight));
+                      return Positioned(left: point.dx, top: point.dy,
+                        child: IgnorePointer(child: FractionalTranslation(
+                          translation: const Offset(-0.5, -1),
+                          child: Transform.translate(offset: const Offset(0, 14), child: badge),
+                        )),
+                      );
+                    },
+                  ),
                 // 2. Floating Action Controls (Fit view, My Location, QR Scan)
                 _controls(position),
                 // 5. Fullscreen QR Scanner Camera Overlay
@@ -1828,8 +2007,42 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     ),
                   ),
               ],
-            ),
+            );
+          }),
     );
+  }
+}
+
+class _LocationBadge extends StatelessWidget {
+  const _LocationBadge({super.key, required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    const blue = Color(0xFF1749A8);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      DecoratedBox(
+        decoration: BoxDecoration(color: blue, borderRadius: BorderRadius.circular(8)),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Text(label, style: const TextStyle(color: Colors.white,
+              fontSize: 13, fontWeight: FontWeight.w600))),
+      ),
+      SizedBox.square(dimension: 28, child: Stack(alignment: Alignment.center, children: [
+        if (!MediaQuery.disableAnimationsOf(context))
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 2),
+            duration: const Duration(milliseconds: 1800),
+            builder: (context, value, _) {
+              final phase = value % 1;
+              return Opacity(opacity: value == 2 ? 0 : 0.45 * (1 - phase),
+                child: Container(width: 14 + 14 * phase, height: 14 + 14 * phase,
+                  decoration: const BoxDecoration(color: blue, shape: BoxShape.circle)));
+            },
+          ),
+        Container(width: 14, height: 14, decoration: BoxDecoration(color: blue,
+          shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2))),
+      ])),
+    ]);
   }
 }
 

@@ -7,6 +7,7 @@ import { useApp } from '../../context/AppContext';
 import { confirmAppDialog } from '../common/appDialogs';
 import { indoorApi } from '../../services/indoorMapApi';
 import MapCanvas from './MapCanvas';
+import { validOutline, placementIssue } from './roomZones';
 import { hasOverlappingEdge, markerTypes, nodeTypes, removeObject } from './indoorGraph';
 import './indoorMaps.css';
 
@@ -42,6 +43,16 @@ export default function IndoorMapManager() {
   const [level, setLevel] = useState('0');
   const [mode, setMode] = useState('new');
   const alive = useRef(true);
+  const [outline, setOutline] = useState(null);
+  const zones = map?.roomZones || [];
+  const previewZones = outline && validOutline(outline.points)
+    ? [...zones.filter(z => z.galleryId !== outline.galleryId), outline] : zones;
+  const issues = (map?.markers || []).flatMap(pin => {
+    const artifact = links.artifacts.find(a => a.id === pin.artifactId);
+    const issue = placementIssue(pin, artifact, previewZones, map.floorId, links.galleries);
+    return issue ? [{ ...issue, id: pin.id }] : [];
+  });
+  const unsaved = dirty || !!outline;
 
   useEffect(() => {
     alive.current = true;
@@ -75,10 +86,10 @@ export default function IndoorMapManager() {
   }, [map?.id, map?.imageKey]);
 
   useEffect(() => {
-    const guard = async () => !busy && (!dirty || await confirmAppDialog('Bạn có thay đổi chưa lưu. Rời trang và bỏ các thay đổi này?', { title: 'Bỏ thay đổi chưa lưu?', destructive: true, confirmText: 'Rời trang' }));
+    const guard = async () => !busy && (!unsaved || await confirmAppDialog('Bạn có thay đổi chưa lưu. Rời trang và bỏ các thay đổi này?', { title: 'Bỏ thay đổi chưa lưu?', destructive: true, confirmText: 'Rời trang' }));
     const unregister = registerNavigationGuard(guard);
     return () => { unregister(); };
-  }, [dirty, busy, registerNavigationGuard]);
+  }, [unsaved, busy, registerNavigationGuard]);
 
   async function run(action) {
     if (busy) return;
@@ -86,7 +97,10 @@ export default function IndoorMapManager() {
     try { await action(); } catch (e) { if (alive.current) setError(e.message); }
     finally { if (alive.current) setBusy(false); }
   }
-  async function discard() { return !dirty || await confirmAppDialog('Bỏ các thay đổi chưa lưu để tiếp tục?', { title: 'Bỏ thay đổi chưa lưu?', destructive: true, confirmText: 'Tiếp tục' }); }
+  async function discard() {
+    if (unsaved && !await confirmAppDialog('Bỏ các thay đổi chưa lưu để tiếp tục?', { title: 'Bỏ thay đổi chưa lưu?', destructive: true, confirmText: 'Tiếp tục' })) return false;
+    setOutline(null); return true;
+  }
   async function refreshMaps() { setMaps(await indoorApi(`museums/${museumId}/indoor-maps`)); }
   async function open(id) {
     const [document, options] = await Promise.all([indoorApi(`indoor-maps/${id}/draft`), indoorApi(`indoor-maps/${id}/links`)]);
@@ -95,7 +109,7 @@ export default function IndoorMapManager() {
   function change(update) { setMap(prev => typeof update === 'function' ? update(prev) : update); setDirty(true); setRoute(null); }
   function update(kind, id, patch) { change(prev => ({ ...prev, [kind]: prev[kind].map(item => item.id === id ? { ...item, ...patch } : item) })); }
   async function save() {
-    const result = await indoorApi(`indoor-maps/${map.id}/draft`, { method: 'PUT', body: { revision: map.revision, nameEn: map.nameEn, nodes: map.nodes.map(n => ({ ...n, connectorCode: n.connectorCode?.trim() || null })), markers: map.markers, edges: map.edges } });
+    const result = await indoorApi(`indoor-maps/${map.id}/draft`, { method: 'PUT', body: { revision: map.revision, nameEn: map.nameEn, roomZones: zones, nodes: map.nodes.map(n => ({ ...n, connectorCode: n.connectorCode?.trim() || null })), markers: map.markers, edges: map.edges } });
     setMap(result); setDirty(false); return result;
   }
   function select(kind, id, connect = true) {
@@ -109,7 +123,24 @@ export default function IndoorMapManager() {
       }
     } else setSelected({ kind, id });
   }
+  function editRoom(galleryId) {
+    const existing = zones.find(z => z.galleryId === galleryId);
+    let next = 1;
+    while (zones.some(z => z.roomNumber === next)) next++;
+    setOutline({ galleryId, points: [], ...existing, roomNumber: existing?.roomNumber ?? next });
+    setTool('zone'); setConnectFrom(null); setSelected(null); setError('');
+  }
+  async function deleteRoom(zone) {
+    const name = links.galleries.find(g => g.id === zone.galleryId)?.name || '';
+    if (!await confirmAppDialog(`Xóa đường bao phòng ${name} khỏi bản nháp?`, { title: 'Xóa đường bao', destructive: true, confirmText: 'Xóa' })) return;
+    change(prev => ({ ...prev, roomZones: prev.roomZones.filter(z => z.galleryId !== zone.galleryId) }));
+    setOutline(null); setTool(''); setError('');
+  }
   function place(point) {
+    if (tool === 'zone') {
+      if (outline && outline.points.length < 128) setOutline(prev => ({ ...prev, points: [...prev.points, point] }));
+      return;
+    }
     const id = crypto.randomUUID();
     if (tool === 'node' || tool === 'stair' || tool === 'elevator') {
       const type = tool === 'node' ? 'corridor' : tool;
@@ -151,7 +182,7 @@ export default function IndoorMapManager() {
   const item = selected && map?.[selected.kind].find(object => object.id === selected.id);
   const options = items => items.map(option => <option key={option.id} value={option.id}>{option.name || option.label}</option>);
 
-  return <section className="indoor-page" onKeyDown={e => { if (e.key === 'Escape') { setTool(''); setConnectFrom(null); } }}>
+  return <section className="indoor-page" onKeyDown={e => { if (e.key === 'Escape' && !outline) { setTool(''); setConnectFrom(null); } }}>
     {useMapLayout ? <header className="map-admin-heading">
       <div><small>NỘI DUNG & TRẢI NGHIỆM</small><h1>Bản đồ trong bảo tàng</h1>
         <p>Quản lý sơ đồ, điểm thông tin và đường đi trong phạm vi bảo tàng được phân công.</p></div>
@@ -208,10 +239,10 @@ export default function IndoorMapManager() {
         <label>Tên sơ đồ tiếng Anh<input lang="en" maxLength={200} value={map.nameEn ?? ''} onChange={e => change({ ...map, nameEn: e.target.value })} /></label>
         <div className="indoor-row"><h2>{map.name}</h2><span>{map.publishedAt ? 'Có bản đã xuất bản' : 'Bản nháp'} · Phiên bản {map.revision}{dirty ? ' · Chưa lưu' : ''}</span></div>
         <div className="indoor-row indoor-box">
-          <label>Ảnh sơ đồ (PNG/JPG/WebP, tối đa 10 MB)<input type="file" accept=".png,.jpg,.jpeg,.webp" disabled={dirty || busy} onChange={e => { const file = e.target.files[0]; e.target.value = ''; run(() => upload(file)); }} /></label>
-          <button type="button" onClick={() => run(async () => { await save(); setMessage('Đã lưu bản nháp.'); })}>Lưu bản nháp</button>
+          <label>Ảnh sơ đồ (PNG/JPG/WebP, tối đa 10 MB)<input type="file" accept=".png,.jpg,.jpeg,.webp" disabled={unsaved || busy} onChange={e => { const file = e.target.files[0]; e.target.value = ''; run(() => upload(file)); }} /></label>
+          <button type="button" disabled={!!outline} onClick={() => run(async () => { await save(); setMessage('Đã lưu bản nháp.'); })}>Lưu bản nháp</button>
           <button type="button" onClick={async () => { if (await discard()) run(() => open(map.id)); }}>Tải lại</button>
-          <button type="button" disabled={dirty || !map.imageKey} onClick={() => run(async () => {
+          <button type="button" disabled={unsaved || !map.imageKey || issues.some(i => i.blocked)} onClick={() => run(async () => {
             if (!await confirmAppDialog('Xuất bản cấu hình đã lưu để khách tham quan sử dụng?', { title: 'Xác nhận xuất bản sơ đồ', confirmText: 'Xuất bản' })) return;
             const result = await indoorApi(`indoor-maps/${map.id}/publish`, { method: 'POST', body: { revision: map.revision } }); setMap(result); await refreshMaps(); setMessage(`Đã xuất bản. ${result.warnings.join(' ')}`);
           })}>Xuất bản</button>
@@ -223,9 +254,52 @@ export default function IndoorMapManager() {
         <p className="indoor-hint">Bản nháp không thay đổi bản đang phục vụ khách. Lưu trước khi xuất bản hoặc thử đường đi.</p>
         {!map.imageKey ? <p>Tải ảnh mặt bằng để bắt đầu đặt điểm.</p> : <>
           {map.markers.some(marker => marker.type === 'qr') && <p role="alert" className="indoor-error">Sơ đồ có điểm QR riêng từ phiên bản cũ. Hãy chọn từng điểm này, đổi loại sang hiện vật và liên kết hiện vật tương ứng, hoặc chọn loại điểm khác trước khi lưu/xuất bản.</p>}
-          <div className="indoor-row" role="toolbar" aria-label="Công cụ chỉnh sửa sơ đồ">{Object.entries(tools).map(([key, label]) => <button key={key} type="button" aria-pressed={tool === key} onClick={() => { setTool(tool === key ? '' : key); setConnectFrom(null); setMessage(tool !== key && key === 'connect' ? 'Nhấn lần lượt hai điểm để nối; giữ và kéo để di chuyển điểm. Nhấn Esc để thoát.' : ''); }}>{label}</button>)}<button type="button" disabled={!selected} onClick={remove}>Xóa đối tượng</button></div>
+          <div className="indoor-row" role="toolbar" aria-label="Công cụ chỉnh sửa sơ đồ">{Object.entries(tools).map(([key, label]) => <button key={key} type="button" disabled={!!outline} aria-pressed={tool === key} onClick={() => { setTool(tool === key ? '' : key); setConnectFrom(null); setMessage(tool !== key && key === 'connect' ? 'Nhấn lần lượt hai điểm để nối; giữ và kéo để di chuyển điểm. Nhấn Esc để thoát.' : ''); }}>{label}</button>)}<button type="button" disabled={!selected} onClick={remove}>Xóa đối tượng</button></div>
+          <div className="indoor-box">
+            <label>Khoanh vùng phòng
+              <select value={outline?.galleryId || ''} disabled={!!outline} onChange={e => {
+                const galleryId = Number(e.target.value);
+                if (!galleryId) return;
+                editRoom(galleryId);
+              }}>
+                <option value="">Chọn phòng để vẽ hoặc chỉnh đường bao</option>
+                {links.galleries.map(g => <option key={g.id} value={g.id}>{g.name}{zones.some(z => z.galleryId === g.id) ? ' · Đã khoanh vùng' : ''}</option>)}
+              </select>
+            </label>
+            {!outline && zones.length > 0 && <ul className="room-outline-list" aria-label="Phòng đã khoanh vùng">
+              {zones.map(z => <li key={z.galleryId}>
+                <strong>{z.roomNumber ?? '–'}</strong>
+                <span>{links.galleries.find(g => g.id === z.galleryId)?.name || z.galleryName}</span>
+                <button type="button" onClick={() => editRoom(z.galleryId)}>Chỉnh sửa</button>
+                <button type="button" onClick={() => deleteRoom(z)}>Xóa vùng</button>
+              </li>)}
+            </ul>}
+            {outline && <>
+              <label>Số phòng<input type="number" min="1" max="9999" value={outline.roomNumber ?? ''}
+                onChange={e => setOutline({ ...outline, roomNumber: e.target.value === '' ? null : Number(e.target.value) })} /></label>
+              <p>Nhấp lần lượt các góc theo mép phòng, hoặc kéo góc để chỉnh. Đã chọn {outline.points.length} góc.</p>
+              <div className="indoor-row">
+                <button type="button" disabled={!outline.points.length} onClick={() => setOutline({ ...outline, points: outline.points.slice(0, -1) })}>Bỏ góc cuối</button>
+                <button type="button" disabled={outline.points.length < 3} onClick={() => {
+                  if (!Number.isInteger(outline.roomNumber) || outline.roomNumber < 1 || outline.roomNumber > 9999 ||
+                      zones.some(z => z.galleryId !== outline.galleryId && z.roomNumber === outline.roomNumber)) {
+                    setError('Chọn số phòng từ 1 đến 9999 chưa dùng trên sơ đồ này.'); return;
+                  }
+                  if (!validOutline(outline.points)) { setError('Đường bao có cạnh trùng hoặc tự cắt. Hãy chỉnh lại các góc.'); return; }
+                  change({ ...map, roomZones: previewZones }); setOutline(null); setTool(''); setError('');
+                }}>Hoàn tất đường bao</button>
+                <button type="button" onClick={() => { setOutline(null); setTool(''); setError(''); }}>Hủy chỉnh vùng</button>
+                {zones.some(z => z.galleryId === outline.galleryId) && <button type="button" onClick={() => deleteRoom(outline)}>Xóa đường bao</button>}
+              </div>
+            </>}
+            {!links.galleries.length && <p>Hãy thêm phòng cho mặt bằng này trong Cấu trúc bảo tàng.</p>}
+          </div>
+          {issues.length > 0 && <div className="indoor-box" aria-live="polite">
+            {issues.some(i => i.blocked) && <strong>Cần sửa vị trí hiện vật trước khi xuất bản.</strong>}
+            <ul>{issues.map(i => <li key={i.id}><button type="button" onClick={() => select('markers', i.id)}>{i.text}</button></li>)}</ul>
+          </div>}
           <div className="indoor-editor">
-            <MapCanvas key={map.id} document={map} imageUrl={imageUrl} tool={tool} selected={selected} onSelect={select} onPlace={place} onMove={update} route={route} disabled={busy} />
+            <MapCanvas outline={outline} galleries={links.galleries} issues={issues} onVertexMove={(index, point) => setOutline(prev => ({ ...prev, points: prev.points.map((p, i) => i === index ? point : p) }))} key={map.id} document={map} imageUrl={imageUrl} tool={tool} selected={selected} onSelect={select} onPlace={place} onMove={update} route={route} disabled={busy} />
             <aside className="indoor-properties"><h3>Thuộc tính</h3>
               <label>Đối tượng<select value={selected ? `${selected.kind}:${selected.id}` : ''} onChange={e => { if (!e.target.value) setSelected(null); else { const [kind, id] = e.target.value.split(':'); select(kind, id); } }}><option value="">Chọn đối tượng</option>
                 {['nodes', 'markers', 'edges'].map(kind => <optgroup key={kind} label={{ nodes: 'Điểm dẫn đường', markers: 'Điểm đánh dấu', edges: 'Đoạn đường' }[kind]}>{map[kind].map((o, i) => <option key={o.id} value={`${kind}:${o.id}`}>{o.label || `Đoạn đường ${i + 1}`}</option>)}</optgroup>)}

@@ -503,13 +503,53 @@ test('Studio speech uses edited text and shows retry without pretending to play 
 
 test('selecting an existing indoor map opens its editor', async ({ page }) => {
   await fixture(page);
-  const draft = { id: 41, floorId: 3, name: 'Sơ đồ kiểm thử', revision: 1, nodes: [], edges: [], markers: [] };
+  let draft = { id: 41, floorId: 3, name: 'Sơ đồ kiểm thử', revision: 1, imageKey: 'plan', imageWidth: 600, imageHeight: 400, nodes: [], edges: [],
+    markers: [{ id: 'pin', type: 'artifact', artifactId: 11, label: 'Bình', x: .85, y: .35 }] };
   const reply = (route, data) => route.fulfill({ json: { data } });
   await page.route('**/api/museums/7/indoor-maps', route => reply(route, [draft]));
-  await page.route('**/api/indoor-maps/41/draft', route => reply(route, draft));
-  await page.route('**/api/indoor-maps/41/links', route => reply(route, { artifacts: [], galleries: [] }));
+  await page.route('**/api/indoor-maps/41/draft', route => {
+    if (route.request().method() === 'PUT') draft = { ...draft, ...route.request().postDataJSON(), revision: draft.revision + 1 };
+    return reply(route, draft);
+  });
+  await page.route('**/api/indoor-maps/41/image?*', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>' }));
+  await page.route('**/api/indoor-maps/41/links', route => reply(route, {
+    artifacts: [{ id: 11, name: 'Bình', galleryId: 4, galleryName: 'A', floorId: 3 }], galleries: [{ id: 4, name: 'A' }]
+  }));
   await page.getByRole('button', { name: 'Bản đồ trong bảo tàng', exact: true }).click();
   await page.getByRole('tab', { name: 'Sơ đồ hiện có' }).click();
   await page.getByLabel('Chọn sơ đồ cần chỉnh sửa').selectOption('41');
   await expect(page.getByRole('heading', { name: draft.name })).toBeVisible();
+  await page.getByLabel('Khoanh vùng phòng').selectOption('4');
+  await page.getByLabel('Số phòng').fill('12');
+  const canvas = page.locator('svg.indoor-canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  async function screen(x, y) {
+    return canvas.evaluate((svg, [x,y]) => {
+      const p = new DOMPoint(x * 600, y * 400).matrixTransform(svg.getScreenCTM());
+      return { x: p.x, y: p.y };
+    }, [x,y]);
+  }
+  for (const [x,y] of [[.1,.15],[.6,.15],[.6,.65],[.1,.65]]) {
+    const p = await screen(x,y);
+    await page.mouse.click(p.x, p.y);
+  }
+  await page.getByRole('button', { name: 'Hoàn tất đường bao' }).click();
+  await page.getByRole('button', { name: 'Lưu bản nháp' }).click();
+  await expect(page.getByText('Đã lưu bản nháp.', {exact:true})).toBeVisible();
+  expect(draft.roomZones[0].points).toHaveLength(4);
+  expect(draft.roomZones[0].roomNumber).toBe(12);
+  const publish = page.getByRole('button', {name:'Xuất bản',exact:true});
+  await expect(publish).toBeDisabled();
+  await expect(page.getByText('Bình đang nằm ngoài đường bao phòng A.')).toBeVisible();
+  await canvas.scrollIntoViewIfNeeded();
+  const start = await screen(.85,.35), end = await screen(.35,.35);
+  await page.mouse.move(start.x,start.y); await page.mouse.down();
+  await page.mouse.move(end.x,end.y,{steps:5}); await page.mouse.up();
+  await expect(page.getByText('Bình đang nằm ngoài đường bao phòng A.')).toHaveCount(0);
+  await page.getByRole('button', {name:'Lưu bản nháp'}).click();
+  await expect(publish).toBeEnabled();
+  await page.getByRole('button', { name: 'Xóa vùng', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xóa', exact: true }).click();
+  await page.getByRole('button', { name: 'Lưu bản nháp' }).click();
+  await expect.poll(() => draft.roomZones).toEqual([]);
 });
