@@ -30,6 +30,7 @@ export default function EvidenceAttachmentPanel({
   savedDocuments = [],
   aiQuotes = [],
   disabled = false,
+  required = false,
   onChange,
   onApplyTextToAiSource,
 }) {
@@ -113,12 +114,16 @@ export default function EvidenceAttachmentPanel({
                   ? `Đã gắn tệp${value.location.trim() ? ' · Có vị trí' : ''}`
                   : 'Đã ghi trích dẫn nguồn'}
               </span>
+            ) : required ? (
+              <span className="studio-chip studio-chip-danger">Bắt buộc với nội dung AI</span>
             ) : (
               <span className="studio-chip studio-chip-warn">Khuyến nghị đính kèm cho Giám tuyển đối chiếu</span>
             )}
           </div>
           <p className="studio-evidence-sub">
-            Đính kèm tài liệu gốc (hồ sơ khoa học, sách, PDF, DOCX, TXT hoặc ảnh chụp bảng tư liệu) và chỉ rõ vị trí đoạn trích để Giám tuyển kiểm chứng tính xác thực. Áp dụng chung cho cả bản VI &amp; EN khi gửi duyệt.
+            {required
+              ? 'Nội dung do AI tạo bắt buộc phải có ít nhất một bằng chứng nguồn gốc (tệp nguồn PDF/DOCX/TXT/ảnh, vị trí trong tài liệu hoặc đoạn trích gốc) trước khi gửi Giám tuyển phê duyệt. Áp dụng chung cho cả bản VI & EN.'
+              : 'Đính kèm tài liệu gốc (hồ sơ khoa học, sách, PDF, DOCX, TXT hoặc ảnh chụp bảng tư liệu) và chỉ rõ vị trí đoạn trích để Giám tuyển kiểm chứng tính xác thực. Áp dụng chung cho cả bản VI & EN khi gửi duyệt.'}
           </p>
         </div>
         <button

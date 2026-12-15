@@ -346,7 +346,7 @@ test('content review locks repeat clicks and closing until the decision request 
   await fixture(page, 'Curator');
   let calls = 0, finish;
   const version = { id: 61, artifactId: 11, museumId: 7, title: 'Bản thảo kiểm tra khóa', description: 'Nội dung hiện vật đã kiểm chứng.',
-    narrationText: 'Nội dung hiện vật đã kiểm chứng.', languageCode: 'vi', versionNo: 2, status: 'pending_review', isAiGenerated: true };
+    narrationText: 'Nội dung hiện vật đã kiểm chứng.', evidenceExcerpt: 'Đoạn trích hồ sơ hiện vật kiểm chứng.', languageCode: 'vi', versionNo: 2, status: 'pending_review', isAiGenerated: true };
   await page.route('**/api/artifact-contents**', async route => {
     const request = route.request();
     if (request.method() === 'POST') {

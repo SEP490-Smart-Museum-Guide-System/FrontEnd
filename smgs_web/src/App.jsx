@@ -83,6 +83,10 @@ export default function App() {
         return ['systemStaff', 'administrator', 'museumStaff'].includes(currentRole)
           ? <SystemOperations mode={activeTab} />
           : <p role="alert">Bạn không có quyền truy cập khu vực giám sát vận hành AI.</p>;
+      case 'ai_guide_logs':
+        return ['curator', 'administrator', 'systemStaff', 'museumStaff'].includes(currentRole)
+          ? <SystemOperations mode="guide_logs" />
+          : <p role="alert">Bạn không có quyền xem nhật ký hỏi đáp AI.</p>;
       case 'topics':
         return ['administrator', 'museumStaff'].includes(currentRole) ? <TopicManager key={currentMuseum?.id} /> : null;
       case 'question_bank':

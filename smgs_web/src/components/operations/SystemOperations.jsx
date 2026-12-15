@@ -72,6 +72,7 @@ function formatComplaintBody(text) {
 export default function SystemOperations({ mode = 'support' }) {
   const {
     currentRole,
+    currentMuseum,
     systemCases,
     updateSystemCase,
     setActiveTab,
@@ -109,10 +110,14 @@ export default function SystemOperations({ mode = 'support' }) {
   const [logFilter, setLogFilter] = useState('unsupported'); // 'unsupported' | 'all' | 'supported'
   const [logPage, setLogPage] = useState(1);
 
+  const shouldLoadAiLogs = mode === 'operations' || mode === 'guide_logs';
+  const scopedMuseumId = mode === 'guide_logs' && currentMuseum?.id ? String(currentMuseum.id) : '';
   const aiLogsData = useData(
-    `guide-logs:${logFilter}:${logPage}`,
+    shouldLoadAiLogs ? `guide-logs:${mode}:${scopedMuseumId}:${logFilter}:${logPage}` : 'guide-logs:idle',
     async signal => {
+      if (!shouldLoadAiLogs) return { items: [], totalCount: 0 };
       const qs = new URLSearchParams({ page: String(logPage), pageSize: '20' });
+      if (scopedMuseumId) qs.set('museumId', scopedMuseumId);
       if (logFilter === 'unsupported') qs.set('supported', 'false');
       if (logFilter === 'supported') qs.set('supported', 'true');
       return await backend(`guide/logs?${qs.toString()}`, { signal });
@@ -522,10 +527,145 @@ export default function SystemOperations({ mode = 'support' }) {
     </div>
   );
 
-  // 2. OPERATIONS & AI QUALITY MODE [WEB-O06]
-  if (mode === 'operations') {
+  const renderGuideLogsSection = () => {
     const logs = aiLogsData.data?.items || [];
     const totalCount = aiLogsData.data?.totalCount || 0;
+    return (
+      <>
+        {aiLogsData.error && (
+          <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+            <ErrorNotice>{aiLogsData.error}</ErrorNotice>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={aiLogsData.reload}>Thử lại</button>
+          </div>
+        )}
+
+        {/* Filter Toolbar */}
+        <div className="card" style={{ padding: '14px 20px', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>Bộ lọc nhật ký:</strong>
+            <button
+              type="button"
+              className={`btn btn-sm ${logFilter === 'unsupported' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => { setLogFilter('unsupported'); setLogPage(1); }}
+            >
+              Chưa có tài liệu
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${logFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => { setLogFilter('all'); setLogPage(1); }}
+            >
+              Tất cả câu hỏi
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${logFilter === 'supported' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => { setLogFilter('supported'); setLogPage(1); }}
+            >
+              Đã giải đáp tốt
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={aiLogsData.reload}
+            >
+              Tải lại
+            </button>
+          </div>
+          <span style={{ fontSize: '0.85rem', color: 'var(--color-charcoal-500)' }}>
+            Tổng cộng: <strong>{totalCount}</strong> lượt hỏi đáp
+          </span>
+        </div>
+
+        {/* Cases */}
+        <div className="card" style={{ padding: '0', overflow: 'hidden' }}>
+          <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)' }}>
+            <h2 className="card-title" style={{ fontSize: '1rem', margin: 0 }}>
+              Danh sách câu hỏi của Khách tham quan ({logs.length})
+            </h2>
+          </div>
+          <div className="operations-list" style={{ padding: '16px 20px' }}>
+            {logs.length > 0 ? logs.map(item => (
+              <article className="card operations-case" key={item.id} style={{ marginBottom: '14px' }}>
+                <div className="operations-case-top">
+                  <span className="operations-tag">{item.museumName || `Bảo tàng #${item.museumId}`}</span>
+                  <span className={`badge-status ${item.supported ? 'badge-approved' : 'badge-rejected'}`}>
+                    {item.supported ? 'Đã giải đáp từ tài liệu' : 'Chưa có tài liệu thuyết minh'}
+                  </span>
+                </div>
+                <h3 style={{ fontSize: '0.98rem', margin: '6px 0', color: 'var(--color-charcoal-900)' }}>
+                  {item.question}
+                </h3>
+                <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-700)', margin: '4px 0 10px', background: 'var(--color-paper-light)', padding: '10px 12px', borderRadius: '6px' }}>
+                  <strong>Trả lời:</strong> {item.answer}
+                </p>
+                <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>
+                  <span>Hiện vật: <strong>{item.artifactName || `#${item.artifactId}`}</strong></span>
+                  {item.contentVersionNo != null && <span>Nguồn tham chiếu: <strong>Phiên bản v{item.contentVersionNo}</strong></span>}
+                  <span>Thời gian: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'}</span>
+                  <span>Ngôn ngữ: <strong style={{ textTransform: 'uppercase' }}>{item.languageCode || 'vi'}</strong></span>
+                </div>
+              </article>
+            )) : (
+              <div style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--color-charcoal-500)' }}>
+                <CheckCircle2 size={32} color="var(--color-success)" style={{ marginBottom: '8px' }} />
+                <p>Không có câu hỏi nào trong danh mục này.</p>
+              </div>
+            )}
+          </div>
+          {totalCount > 20 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 20px', borderTop: '1px solid var(--color-paper-border)', flexWrap: 'wrap' }}>
+              <small style={{ color: 'var(--color-charcoal-500)' }}>
+                Trang {logPage}/{Math.max(1, Math.ceil(totalCount / 20))} · Tổng {totalCount} câu hỏi
+              </small>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={logPage <= 1}
+                  onClick={() => setLogPage(p => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={logPage >= Math.max(1, Math.ceil(totalCount / 20))}
+                  onClick={() => setLogPage(p => p + 1)}
+                >
+                  Trang sau
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </>
+    );
+  };
+
+  // 2A. CURATOR / STAFF GUIDE LOGS MODE (Hậu kiểm câu trả lời Trợ lý AI)
+  if (mode === 'guide_logs') {
+    return (
+      <div className="operations-page">
+        <section className="role-dashboard-hero" style={{ marginBottom: '24px' }}>
+          <div className="role-dashboard-eyebrow">
+            GIÁM TUYỂN · HẬU KIỂM TRỢ LÝ AI{currentMuseum?.shortName || currentMuseum?.name ? ` · ${currentMuseum.shortName || currentMuseum.name}` : ''}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <MessageSquare size={28} color="var(--color-burgundy-700)" />
+            <h1 style={{ margin: 0 }}>Nhật ký Hỏi đáp Trợ lý AI</h1>
+          </div>
+          <p style={{ marginTop: '8px', marginBottom: 0 }}>
+            Rà soát các câu hỏi của Khách tham quan và câu trả lời của Trợ lý AI trong phạm vi phụ trách để phát hiện nội dung lịch sử cần bổ sung hoặc hiệu đính.
+          </p>
+        </section>
+        {renderGuideLogsSection()}
+      </div>
+    );
+  }
+
+  // 2B. OPERATIONS & AI QUALITY MODE [WEB-O06]
+  if (mode === 'operations') {
     const technicalCases = systemCases.filter(item => item.type === 'operations' || item.type === 'ai_quality');
     const shownTechnicalCases = filter === 'all'
       ? technicalCases
@@ -574,105 +714,7 @@ export default function SystemOperations({ mode = 'support' }) {
           {renderCaseCards(shownTechnicalCases, 'Hiện chưa có báo cáo lỗi kỹ thuật / AI nào từ Khách tham quan ở trạng thái này.')}
         </section>
 
-        {aiLogsData.error && (
-          <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-            <ErrorNotice>{aiLogsData.error}</ErrorNotice>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={aiLogsData.reload}>Thử lại</button>
-          </div>
-        )}
-
-        {/* Filter Toolbar */}
-        <div className="card" style={{ padding: '14px 20px', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '0.9rem', color: 'var(--color-charcoal-900)' }}>Bộ lọc nhật ký:</strong>
-            <button
-              type="button"
-              className={`btn btn-sm ${logFilter === 'unsupported' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => { setLogFilter('unsupported'); setLogPage(1); }}
-            >
-              Chưa có tài liệu
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${logFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => { setLogFilter('all'); setLogPage(1); }}
-            >
-              Tất cả câu hỏi
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${logFilter === 'supported' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => { setLogFilter('supported'); setLogPage(1); }}
-            >
-              Đã giải đáp tốt
-            </button>
-          </div>
-          <span style={{ fontSize: '0.85rem', color: 'var(--color-charcoal-500)' }}>
-            Tổng cộng: <strong>{totalCount}</strong> lượt hỏi đáp
-          </span>
-        </div>
-
-        {/* Cases */}
-        <div className="card" style={{ padding: '0', overflow: 'hidden' }}>
-          <div className="card-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-paper-border)' }}>
-            <h2 className="card-title" style={{ fontSize: '1rem', margin: 0 }}>
-              Danh sách câu hỏi của Khách tham quan ({logs.length})
-            </h2>
-          </div>
-          <div className="operations-list" style={{ padding: '16px 20px' }}>
-            {logs.length > 0 ? logs.map(item => (
-              <article className="card operations-case" key={item.id} style={{ marginBottom: '14px' }}>
-                <div className="operations-case-top">
-                  <span className="operations-tag">{item.museumName || `Bảo tàng #${item.museumId}`}</span>
-                  <span className={`badge-status ${item.supported ? 'badge-approved' : 'badge-rejected'}`}>
-                    {item.supported ? 'Đã giải đáp từ tài liệu' : 'Chưa có tài liệu thuyết minh'}
-                  </span>
-                </div>
-                <h3 style={{ fontSize: '0.98rem', margin: '6px 0', color: 'var(--color-charcoal-900)' }}>
-                  {item.question}
-                </h3>
-                <p style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-700)', margin: '4px 0 10px', background: 'var(--color-paper-light)', padding: '10px 12px', borderRadius: '6px' }}>
-                  <strong>Trả lời:</strong> {item.answer}
-                </p>
-                <div className="operations-meta" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>
-                  <span>Hiện vật: <strong>{item.artifactName || `#${item.artifactId}`}</strong></span>
-                  <span>Thời gian: {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'}</span>
-                  <span>Ngôn ngữ: <strong style={{ textTransform: 'uppercase' }}>{item.languageCode || 'vi'}</strong></span>
-                </div>
-              </article>
-            )) : (
-              <div style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--color-charcoal-500)' }}>
-                <CheckCircle2 size={32} color="var(--color-success)" style={{ marginBottom: '8px' }} />
-                <p>Không có câu hỏi nào trong danh mục này.</p>
-              </div>
-            )}
-          </div>
-          {totalCount > 20 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 20px', borderTop: '1px solid var(--color-paper-border)', flexWrap: 'wrap' }}>
-              <small style={{ color: 'var(--color-charcoal-500)' }}>
-                Trang {logPage}/{Math.max(1, Math.ceil(totalCount / 20))} · Tổng {totalCount} câu hỏi
-              </small>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={logPage <= 1}
-                  onClick={() => setLogPage(p => Math.max(1, p - 1))}
-                >
-                  Trang trước
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={logPage >= Math.max(1, Math.ceil(totalCount / 20))}
-                  onClick={() => setLogPage(p => p + 1)}
-                >
-                  Trang sau
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        {renderGuideLogsSection()}
       </div>
     );
   }

@@ -5,6 +5,7 @@ import '../../widgets/museum_ui.dart';
 import '../../models/artifact.dart';
 import '../../services/app_services.dart';
 import '../../widgets/narration_player.dart';
+import '../profile/support_refund_screen.dart';
 
 class AiGuideScreen extends StatefulWidget {
   const AiGuideScreen({super.key, required this.artifact});
@@ -170,6 +171,38 @@ class _AiGuideScreenState extends State<AiGuideScreen> {
     });
   }
 
+  void _reportInaccurateAnswer(int index) {
+    final assistantMsg = _messages[index];
+    final previousQuestion = index > 0 && _messages[index - 1].visitor
+        ? _messages[index - 1].text
+        : '';
+    final sources = assistantMsg.reply?.sources ?? const <GuideSource>[];
+    final sourceSummary = sources
+        .map((s) => '${s.title} (v${s.versionNo})')
+        .join(', ');
+    final buffer = StringBuffer()
+      ..writeln('[Hiện vật: #${widget.artifact.id}] ${widget.artifact.name}');
+    if (sourceSummary.isNotEmpty) {
+      buffer.writeln('[Nguồn tham khảo: $sourceSummary]');
+    }
+    if (previousQuestion.isNotEmpty) {
+      buffer.writeln('Câu hỏi của khách: $previousQuestion');
+    }
+    buffer
+      ..writeln('Câu trả lời của Trợ lý AI: ${assistantMsg.text}')
+      ..write('Nội dung chưa chính xác / cần kiểm tra lại: ');
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SupportRefundScreen(
+          initialCategory: 'technical',
+          initialSubject: 'Báo sai thông tin AI: ${widget.artifact.name}',
+          initialBody: buffer.toString(),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _generation++;
@@ -282,8 +315,10 @@ class _AiGuideScreenState extends State<AiGuideScreen> {
                   ),
                 ),
                 if (_messages.isNotEmpty) const Divider(height: 32),
-                ..._messages.map(
-                  (m) => Align(
+                ..._messages.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final m = entry.value;
+                  return Align(
                     alignment: m.visitor
                         ? Alignment.centerRight
                         : Alignment.centerLeft,
@@ -407,11 +442,75 @@ class _AiGuideScreenState extends State<AiGuideScreen> {
                               ),
                             ),
                           ],
+                          if (!m.visitor) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.only(top: 8),
+                              decoration: const BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(color: AppColors.border),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 1),
+                                        child: Icon(
+                                          Icons.info_outline_rounded,
+                                          size: 13,
+                                          color: AppColors.darkBrown.withValues(alpha: 0.65),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'AI chỉ tham khảo tư liệu đã xuất bản và có thể diễn giải sai. Hãy đối chiếu bảng trưng bày hoặc nhân viên bảo tàng.',
+                                          style: AppTextStyles.caption.copyWith(
+                                            fontSize: 11,
+                                            height: 1.35,
+                                            color: AppColors.darkBrown.withValues(alpha: 0.72),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: () => _reportInaccurateAnswer(index),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppColors.deepBurgundy,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      icon: const Icon(Icons.flag_outlined, size: 14),
+                                      label: const Text(
+                                        'Báo sai thông tin',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                  ),
-                ),
+                  );
+                }),
                 if (_busy)
                   Align(
                     alignment: Alignment.centerLeft,

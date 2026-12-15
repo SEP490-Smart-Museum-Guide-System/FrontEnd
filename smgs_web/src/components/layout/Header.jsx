@@ -148,6 +148,8 @@ export default function Header({ setSearchHost, accountHost }) {
 
     if (actionUrl?.startsWith('/refunds')) {
       setActiveTab('refunds');
+    } else if (actionUrl?.startsWith('/guide-logs')) {
+      setActiveTab('ai_guide_logs');
     } else if (actionUrl?.startsWith('/operations')) {
       setActiveTab('operations');
     } else if (type === 'CONTENT_SUBMITTED' || type === 'TOUR_SUBMITTED') {

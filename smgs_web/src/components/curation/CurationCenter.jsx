@@ -434,6 +434,7 @@ export default function CurationCenter() {
             evidenceFileName: res.data.evidenceFileName ?? prev.evidenceFileName,
             evidenceLocation: res.data.evidenceLocation ?? prev.evidenceLocation,
             evidenceExcerpt: res.data.evidenceExcerpt ?? prev.evidenceExcerpt,
+            isAiGenerated: res.data.isAiGenerated ?? prev.isAiGenerated,
             feedback: res.data.reviewNote || prev.feedback,
             status: res.data.status || prev.status,
             versionNo: res.data.versionNo ?? prev.versionNo
@@ -456,6 +457,13 @@ export default function CurationCenter() {
 
   const submitDecision = async () => {
     if (!decision || !selected || decisionLock.current) return;
+    if (decision === 'approve' && isAiMissingEvidence) {
+      alertAppDialog(
+        'Nội dung do AI tạo chưa có tài liệu chứng minh nguồn gốc (tệp nguồn, vị trí hoặc đoạn trích gốc). Vui lòng từ chối hồ sơ để Nhân viên bảo tàng bổ sung nguồn đối chiếu trước khi phê duyệt.',
+        { title: 'Thiếu tài liệu chứng minh nguồn gốc' }
+      );
+      return;
+    }
     if (decision === 'approve' && selectedContentWarnings.length) {
       alertAppDialog(inappropriateContentWarning, { title: 'Cần chỉnh sửa nội dung' });
       return;
@@ -516,6 +524,12 @@ export default function CurationCenter() {
   const selectedContentWarnings = selected && selected.type !== 'audio_narration'
     ? findContentWarnings(selected.title, selected.proposedContent)
     : [];
+  const isAiMissingEvidence = Boolean(
+    selected
+    && selected.type !== 'new_tour'
+    && selected.isAiGenerated
+    && !(selected.evidenceFileUrl || selected.evidenceLocation?.trim() || selected.evidenceExcerpt?.trim())
+  );
 
   return (
     <div className="curation-center-page">
@@ -1456,6 +1470,7 @@ export default function CurationCenter() {
                     excerpt={selected.evidenceExcerpt || ''}
                     defaultOpen={Boolean(selected.evidenceFileUrl)}
                     showMissingWarning
+                    blockMissing={isAiMissingEvidence && selected.status === 'pending_review'}
                     title="Tài liệu chứng minh nguồn gốc & đối chiếu (Evidence)"
                   />
                   <div style={{
@@ -1759,7 +1774,8 @@ export default function CurationCenter() {
                     type="button"
                     className="btn btn-primary btn-sm"
                     style={{ background: 'var(--color-success)', borderColor: 'var(--color-success)' }}
-                    disabled={submittingDecision || selectedContentWarnings.length > 0}
+                    disabled={submittingDecision || selectedContentWarnings.length > 0 || isAiMissingEvidence}
+                    title={isAiMissingEvidence ? 'Nội dung AI cần có tài liệu chứng minh nguồn gốc trước khi phê duyệt' : undefined}
                     onClick={() => setDecision('approve')}
                   >
                     <Check size={14} /> {selected.type === 'new_tour' && publishMode === 'scheduled' ? 'Phê duyệt & Hẹn giờ công bố' : 'Phê duyệt & Xuất bản ngay'}
@@ -1806,7 +1822,7 @@ export default function CurationCenter() {
                       background: decision === 'approve' ? 'var(--color-success)' : 'var(--color-danger)',
                       borderColor: 'transparent'
                     }}
-                    disabled={submittingDecision || (decision === 'approve' && selectedContentWarnings.length > 0)}
+                    disabled={submittingDecision || (decision === 'approve' && (selectedContentWarnings.length > 0 || isAiMissingEvidence))}
                     onClick={submitDecision}
                   >
                     <CheckSquare size={14} /> {submittingDecision ? 'Đang xử lý…' : 'Xác nhận thi hành'}

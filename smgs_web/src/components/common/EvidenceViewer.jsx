@@ -70,6 +70,7 @@ export default function EvidenceViewer({
   excerpt = '',
   defaultOpen = false,
   showMissingWarning = false,
+  blockMissing = false,
   title = 'Tài liệu chứng minh nguồn gốc (Evidence)',
 }) {
   const hasFile = Boolean(localFile || fileUrl);
@@ -176,14 +177,20 @@ export default function EvidenceViewer({
   );
 
   if (!hasAnyEvidence) {
-    if (!showMissingWarning) return null;
+    if (!showMissingWarning && !blockMissing) return null;
     return (
-      <div className="evidence-viewer is-missing" role="status">
+      <div className={`evidence-viewer is-missing${blockMissing ? ' is-blocking' : ''}`} role={blockMissing ? 'alert' : 'status'}>
         <AlertTriangle size={16} />
         <div>
-          <strong>Chưa đính kèm tài liệu chứng minh nguồn gốc (Evidence)</strong>
+          <strong>
+            {blockMissing
+              ? 'Nội dung AI thiếu tài liệu chứng minh nguồn gốc — Không thể phê duyệt'
+              : 'Chưa đính kèm tài liệu chứng minh nguồn gốc (Evidence)'}
+          </strong>
           <p>
-            Hồ sơ này chưa có tệp nguồn hoặc trích dẫn vị trí đối chiếu. Giám tuyển nên yêu cầu nhân viên bổ sung tài liệu gốc trước khi phê duyệt nếu cần xác minh niên đại/sự kiện.
+            {blockMissing
+              ? 'Nội dung do AI tạo bắt buộc phải có tệp tài liệu nguồn, vị trí đối chiếu hoặc đoạn trích gốc trước khi xuất bản. Giám tuyển vui lòng từ chối hồ sơ để nhân viên bổ sung nguồn chứng minh.'
+              : 'Hồ sơ này chưa có tệp nguồn hoặc trích dẫn vị trí đối chiếu. Giám tuyển nên yêu cầu nhân viên bổ sung tài liệu gốc trước khi phê duyệt nếu cần xác minh niên đại/sự kiện.'}
           </p>
         </div>
       </div>

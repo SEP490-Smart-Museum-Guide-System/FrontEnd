@@ -213,4 +213,45 @@ void main() {
       expect(find.text('Đọc và nghe câu trả lời'), findsNothing);
     }, () => MockClient((_) => pending.future));
   });
+
+  testWidgets(
+    'Assistant bubble shows AI disclaimer and report button opens technical complaint form with context',
+    (tester) async {
+      await screenSize(tester, const Size(390, 844));
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(host(AiGuideScreen(artifact: artifact)));
+          await tapText(tester, 'Hiện vật này có ý nghĩa gì?');
+          await settle(tester);
+          expect(
+            find.textContaining('có thể diễn giải sai'),
+            findsOneWidget,
+          );
+          expect(find.text('Báo sai thông tin'), findsOneWidget);
+          await tapText(tester, 'Báo sai thông tin');
+          await settle(tester);
+          expect(
+            find.text('Báo sai thông tin AI: Bình gốm đã xuất bản'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('[Hiện vật: #17]'), findsOneWidget);
+          expect(
+            find.textContaining('Bình gốm dùng để đựng nước.'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+        () => MockClient((request) async {
+          if (request.method == 'GET') {
+            return http.Response(
+              jsonEncode({'data': []}),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return reply();
+        }),
+      );
+    },
+  );
 }

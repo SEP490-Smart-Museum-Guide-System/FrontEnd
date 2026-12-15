@@ -89,6 +89,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
             { id: 'artifacts', label: 'Tra cứu hiện vật', icon: Layers },
             { id: 'tours', label: 'Quản lý tuyến tham quan', icon: Compass },
             { id: 'question_bank', label: 'Thẩm định câu hỏi & quiz', icon: CheckSquare },
+            { id: 'ai_guide_logs', label: 'Nhật ký hỏi đáp AI', icon: MessageSquare },
           ]
         }
       ];
@@ -131,7 +132,7 @@ export default function Sidebar({ searchHost, setAccountHost }) {
     ['Không gian & trải nghiệm', ['museums', 'spaces', 'indoor_maps', 'topics', 'question_bank', 'tours']],
     ['Phản hồi & doanh thu', ['reviews', 'transactions']],
   ] : currentRole === 'curator' ? [
-    ['Thẩm định', ['overview', 'curation_queue', 'question_bank']],
+    ['Thẩm định', ['overview', 'curation_queue', 'question_bank', 'ai_guide_logs']],
     ['Tra cứu & tuyến tham quan', ['artifacts', 'tours']],
   ] : [
     ['Hỗ trợ khách', ['overview', 'support', 'refunds']],

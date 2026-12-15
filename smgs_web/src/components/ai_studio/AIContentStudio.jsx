@@ -1015,6 +1015,21 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     }
   }
 
+  const hasEvidence = Boolean(
+    evidenceState.localFile
+    || evidenceState.fileUrl
+    || evidenceState.location.trim()
+    || evidenceState.excerpt.trim()
+  );
+  const missingAiEvidence = mode === 'narration' && !hasEvidence;
+
+  function applyAiQuotesToEvidence() {
+    const unique = [...new Set(evidence.map(q => (q || '').trim()).filter(Boolean))];
+    if (!unique.length) return;
+    setEvidenceState(prev => ({ ...prev, excerpt: unique.join('\n\n').slice(0, 10000) }));
+    setError('');
+  }
+
   async function submit() {
     const hasOutputToSubmit = mode === 'quiz' ? DRAFT_LANGUAGES.some(({ code }) => outputs[code].trim()) : Boolean(output.trim());
     if (!hasOutputToSubmit || !artifact || busy || saving || submitted || submitLock.current) return;
@@ -1028,6 +1043,10 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         onOpenQuestionBank?.({ artifactId: artifact.id, drafts });
       }
       catch (e) { setError(e.message); }
+      return;
+    }
+    if (!hasEvidence) {
+      setError('Nội dung do AI tạo bắt buộc phải đính kèm tệp tài liệu nguồn, vị trí tài liệu hoặc đoạn trích gốc ở mục Tài liệu chứng minh trước khi gửi kiểm duyệt.');
       return;
     }
     submitLock.current = true;
@@ -1049,6 +1068,10 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
 
   async function submitBothAiNarrations() {
     if (mode !== 'narration' || !artifact || busy || saving || submitLock.current || readyAiNarrationCodes.length < 2) return;
+    if (!hasEvidence) {
+      setError('Nội dung do AI tạo bắt buộc phải đính kèm tệp tài liệu nguồn, vị trí tài liệu hoặc đoạn trích gốc ở mục Tài liệu chứng minh trước khi gửi kiểm duyệt.');
+      return;
+    }
     submitLock.current = true;
     setSaving(true);
     setError('');
@@ -1116,6 +1139,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           savedDocuments={savedDocuments.data}
           aiQuotes={evidence}
           disabled={busy || saving}
+          required={workspace === 'ai' && mode === 'narration'}
           onChange={setEvidenceState}
           onApplyTextToAiSource={txt => {
             setWorkspace('ai');
@@ -1446,13 +1470,30 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             <label className="form-label" htmlFor="studio-output">Nội dung bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><textarea id="studio-output" className="form-input" rows={studioLayout ? 7 : 17} value={output} disabled={busy || saving} onChange={e => { setOutputs(previous => ({ ...previous, [activeLanguage]: e.target.value })); setNarrationAudioByLanguage(previous => ({ ...previous, [activeLanguage]: null })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} style={{ fontFamily: mode === 'quiz' ? 'monospace' : 'inherit', lineHeight: 1.65 }} />
             {contentWarnings.length > 0 && <div role="alert" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: '1px solid #F0B44D', background: '#FFF8E8', color: '#7A3E00', fontSize: '.84rem' }}><strong>Phát hiện nội dung cần chỉnh sửa:</strong><ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{contentWarnings.map(warning => <li key={warning}>{warning}</li>)}</ul><div style={{ marginTop: 6 }}>{inappropriateContentWarning}</div></div>}
             <p className="studio-warning">{studioLayout && <ShieldCheck size={16} />} AI có thể diễn giải sai. Hãy đối chiếu tên, niên đại, chất liệu và đáp án trước khi gửi.</p>
+            {missingAiEvidence && (
+              <div role="alert" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#991B1B', fontSize: '.84rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <span>
+                  <strong>Cần bổ sung tài liệu chứng minh nguồn gốc (Evidence)</strong> — hãy tải tệp nguồn, ghi vị trí tài liệu hoặc nhập đoạn trích gốc ở khung phía trên trước khi gửi nội dung AI sang Giám tuyển.
+                </span>
+                {evidence.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={busy || saving}
+                    onClick={applyAiQuotesToEvidence}
+                  >
+                    Dùng trích dẫn từ AI ({evidence.length})
+                  </button>
+                )}
+              </div>
+            )}
             {mode === 'narration' && DRAFT_LANGUAGES.map(({ code }) => <div key={`preview-${code}`} hidden={activeLanguage !== code}><NarrationPreview key={`${artifactId}:${code}:${outputs[code]}`} languageCode={code} artifactId={artifact.id} text={outputs[code]} audioBlob={narrationAudioByLanguage[code]} externalError={speechErrorsByLanguage[code]} disabled={busy || saving} active={activeLanguage === code} onAudioGenerated={blob => { setNarrationAudioByLanguage(previous => ({ ...previous, [code]: blob })); setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' })); }} /></div>)}
             {(!studioLayout || source?.text || evidence.length > 0) && <details><summary>Tư liệu và đoạn trích AI tham khảo</summary>{source?.contentVersionId && <p>Nội dung đã xuất bản · Phiên bản {source.versionNo}</p>}<p style={{ whiteSpace: 'pre-wrap' }}>{source?.text}</p>{[...new Set(evidence)].map((q, i) => <blockquote key={i}>{q}</blockquote>)}</details>}
             <div className="business-actions" style={{ marginTop: 16 }}>
               <button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép bản này</button>
-              <button className={`btn ${mode === 'narration' && readyAiNarrationCodes.length === 2 ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim())) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button>
+              <button className={`btn ${mode === 'narration' && readyAiNarrationCodes.length === 2 ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim() || missingAiEvidence)) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button>
               {mode === 'narration' && readyAiNarrationCodes.length === 2 && (
-                <button type="button" className="btn btn-primary" disabled={busy || saving} onClick={submitBothAiNarrations}>
+                <button type="button" className="btn btn-primary" disabled={busy || saving || missingAiEvidence} onClick={submitBothAiNarrations}>
                   {saving ? <Loader2 size={16} className="spin-animation" /> : <Send size={16} />}
                   {saving ? 'Đang gửi cả 2 bản…' : 'Gửi cả 2 bản (VI + EN) sang Kiểm duyệt'}
                 </button>
