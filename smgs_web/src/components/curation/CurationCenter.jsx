@@ -650,8 +650,19 @@ export default function CurationCenter() {
                 ? ` · ${groupedItems.length} ${categoryFilter === 'tour' ? 'tuyến' : 'mục'} (${filteredItems.length} phiên bản)`
                 : ` (${filteredItems.length} phiên bản)`}
             </h2>
-            <span style={{ color: 'var(--color-charcoal-500)', fontSize: '.78rem' }}>
-              Thẩm định, phê duyệt hoặc thu hồi từng phiên bản. Để tạm ngưng, lưu trữ hoặc xóa cả tuyến, chọn mục Quản lý tuyến tham quan.
+            <span style={{ color: 'var(--color-charcoal-500)', fontSize: '.78rem', display: 'block', marginTop: '3px', lineHeight: 1.45 }}>
+              {{
+                pending_review: 'Các phiên bản do Nhân viên bảo tàng đệ trình, đang chờ Giám tuyển kiểm tra và phê duyệt trước khi hiển thị cho khách tham quan.',
+                live: categoryFilter === 'tour'
+                  ? 'Phiên bản hiện hành mới nhất của mỗi tuyến (hoặc đã duyệt hẹn giờ công bố) đang hiển thị cho khách tham quan trên ứng dụng di động.'
+                  : categoryFilter === 'artifact'
+                    ? 'Các bản nội dung, bản dịch song ngữ và thuyết minh hiện vật hiện hành đang hiển thị cho khách tham quan trên ứng dụng di động.'
+                    : 'Các phiên bản hiện hành mới nhất (hoặc đã duyệt hẹn giờ công bố) đang hiển thị cho khách tham quan trên ứng dụng di động.',
+                superseded: 'Các phiên bản đã từng được phê duyệt nhưng hiện đã có phiên bản mới hơn thay thế; hệ thống giữ lại để đối chiếu lịch sử và cho khách đang đi dở hoàn tất hành trình.',
+                withdrawn: 'Các phiên bản đã duyệt nhưng bị Giám tuyển chủ động thu hồi do phát hiện sai sót; không còn cấp cho khách mới và chặn mở lại từ lộ trình đã lưu.',
+                rejected: 'Các phiên bản chưa đạt yêu cầu thẩm định đã bị từ chối kèm lý do để Nhân viên bảo tàng chỉnh sửa và đệ trình phiên bản mới.',
+                all: 'Toàn bộ các phiên bản đã đệ trình (gom gọn theo từng tuyến và hiện vật để dễ theo dõi). Để tạm ngưng, lưu trữ hoặc xóa cả tuyến, chọn mục Quản lý tuyến tham quan.'
+              }[filter] || 'Danh sách các phiên bản thuộc phạm vi thẩm định của bảo tàng phụ trách.'}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
