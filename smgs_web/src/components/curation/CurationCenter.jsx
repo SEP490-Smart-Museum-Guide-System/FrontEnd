@@ -74,6 +74,7 @@ export default function CurationCenter() {
 
   const [filter, setFilter] = useState('pending_review');
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'tour' | 'artifact'
+  const [approvedSubFilter, setApprovedSubFilter] = useState('all'); // 'all' | 'public' | 'paused' | 'scheduled' | 'archived'
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedGroups, setExpandedGroups] = useState({});
   const [selected, setSelected] = useState(null);
@@ -205,17 +206,44 @@ export default function CurationCenter() {
     return queue;
   }, [queue, categoryFilter]);
 
+  const getApprovedTourSubState = (item) => {
+    const pubMs = item.publicAt ? new Date(item.publicAt).getTime() : 0;
+    if (pubMs > Date.now()) return 'scheduled';
+    if (item.tourOperationalStatus === 'archived') return 'archived';
+    if (item.tourOperationalStatus === 'paused' || (item.unavailableStopCount || 0) > 0) return 'paused';
+    return 'public';
+  };
+
+  useEffect(() => {
+    setApprovedSubFilter('all');
+  }, [filter, categoryFilter]);
+
+  const approvedTourSubCounts = useMemo(() => {
+    const counts = { all: 0, public: 0, paused: 0, scheduled: 0, archived: 0 };
+    if (filter !== 'live' || categoryFilter !== 'tour') return counts;
+    categoryScopedQueue
+      .filter(item => getNormalizedBucket(item) === 'live')
+      .forEach(item => {
+        counts.all += 1;
+        const sub = getApprovedTourSubState(item);
+        counts[sub] += 1;
+      });
+    return counts;
+  }, [categoryScopedQueue, filter, categoryFilter, liveVersionIdByTour]);
+
   const filteredItems = useMemo(() => {
     return categoryScopedQueue.filter(item => {
       const matchStatus = filter === 'all' || getNormalizedBucket(item) === filter;
+      const matchSub = !(filter === 'live' && categoryFilter === 'tour' && approvedSubFilter !== 'all')
+        || getApprovedTourSubState(item) === approvedSubFilter;
       const artName = (item.targetArtifactName || item.artifactName || '').toLowerCase();
       const title = (item.title || '').toLowerCase();
       const submitter = (item.submittedBy || '').toLowerCase();
       const term = searchTerm.trim().toLowerCase();
       const matchSearch = term === '' || title.includes(term) || artName.includes(term) || submitter.includes(term);
-      return matchStatus && matchSearch;
+      return matchStatus && matchSub && matchSearch;
     });
-  }, [categoryScopedQueue, filter, searchTerm, liveVersionIdByTour]);
+  }, [categoryScopedQueue, filter, categoryFilter, approvedSubFilter, searchTerm, liveVersionIdByTour]);
 
   // Gom nhóm các phiên bản thuộc cùng 1 tuyến tham quan hoặc cùng 1 hiện vật + ngôn ngữ để danh sách gọn gàng
   const groupedItems = useMemo(() => {
@@ -671,17 +699,53 @@ export default function CurationCenter() {
               }[filter] || 'Danh sách các phiên bản thuộc phạm vi thẩm định của bảo tàng phụ trách.'}
             </span>
           </div>
-          {collapsibleGroupKeys.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={toggleExpandAllGroups}
-                style={{ fontSize: '0.75rem', padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-              >
-                {allCollapsibleExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                {allCollapsibleExpanded ? 'Thu gọn phiên bản cũ' : `Mở rộng tất cả (+${hiddenOlderCount} bản cũ)`}
-              </button>
+          {(collapsibleGroupKeys.length > 0 || (filter === 'live' && categoryFilter === 'tour' && approvedTourSubCounts.all > 0)) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {filter === 'live' && categoryFilter === 'tour' && approvedTourSubCounts.all > 0 && (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', padding: '3px', borderRadius: '999px', background: '#FAF6F2', border: '1px solid #EAE0D8' }}>
+                  {[
+                    { key: 'all', label: 'Tất cả', count: approvedTourSubCounts.all, show: true },
+                    { key: 'public', label: 'Đang công khai', count: approvedTourSubCounts.public, show: true },
+                    { key: 'paused', label: 'Tạm ngưng', count: approvedTourSubCounts.paused, show: true },
+                    { key: 'scheduled', label: 'Hẹn giờ', count: approvedTourSubCounts.scheduled, show: approvedTourSubCounts.scheduled > 0 },
+                    { key: 'archived', label: 'Đã lưu trữ', count: approvedTourSubCounts.archived, show: approvedTourSubCounts.archived > 0 },
+                  ].filter(opt => opt.show).map(opt => {
+                    const active = approvedSubFilter === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setApprovedSubFilter(opt.key)}
+                        style={{
+                          border: 'none',
+                          borderRadius: '999px',
+                          padding: '4px 10px',
+                          fontSize: '0.73rem',
+                          fontWeight: active ? '700' : '600',
+                          cursor: 'pointer',
+                          background: active ? '#6F221F' : 'transparent',
+                          color: active ? '#FFFFFF' : '#5C4A42',
+                          transition: 'all 0.15s',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {opt.label} ({opt.count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {collapsibleGroupKeys.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={toggleExpandAllGroups}
+                  style={{ fontSize: '0.75rem', padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                >
+                  {allCollapsibleExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  {allCollapsibleExpanded ? 'Thu gọn phiên bản cũ' : `Mở rộng tất cả (+${hiddenOlderCount} bản cũ)`}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -948,14 +1012,21 @@ export default function CurationCenter() {
             <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--color-charcoal-500)', fontSize: '0.88rem' }}>
               {searchTerm.trim()
                 ? `Không tìm thấy phiên bản nào khớp với từ khóa "${searchTerm.trim()}".`
-                : ({
-                    pending_review: 'Hiện không có phiên bản nào đang chờ phê duyệt.',
-                    live: 'Chưa có phiên bản nào đã được phê duyệt.',
-                    superseded: 'Chưa có phiên bản cũ nào đã được thay thế.',
-                    withdrawn: 'Chưa có phiên bản nào bị thu hồi.',
-                    rejected: 'Hiện không có phiên bản nào bị từ chối.',
-                    all: 'Chưa có hồ sơ nào được đệ trình cho bảo tàng này.'
-                  }[filter] || 'Chưa có dữ liệu trong mục này.')}
+                : filter === 'live' && categoryFilter === 'tour' && approvedSubFilter !== 'all'
+                  ? ({
+                      public: 'Hiện không có tuyến đã phê duyệt nào đang công khai.',
+                      paused: 'Hiện không có tuyến đã phê duyệt nào đang tạm ngưng.',
+                      scheduled: 'Hiện không có phiên bản nào đang hẹn giờ công bố.',
+                      archived: 'Hiện không có tuyến đã phê duyệt nào đang ở trạng thái lưu trữ.'
+                    }[approvedSubFilter] || 'Chưa có dữ liệu trong mục này.')
+                  : ({
+                      pending_review: 'Hiện không có phiên bản nào đang chờ phê duyệt.',
+                      live: 'Chưa có phiên bản nào đã được phê duyệt.',
+                      superseded: 'Chưa có phiên bản cũ nào đã được thay thế.',
+                      withdrawn: 'Chưa có phiên bản nào bị thu hồi.',
+                      rejected: 'Hiện không có phiên bản nào bị từ chối.',
+                      all: 'Chưa có hồ sơ nào được đệ trình cho bảo tàng này.'
+                    }[filter] || 'Chưa có dữ liệu trong mục này.')}
             </div>
           )}
         </div>
