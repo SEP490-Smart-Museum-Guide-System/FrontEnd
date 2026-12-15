@@ -227,9 +227,9 @@ void main() {
       await tester.pumpWidget(host(const ToursScreen()));
       await tester.pumpAndSettle();
       expect(find.textContaining('Chưa có bảo tàng.'), findsOneWidget);
-      await tapText(tester, 'Tour AI hóa');
+      await tapText(tester, 'Tạo lộ trình AI');
       final generate = find.ancestor(
-        of: find.text('Tour AI hóa'),
+        of: find.text('Tạo lộ trình AI'),
         matching: find.byType(OutlinedButton),
       );
       expect(tester.widget<OutlinedButton>(generate).onPressed, isNull);

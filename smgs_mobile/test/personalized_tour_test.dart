@@ -42,14 +42,14 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byType(PersonalizedTourDetailScreen), findsNothing);
           expect(writes, isEmpty);
-          await tapText(tester, 'Tour AI hóa');
+          await tapText(tester, 'Tạo lộ trình AI');
           expect(writes, isEmpty);
           expect(
             find.text('Vui lòng chọn ít nhất một chủ đề bạn quan tâm.'),
             findsOneWidget,
           );
           await tapText(tester, 'Gốm sứ');
-          await tapText(tester, 'Tour AI hóa');
+          await tapText(tester, 'Tạo lộ trình AI');
           expect(find.byType(PersonalizedTourDetailScreen), findsOneWidget);
           expect(writes, ['/api/personalized-tours/recommendations']);
           await tapText(tester, 'Lưu để đi sau');
