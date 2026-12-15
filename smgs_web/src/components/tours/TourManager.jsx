@@ -753,7 +753,7 @@ export default function TourManager() {
                   {!isArchivedTour && (unavailableStops > 0 || isManualPaused) && (
                     <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.77rem', color: '#92400E', lineHeight: 1.45 }}>
                       {unavailableStops > 0 ? (
-                        <><strong>⚠ {unavailableStops} trạm đang tạm bảo trì:</strong> Tuyến tạm ngưng nhận khách mới (khách đang đi được miễn trạm bảo trì). Hãy mở lại hiện vật hoặc tạo bản nháp mới thay thế.</>
+                        <><strong>⚠ {unavailableStops} trạm đang tạm bảo trì:</strong> Tuyến tạm ngưng nhận khách mới (khách đang đi được miễn trạm bảo trì). Hãy mở lại hiện vật hoặc tạo phiên bản mới thay thế.</>
                       ) : (
                         <><strong>Tuyến đang tạm ngưng:</strong> Không nhận lượt khách mới cho đến khi được mở lại.</>
                       )}
