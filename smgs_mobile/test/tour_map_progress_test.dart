@@ -56,8 +56,9 @@ void main() {
               ],
             });
           }
-          if (req.url.path.endsWith('/published'))
+          if (req.url.path.endsWith('/published')) {
             return data({...mapJson(), 'imageKey': null});
+          }
           return data({});
         }),
       );
@@ -104,9 +105,10 @@ void main() {
         },
         () => MockClient((req) async {
           final path = req.url.path;
-          if (path.endsWith('/visits/23'))
+          if (path.endsWith('/visits/23')) {
             return data({'id': 23, 'museumId': 7, 'status': 'InProgress'});
-          if (path.endsWith('/visits/23/progress'))
+          }
+          if (path.endsWith('/visits/23/progress')) {
             return data({
               'personalizedTourId': 'fixture',
               'nextArtifactId': [
@@ -124,18 +126,21 @@ void main() {
                   },
               ],
             });
+          }
           if (path.endsWith('/visitor-directory')) return data(directory());
-          if (path.endsWith('/published'))
+          if (path.endsWith('/published')) {
             return data({...mapJson(), 'imageKey': null});
-          if (path.contains('/artifacts/scan/'))
+          }
+          if (path.contains('/artifacts/scan/')) {
             return data({'museumId': 7, 'id': int.parse(path.split('-').last)});
+          }
           if (path.endsWith('/recognitions/qr')) {
             final body = jsonDecode(req.body);
             visitIds.add(body['visitId'] as int);
             scanned.add(int.parse(body['qrCode'].split('-').last));
             return data({'recognizedAt': now});
           }
-          if (path.endsWith('/presence') && scanned.isNotEmpty)
+          if (path.endsWith('/presence') && scanned.isNotEmpty) {
             return data({
               'mapId': 5,
               'artifactId': scanned.last,
@@ -143,13 +148,15 @@ void main() {
               'nodeId': scanned.last == 10 ? nodeA : nodeB,
               'isFresh': true,
             });
-          if (path.endsWith('/route'))
+          }
+          if (path.endsWith('/route')) {
             return data({
               'revision': 3,
               'route': {
                 'nodeIds': [nodeA, nodeB],
               },
             });
+          }
           return data({});
         }),
       );

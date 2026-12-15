@@ -1365,8 +1365,12 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   void _fitMap() {
     final map = _map;
-    if (map == null || _viewport.isEmpty ||
-        map.imageWidth <= 0 || map.imageHeight <= 0) return;
+    if (map == null ||
+        _viewport.isEmpty ||
+        map.imageWidth <= 0 ||
+        map.imageHeight <= 0) {
+      return;
+    }
     final scale = _overviewScale(map);
     _setCamera(0.5, 0.5, scale);
   }
