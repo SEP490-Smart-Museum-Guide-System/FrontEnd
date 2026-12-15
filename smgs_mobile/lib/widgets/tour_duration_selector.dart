@@ -39,6 +39,7 @@ class TourDurationSelector extends StatelessWidget {
 
   Future<void> _openCustomInputDialog(BuildContext context, AppLocalizations l10n) async {
     if (!enabled) return;
+    HapticFeedback.selectionClick();
     final result = await showDialog<int>(
       context: context,
       builder: (_) => _CustomDurationDialog(
@@ -58,14 +59,7 @@ class TourDurationSelector extends StatelessWidget {
     final l10n = context.l10n;
     final clamped = minutes.clamp(minMinutes, maxMinutes);
     final isCustom = !presets.contains(clamped);
-    final headerTitle = title ?? (l10n.isEn ? 'Available Time' : 'Quỹ thời gian');
-
-    // Group presets into balanced 3-column Swiss grid rows
-    final rows = <List<int>>[];
-    for (var i = 0; i < presets.length; i += 3) {
-      final end = (i + 3).clamp(0, presets.length);
-      rows.add(presets.sublist(i, end));
-    }
+    final headerTitle = title ?? (l10n.isEn ? 'Available time' : 'Quỹ thời gian');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -74,82 +68,83 @@ class TourDurationSelector extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
-          runSpacing: 6,
+          runSpacing: 4,
           children: [
             Text(
               headerTitle,
               style: AppTextStyles.bodyMedium.copyWith(
                 fontSize: 13.5,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: AppColors.darkBrown,
               ),
             ),
-            Material(
-              color: isCustom ? AppColors.deepBurgundy : Colors.white,
+            InkWell(
+              onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
               borderRadius: BorderRadius.circular(10),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          isCustom
-                              ? _formatDurationLabel(clamped, l10n.isEn)
-                              : (l10n.isEn
-                                  ? '${_formatDurationLabel(clamped, true)} · Custom'
-                                  : '${_formatDurationLabel(clamped, false)} · Tùy chỉnh'),
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption.copyWith(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isCustom ? Colors.white : AppColors.deepBurgundy,
-                          ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.tune_rounded,
+                      size: 14,
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.85),
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        isCustom
+                            ? (l10n.isEn
+                                ? 'Custom: ${_formatDurationLabel(clamped, true)}'
+                                : 'Tùy chỉnh: ${_formatDurationLabel(clamped, false)}')
+                            : (l10n.isEn ? 'Custom time' : 'Nhập số khác'),
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.deepBurgundy,
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.tune_rounded,
-                        size: 13,
-                        color: isCustom ? const Color(0xFFF3D59B) : AppColors.deepBurgundy,
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        for (var r = 0; r < rows.length; r++) ...[
-          if (r > 0) const SizedBox(height: 8),
-          Row(
+        const SizedBox(height: 10),
+        // Machined Double-Bezel Segmented Track (outer radius 16 -> pad 4 -> inner radius 12)
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEBE4D8),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: const Color(0xFFDFD5C6),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
             children: [
-              for (var c = 0; c < rows[r].length; c++) ...[
-                if (c > 0) const SizedBox(width: 8),
+              for (var i = 0; i < presets.length; i++) ...[
+                if (i > 0) const SizedBox(width: 2),
                 Expanded(
-                  child: _buildTimeCell(
-                    value: rows[r][c],
-                    isSelected: clamped == rows[r][c],
+                  child: _buildSegment(
+                    value: presets[i],
+                    isSelected: clamped == presets[i],
                     isEn: l10n.isEn,
                   ),
                 ),
               ],
-              for (var fill = rows[r].length; fill < 3; fill++) ...[
-                const SizedBox(width: 8),
-                const Expanded(child: SizedBox.shrink()),
-              ],
             ],
           ),
-        ],
+        ),
       ],
     );
   }
 
-  Widget _buildTimeCell({
+  Widget _buildSegment({
     required int value,
     required bool isSelected,
     required bool isEn,
@@ -161,57 +156,48 @@ class TourDurationSelector extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: enabled ? () => onChanged(value) : null,
+          onTap: enabled
+              ? () {
+                  HapticFeedback.selectionClick();
+                  onChanged(value);
+                }
+              : null,
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            height: 46,
+            duration: const Duration(milliseconds: 180),
+            curve: const Cubic(0.23, 1, 0.32, 1),
+            height: 40,
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-              color: isSelected ? AppColors.deepBurgundy : Colors.white,
+              color: isSelected ? Colors.white : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
-              boxShadow: [
-                if (isSelected)
-                  BoxShadow(
-                    color: AppColors.deepBurgundy.withValues(alpha: 0.24),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  )
-                else
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-              ],
+              border: isSelected
+                  ? Border.all(
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.14),
+                      width: 0.8,
+                    )
+                  : null,
+              boxShadow: isSelected
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFF2B1C18).withValues(alpha: 0.08),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '$value',
-                      style: AppTextStyles.bodyMedium.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: isSelected ? Colors.white : AppColors.darkBrown,
-                      ),
-                    ),
-                    TextSpan(
-                      text: isEn ? ' min' : ' phút',
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: isSelected
-                            ? const Color(0xFFF2D69E)
-                            : AppColors.secondaryText,
-                      ),
-                    ),
-                  ],
+              child: Text(
+                isEn ? '${value}m' : '${value}p',
+                style: AppTextStyles.bodySmall.copyWith(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? AppColors.deepBurgundy : AppColors.secondaryText,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                maxLines: 1,
               ),
             ),
           ),
@@ -273,7 +259,7 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
         borderRadius: BorderRadius.circular(VisitorRadius.xl),
       ),
       title: Text(
-        widget.isEn ? 'Custom Duration' : 'Thời gian tùy chỉnh',
+        widget.isEn ? 'Custom duration' : 'Thời gian tùy chỉnh',
         style: AppTextStyles.cardTitle.copyWith(fontSize: 17),
       ),
       content: Column(
