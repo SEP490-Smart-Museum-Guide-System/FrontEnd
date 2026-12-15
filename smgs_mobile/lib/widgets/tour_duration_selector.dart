@@ -11,7 +11,6 @@ class TourDurationSelector extends StatelessWidget {
     this.enabled = true,
     this.requiredField = true,
     this.title,
-    this.stepNumber,
     this.presets = const [15, 30, 45, 60, 90, 120],
     this.minMinutes = 5,
     this.maxMinutes = 240,
@@ -22,7 +21,6 @@ class TourDurationSelector extends StatelessWidget {
   final bool enabled;
   final bool requiredField;
   final String? title;
-  final int? stepNumber;
   final List<int> presets;
   final int minMinutes;
   final int maxMinutes;
@@ -60,7 +58,7 @@ class TourDurationSelector extends StatelessWidget {
     final l10n = context.l10n;
     final clamped = minutes.clamp(minMinutes, maxMinutes);
     final isCustom = !presets.contains(clamped);
-    final headerTitle = title ?? (l10n.isEn ? 'Duration' : 'Thời lượng');
+    final headerTitle = title ?? (l10n.isEn ? 'Duration' : 'Thời gian');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,105 +67,50 @@ class TourDurationSelector extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
-          runSpacing: 6,
+          runSpacing: 4,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (stepNumber != null) ...[
-                  Container(
-                    width: 21,
-                    height: 21,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: AppColors.deepBurgundy,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      '$stepNumber',
-                      style: const TextStyle(
-                        color: Color(0xFFF9E8C9),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text.rich(
-                    TextSpan(
-                      text: headerTitle,
-                      style: AppTextStyles.bodySmall.copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.darkBrown,
-                      ),
-                      children: requiredField
-                          ? const [
-                              TextSpan(
-                                text: ' *',
-                                style: TextStyle(
-                                  color: AppColors.deepBurgundy,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ]
-                          : const [],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Material(
-              color: VisitorColors.surfaceGold,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(VisitorRadius.full),
-                side: BorderSide(
-                  color: AppColors.mutedGold.withValues(alpha: 0.65),
-                ),
+            Text(
+              headerTitle,
+              style: AppTextStyles.bodyMedium.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.darkBrown,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.schedule_rounded,
-                        size: 13,
-                        color: AppColors.deepBurgundy,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          _formatDurationLabel(clamped, l10n.isEn),
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.deepBurgundy,
-                          ),
+            ),
+            InkWell(
+              onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _formatDurationLabel(clamped, l10n.isEn),
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.deepBurgundy,
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.edit_outlined,
-                        size: 12,
-                        color: AppColors.deepBurgundy.withValues(alpha: 0.75),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 3),
+                    const Icon(
+                      Icons.edit_outlined,
+                      size: 13,
+                      color: AppColors.deepBurgundy,
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 11),
+        const SizedBox(height: 10),
         Wrap(
-          spacing: 7,
+          spacing: 8,
           runSpacing: 8,
           children: [
             ...presets.map((v) {
@@ -176,47 +119,20 @@ class TourDurationSelector extends StatelessWidget {
                 color: Colors.transparent,
                 child: InkWell(
                   onTap: enabled ? () => onChanged(v) : null,
-                  borderRadius: BorderRadius.circular(VisitorRadius.full),
+                  borderRadius: BorderRadius.circular(12),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7.5),
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     decoration: BoxDecoration(
-                      gradient: isSelected
-                          ? const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xFF7D3434), AppColors.deepBurgundy],
-                            )
-                          : null,
-                      color: isSelected ? null : Colors.white,
-                      borderRadius: BorderRadius.circular(VisitorRadius.full),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.deepBurgundy
-                            : AppColors.mutedGold.withValues(alpha: 0.35),
-                        width: isSelected ? 1.2 : 1,
-                      ),
-                      boxShadow: [
-                        if (isSelected)
-                          BoxShadow(
-                            color: AppColors.deepBurgundy.withValues(alpha: 0.25),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
-                          )
-                        else
-                          BoxShadow(
-                            color: AppColors.darkBrown.withValues(alpha: 0.04),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                      ],
+                      color: isSelected ? AppColors.deepBurgundy : VisitorColors.surface2,
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      l10n.isEn ? '${v}m' : '$v phút',
+                      l10n.isEn ? '${v}m' : '${v}p',
                       style: AppTextStyles.bodySmall.copyWith(
                         color: isSelected ? Colors.white : AppColors.darkBrown,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                        fontSize: 12.5,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        fontSize: 13,
                       ),
                     ),
                   ),
@@ -227,46 +143,23 @@ class TourDurationSelector extends StatelessWidget {
               color: Colors.transparent,
               child: InkWell(
                 onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
-                borderRadius: BorderRadius.circular(VisitorRadius.full),
+                borderRadius: BorderRadius.circular(12),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                   decoration: BoxDecoration(
-                    gradient: isCustom
-                        ? const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF7D3434), AppColors.deepBurgundy],
-                          )
-                        : null,
-                    color: isCustom ? null : VisitorColors.surfaceGold.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(VisitorRadius.full),
-                    border: Border.all(
-                      color: isCustom
-                          ? AppColors.deepBurgundy
-                          : AppColors.mutedGold.withValues(alpha: 0.65),
-                    ),
+                    color: isCustom ? AppColors.deepBurgundy : VisitorColors.surface2,
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.tune_rounded,
-                        size: 13.5,
-                        color: isCustom ? const Color(0xFFF9E8C9) : AppColors.deepBurgundy,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        isCustom
-                            ? (l10n.isEn ? '${clamped}m' : '${clamped}p')
-                            : (l10n.isEn ? 'Custom' : 'Tùy chỉnh'),
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: isCustom ? Colors.white : AppColors.deepBurgundy,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    isCustom
+                        ? (l10n.isEn ? '${clamped}m' : '${clamped}p')
+                        : (l10n.isEn ? 'Custom' : 'Khác'),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: isCustom ? Colors.white : AppColors.secondaryText,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ),
@@ -325,21 +218,13 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.antiqueIvory,
+      backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(VisitorRadius.xl),
       ),
-      title: Row(
-        children: [
-          const Icon(Icons.schedule_rounded, color: AppColors.deepBurgundy, size: 22),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              widget.isEn ? 'Custom Duration' : 'Nhập thời gian tùy chỉnh',
-              style: AppTextStyles.cardTitle.copyWith(fontSize: 16.5),
-            ),
-          ),
-        ],
+      title: Text(
+        widget.isEn ? 'Custom Duration' : 'Thời gian tùy chỉnh',
+        style: AppTextStyles.cardTitle.copyWith(fontSize: 17),
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -359,11 +244,12 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(
               filled: true,
-              fillColor: Colors.white,
+              fillColor: VisitorColors.surface1,
               suffixText: widget.isEn ? 'mins' : 'phút',
               errorText: _errorText,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(VisitorRadius.md),
+                borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(VisitorRadius.md),
@@ -385,7 +271,7 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.deepBurgundy,
-            foregroundColor: AppColors.antiqueIvory,
+            foregroundColor: Colors.white,
           ),
           onPressed: _submit,
           child: Text(widget.isEn ? 'Apply' : 'Áp dụng'),
