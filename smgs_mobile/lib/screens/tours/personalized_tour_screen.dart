@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../models/notification_item.dart';
 import '../../widgets/earned_badges.dart';
 import '../../widgets/visit_complete_feedback_dialog.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../services/app_preferences.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
+import '../../services/notification_controller.dart';
 import '../../services/personalized_tour_api.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../widgets/backend_panel.dart';
@@ -73,6 +76,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   String? _curatedError;
   int _activeVisitRefreshKey = 0;
   int _passRefreshToken = 0;
+  StreamSubscription<NotificationItem>? _notifSub;
 
   String _formatSavedRouteTitle(Map<String, dynamic> p, AppLocalizations l10n) {
     final isCurated = p['_itemKind'] == 'curated_saved';
@@ -192,10 +196,21 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     super.initState();
     _saved = _loadSaved();
     _loadTopics();
+    _notifSub = NotificationController.instance.onNewNotification.listen((item) {
+      if (!mounted) return;
+      if (item.type == 'TOUR_ARTIFACT_MAINTENANCE' ||
+          item.type == 'TOUR_WITHDRAWN') {
+        setState(() {
+          _activeVisitRefreshKey++;
+          _saved = _loadSaved();
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
+    _notifSub?.cancel();
     _interestInput.dispose();
     super.dispose();
   }

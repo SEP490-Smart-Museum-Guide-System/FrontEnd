@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../models/notification_item.dart';
 import '../../widgets/earned_badges.dart';
 import '../../widgets/visit_complete_feedback_dialog.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../services/backend_api.dart';
+import '../../services/notification_controller.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../services/app_services.dart';
 import '../artifact/artifact_detail_screen.dart';
@@ -37,6 +40,26 @@ class VisitProgressScreen extends StatefulWidget {
 class _VisitProgressScreenState extends State<VisitProgressScreen> {
   bool _busy = false;
   String? _error;
+  int _liveRefreshVersion = 0;
+  StreamSubscription<NotificationItem>? _notifSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifSub = NotificationController.instance.onNewNotification.listen((item) {
+      if (!mounted) return;
+      if (item.type == 'TOUR_ARTIFACT_MAINTENANCE' ||
+          item.type == 'TOUR_WITHDRAWN') {
+        setState(() => _liveRefreshVersion++);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifSub?.cancel();
+    super.dispose();
+  }
   Future<void> _openMap(Map<String, dynamic> visit, {int? nextArtifactId}) async {
     await openPage(
       context,
@@ -61,7 +84,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
     children: [
       if (_error != null) Notice(_error!),
       BackendPanel(
-        resourceKey: 'visit-progress:${widget.visitId}',
+        resourceKey: 'visit-progress:${widget.visitId}:$_liveRefreshVersion',
         load: () async {
           final results = await Future.wait([
             VisitorExperienceApi.getVisit(widget.visitId).then((v) => v ?? {}),
