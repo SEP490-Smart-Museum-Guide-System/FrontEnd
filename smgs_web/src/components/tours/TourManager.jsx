@@ -614,40 +614,57 @@ export default function TourManager() {
 
         return (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-              {[
-                { key: 'public', label: `Đang công khai (${publicCount})` },
-                { key: 'unpublished', label: `Chưa công bố (${unpublishedCount})` },
-                { key: 'paused', label: `Tạm ngưng (${pausedCount})` },
-                { key: 'archived', label: `Đã lưu trữ (${archivedCount})` },
-                { key: 'all', label: `Tất cả (${museumTours.length})` }
-              ].map(tab => {
-                const selected = tourFilter === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setTourFilter(tab.key)}
-                    style={{
-                      padding: '6px 14px',
-                      borderRadius: '999px',
-                      fontSize: '0.8rem',
-                      fontWeight: selected ? '700' : '600',
-                      cursor: 'pointer',
-                      border: selected ? '1px solid #6F221F' : '1px solid #E5D8D0',
-                      background: selected ? '#6F221F' : '#FFFFFF',
-                      color: selected ? '#FFFFFF' : '#5C4A42'
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
+            <div style={{ marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {[
+                  { key: 'public', label: `Đang công khai (${publicCount})` },
+                  { key: 'unpublished', label: `Chưa công bố (${unpublishedCount})` },
+                  { key: 'paused', label: `Tạm ngưng (${pausedCount})` },
+                  { key: 'archived', label: `Đã lưu trữ (${archivedCount})` },
+                  { key: 'all', label: `Tất cả (${museumTours.length})` }
+                ].map(tab => {
+                  const selected = tourFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setTourFilter(tab.key)}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: '999px',
+                        fontSize: '0.8rem',
+                        fontWeight: selected ? '700' : '600',
+                        cursor: 'pointer',
+                        border: selected ? '1px solid #6F221F' : '1px solid #E5D8D0',
+                        background: selected ? '#6F221F' : '#FFFFFF',
+                        color: selected ? '#FFFFFF' : '#5C4A42'
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p style={{ margin: '8px 2px 0', fontSize: '0.78rem', color: '#7A6860', lineHeight: 1.45 }}>
+                {{
+                  public: 'Các tuyến đang mở và hiển thị cho khách tham quan bắt đầu trên ứng dụng di động.',
+                  unpublished: 'Các tuyến chưa có phiên bản công khai (đang là bản nháp, chờ phê duyệt, bị từ chối hoặc đã bị thu hồi).',
+                  paused: 'Các tuyến tạm dừng nhận khách mới (do bảo tàng tạm ngưng hoặc có hiện vật bảo trì); khách đang đi vẫn tiếp tục đến hết hành trình.',
+                  archived: 'Các tuyến đã đóng và ẩn khỏi ứng dụng khách, vẫn giữ nguyên lịch sử tham quan và số liệu thống kê để đối chiếu (có thể khôi phục khi cần).',
+                  all: 'Toàn bộ các tuyến tham quan thuộc bảo tàng ở mọi trạng thái vận hành.'
+                }[tourFilter]}
+              </p>
             </div>
 
             {visibleTours.length === 0 ? (
               <div className="card" style={{ padding: '32px 20px', textAlign: 'center', color: 'var(--color-charcoal-500)', fontSize: '0.86rem' }}>
-                Không có tuyến tham quan nào trong mục này.
+                {{
+                  public: 'Hiện chưa có tuyến tham quan nào đang công khai.',
+                  unpublished: 'Hiện không có tuyến nào đang ở trạng thái chưa công bố.',
+                  paused: 'Hiện không có tuyến nào đang tạm ngưng.',
+                  archived: 'Chưa có tuyến tham quan nào được lưu trữ.',
+                  all: 'Bảo tàng chưa có tuyến tham quan nào.'
+                }[tourFilter] || 'Không có tuyến tham quan nào trong mục này.'}
               </div>
             ) : (
               <div className="business-grid">
