@@ -864,10 +864,7 @@ export default function TourManager() {
                                         font: 'inherit',
                                         fontWeight: '700',
                                         color: '#15803D',
-                                        cursor: 'pointer',
-                                        textDecoration: 'underline',
-                                        textUnderlineOffset: '3px',
-                                        textDecorationStyle: 'dotted'
+                                        cursor: 'pointer'
                                       }}
                                     >
                                       {activeCount} khách đang đi
@@ -2262,15 +2259,20 @@ export default function TourManager() {
 
                     {/* Khu vực 2: Danh sách toàn bộ lịch sử phiên bản */}
                     <section>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
                         <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: '#2C1810' }}>
                           Danh sách phiên bản ({allVersions.length})
                         </h4>
+                        <span style={{ fontSize: '0.78rem', color: '#6B564D', fontWeight: '600' }}>
+                          Tổng tuyến: <strong style={{ color: (versionModalTour.activeVisitorCount || 0) > 0 ? '#15803D' : '#2C1810' }}>{versionModalTour.activeVisitorCount || 0} khách đang đi</strong> · {versionModalTour.completedVisitCount || 0} lượt hoàn thành
+                        </span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {allVersions.map(v => {
                           const st = getVersionBadge(v);
                           const isLive = v.id === liveVersionId;
+                          const verActive = v.activeVisitorCount || 0;
+                          const verCompleted = v.completedVisitCount || 0;
                           const stopNames = (v.items || [])
                             .slice()
                             .sort((a, b) => a.orderNo - b.orderNo)
@@ -2352,6 +2354,24 @@ export default function TourManager() {
                                     </button>
                                   )}
                                 </div>
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.76rem', color: '#6B564D' }}>
+                                <span style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '2px 9px',
+                                  borderRadius: '999px',
+                                  background: verActive > 0 ? '#ECFDF3' : '#F8FAFC',
+                                  color: verActive > 0 ? '#15803D' : '#64748B',
+                                  border: `1px solid ${verActive > 0 ? '#BBF7D0' : '#E2E8F0'}`,
+                                  fontWeight: '700'
+                                }}>
+                                  <Users size={11} />
+                                  {verActive} khách đang đi
+                                </span>
+                                <span>· {verCompleted} lượt hoàn thành</span>
                               </div>
 
                               <div>
