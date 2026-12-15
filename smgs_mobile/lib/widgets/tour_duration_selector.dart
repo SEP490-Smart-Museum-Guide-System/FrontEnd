@@ -58,7 +58,14 @@ class TourDurationSelector extends StatelessWidget {
     final l10n = context.l10n;
     final clamped = minutes.clamp(minMinutes, maxMinutes);
     final isCustom = !presets.contains(clamped);
-    final headerTitle = title ?? (l10n.isEn ? 'Duration' : 'Thời gian');
+    final headerTitle = title ?? (l10n.isEn ? 'Available Time' : 'Quỹ thời gian');
+
+    // Group presets into balanced 3-column Swiss grid rows
+    final rows = <List<int>>[];
+    for (var i = 0; i < presets.length; i += 3) {
+      final end = (i + 3).clamp(0, presets.length);
+      rows.add(presets.sublist(i, end));
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,106 +74,149 @@ class TourDurationSelector extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
-          runSpacing: 4,
+          runSpacing: 6,
           children: [
             Text(
               headerTitle,
               style: AppTextStyles.bodyMedium.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
                 color: AppColors.darkBrown,
               ),
             ),
-            InkWell(
-              onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        _formatDurationLabel(clamped, l10n.isEn),
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.deepBurgundy,
+            Material(
+              color: isCustom ? AppColors.deepBurgundy : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          isCustom
+                              ? _formatDurationLabel(clamped, l10n.isEn)
+                              : (l10n.isEn
+                                  ? '${_formatDurationLabel(clamped, true)} · Custom'
+                                  : '${_formatDurationLabel(clamped, false)} · Tùy chỉnh'),
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.caption.copyWith(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isCustom ? Colors.white : AppColors.deepBurgundy,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.tune_rounded,
+                        size: 13,
+                        color: isCustom ? const Color(0xFFF3D59B) : AppColors.deepBurgundy,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        for (var r = 0; r < rows.length; r++) ...[
+          if (r > 0) const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var c = 0; c < rows[r].length; c++) ...[
+                if (c > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _buildTimeCell(
+                    value: rows[r][c],
+                    isSelected: clamped == rows[r][c],
+                    isEn: l10n.isEn,
+                  ),
+                ),
+              ],
+              for (var fill = rows[r].length; fill < 3; fill++) ...[
+                const SizedBox(width: 8),
+                const Expanded(child: SizedBox.shrink()),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTimeCell({
+    required int value,
+    required bool isSelected,
+    required bool isEn,
+  }) {
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: isEn ? '$value minutes' : '$value phút',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? () => onChanged(value) : null,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 46,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: isSelected ? AppColors.deepBurgundy : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                if (isSelected)
+                  BoxShadow(
+                    color: AppColors.deepBurgundy.withValues(alpha: 0.24),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  )
+                else
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+              ],
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$value',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: isSelected ? Colors.white : AppColors.darkBrown,
+                      ),
                     ),
-                    const SizedBox(width: 3),
-                    const Icon(
-                      Icons.edit_outlined,
-                      size: 13,
-                      color: AppColors.deepBurgundy,
+                    TextSpan(
+                      text: isEn ? ' min' : ' phút',
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: isSelected
+                            ? const Color(0xFFF2D69E)
+                            : AppColors.secondaryText,
+                      ),
                     ),
                   ],
                 ),
+                maxLines: 1,
               ),
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ...presets.map((v) {
-              final isSelected = clamped == v;
-              return Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: enabled ? () => onChanged(v) : null,
-                  borderRadius: BorderRadius.circular(12),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppColors.deepBurgundy : VisitorColors.surface2,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      l10n.isEn ? '${v}m' : '${v}p',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: isSelected ? Colors.white : AppColors.darkBrown,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
-                borderRadius: BorderRadius.circular(12),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: isCustom ? AppColors.deepBurgundy : VisitorColors.surface2,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    isCustom
-                        ? (l10n.isEn ? '${clamped}m' : '${clamped}p')
-                        : (l10n.isEn ? 'Custom' : 'Khác'),
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: isCustom ? Colors.white : AppColors.secondaryText,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
+      ),
     );
   }
 }

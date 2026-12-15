@@ -500,12 +500,14 @@ class TourPassStatusBanner extends StatefulWidget {
     this.museumName,
     this.refreshToken = 0,
     this.onPassChanged,
+    this.onDarkHero = false,
   });
 
   final int museumId;
   final String? museumName;
   final int refreshToken;
   final VoidCallback? onPassChanged;
+  final bool onDarkHero;
 
   @override
   State<TourPassStatusBanner> createState() => _TourPassStatusBannerState();
@@ -583,6 +585,42 @@ class _TourPassStatusBannerState extends State<TourPassStatusBanner> {
                   .toString();
           final expiryText = TourPassGate.formatExpiryLabel(pass, isEn: isEn);
 
+          if (widget.onDarkHero) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  width: 0.8,
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.verified_rounded,
+                    size: 16,
+                    color: Color(0xFF8CE5AE),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '$productName · $expiryText',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
           return Container(
             margin: const EdgeInsets.only(bottom: 14),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
@@ -646,17 +684,24 @@ class _TourPassStatusBannerState extends State<TourPassStatusBanner> {
             : '';
 
         return Container(
-          margin: const EdgeInsets.only(bottom: 14),
+          margin: EdgeInsets.only(bottom: widget.onDarkHero ? 0 : 14),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFFDF8EE),
-            borderRadius: BorderRadius.circular(VisitorRadius.xl),
-            border: Border.all(color: AppColors.mutedGold, width: 1.15),
+            color: widget.onDarkHero
+                ? Colors.white.withValues(alpha: 0.96)
+                : const Color(0xFFFDF8EE),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: widget.onDarkHero
+                  ? Colors.white.withValues(alpha: 0.4)
+                  : AppColors.mutedGold,
+              width: 1,
+            ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.deepBurgundy.withValues(alpha: 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
+                color: Colors.black.withValues(alpha: widget.onDarkHero ? 0.16 : 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
