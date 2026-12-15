@@ -297,6 +297,12 @@ export default function CurationCenter() {
           return { text: 'Hẹn giờ công bố', bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' };
         }
         if (liveVersionIdByTour.get(item.tourId) === item.id) {
+          if (item.tourOperationalStatus === 'archived') {
+            return { text: 'Đã duyệt · Lưu trữ', bg: '#F3F4F6', color: '#374151', border: '#D1D5DB' };
+          }
+          if (item.tourOperationalStatus === 'paused' || (item.unavailableStopCount || 0) > 0) {
+            return { text: 'Đã duyệt · Tạm ngưng', bg: '#FFFBEB', color: '#92400E', border: '#FCD34D' };
+          }
           return { text: 'Đang công khai', bg: '#ECFDF3', color: '#067647', border: '#ABEFC6' };
         }
         return { text: 'Phiên bản cũ', bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
@@ -570,7 +576,7 @@ export default function CurationCenter() {
         const kpiCards = [
           { key: 'all', label: 'Tất cả', dot: '#6F221F', color: '#2C1810' },
           { key: 'pending_review', label: 'Chờ phê duyệt', dot: '#D97706', color: '#B45309' },
-          { key: 'live', label: 'Đang công khai', dot: '#16A34A', color: '#166534' },
+          { key: 'live', label: 'Đã phê duyệt', dot: '#16A34A', color: '#166534' },
           { key: 'superseded', label: 'Phiên bản cũ', dot: '#64748B', color: '#475569' },
           { key: 'withdrawn', label: 'Đã thu hồi', dot: '#E11D48', color: '#9F1239' },
           { key: 'rejected', label: 'Bị từ chối', dot: '#DC2626', color: '#991B1B' },
@@ -640,7 +646,7 @@ export default function CurationCenter() {
             <h2 className="card-title" style={{ fontSize: '1.05rem', margin: 0 }}>
               {{
                 pending_review: 'Chờ phê duyệt',
-                live: 'Đang công khai',
+                live: 'Đã phê duyệt',
                 superseded: 'Phiên bản cũ',
                 withdrawn: 'Đã thu hồi',
                 rejected: 'Bị từ chối',
@@ -654,10 +660,10 @@ export default function CurationCenter() {
               {{
                 pending_review: 'Các phiên bản do Nhân viên bảo tàng đệ trình, đang chờ Giám tuyển kiểm tra và phê duyệt trước khi hiển thị cho khách tham quan.',
                 live: categoryFilter === 'tour'
-                  ? 'Phiên bản hiện hành mới nhất của mỗi tuyến (hoặc đã duyệt hẹn giờ công bố) đang hiển thị cho khách tham quan trên ứng dụng di động.'
+                  ? 'Phiên bản hiện hành mới nhất đã được phê duyệt của mỗi tuyến (các tuyến đang tạm ngưng hoặc có trạm bảo trì được gắn nhãn Tạm ngưng và tạm ẩn với khách mới trên ứng dụng di động).'
                   : categoryFilter === 'artifact'
-                    ? 'Các bản nội dung, bản dịch song ngữ và thuyết minh hiện vật hiện hành đang hiển thị cho khách tham quan trên ứng dụng di động.'
-                    : 'Các phiên bản hiện hành mới nhất (hoặc đã duyệt hẹn giờ công bố) đang hiển thị cho khách tham quan trên ứng dụng di động.',
+                    ? 'Các bản nội dung, bản dịch song ngữ và thuyết minh hiện vật hiện hành đã được phê duyệt và đang hiển thị cho khách tham quan trên ứng dụng di động.'
+                    : 'Các phiên bản hiện hành mới nhất đã được Giám tuyển phê duyệt (tuyến có trạm bảo trì hoặc đang tạm ngưng được gắn nhãn Tạm ngưng và tạm ẩn với khách mới).',
                 superseded: 'Các phiên bản đã từng được phê duyệt nhưng hiện đã có phiên bản mới hơn thay thế; hệ thống giữ lại để đối chiếu lịch sử và cho khách đang đi dở hoàn tất hành trình.',
                 withdrawn: 'Các phiên bản đã duyệt nhưng bị Giám tuyển chủ động thu hồi do phát hiện sai sót; không còn cấp cho khách mới và chặn mở lại từ lộ trình đã lưu.',
                 rejected: 'Các phiên bản chưa đạt yêu cầu thẩm định đã bị từ chối kèm lý do để Nhân viên bảo tàng chỉnh sửa và đệ trình phiên bản mới.',
@@ -665,8 +671,8 @@ export default function CurationCenter() {
               }[filter] || 'Danh sách các phiên bản thuộc phạm vi thẩm định của bảo tàng phụ trách.'}
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            {collapsibleGroupKeys.length > 0 && (
+          {collapsibleGroupKeys.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -676,11 +682,8 @@ export default function CurationCenter() {
                 {allCollapsibleExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                 {allCollapsibleExpanded ? 'Thu gọn phiên bản cũ' : `Mở rộng tất cả (+${hiddenOlderCount} bản cũ)`}
               </button>
-            )}
-            <span style={{ fontSize: '0.8rem', color: countByStatus('pending_review') > 0 ? '#B45309' : '#6B564D', fontWeight: '600' }}>
-              {countByStatus('pending_review')} chờ duyệt
-            </span>
-          </div>
+            </div>
+          )}
         </div>
 
         <div className="role-dashboard-list">
@@ -942,8 +945,17 @@ export default function CurationCenter() {
               );
             })
           ) : (
-            <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--color-charcoal-500)' }}>
-              Không có phiên bản nào phù hợp với bộ lọc hiện tại.
+            <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--color-charcoal-500)', fontSize: '0.88rem' }}>
+              {searchTerm.trim()
+                ? `Không tìm thấy phiên bản nào khớp với từ khóa "${searchTerm.trim()}".`
+                : ({
+                    pending_review: 'Hiện không có phiên bản nào đang chờ phê duyệt.',
+                    live: 'Chưa có phiên bản nào đã được phê duyệt.',
+                    superseded: 'Chưa có phiên bản cũ nào đã được thay thế.',
+                    withdrawn: 'Chưa có phiên bản nào bị thu hồi.',
+                    rejected: 'Hiện không có phiên bản nào bị từ chối.',
+                    all: 'Chưa có hồ sơ nào được đệ trình cho bảo tàng này.'
+                  }[filter] || 'Chưa có dữ liệu trong mục này.')}
             </div>
           )}
         </div>
