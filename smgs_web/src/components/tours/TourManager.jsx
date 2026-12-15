@@ -562,7 +562,7 @@ export default function TourManager() {
               marginBottom: '20px'
             }}
           >
-            {renderKpiGroup('Tổng quan tuyến cố định', tourAndVisitorStats, '3.7 1 420px')}
+            {renderKpiGroup('Tổng quan tuyến tham quan', tourAndVisitorStats, '3.7 1 420px')}
             {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats, '4.3 1 470px')}
           </div>
         );
@@ -837,12 +837,24 @@ export default function TourManager() {
                       <GitBranch size={14} color="var(--color-burgundy-700)" style={{ flexShrink: 0 }} />
                       <span>Tổng số phiên bản của tuyến: <strong style={{ color: 'var(--color-charcoal-900)' }}>{sortedVersions.length}</strong></span>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-                      <Users size={14} color={(tour.activeVisitorCount || 0) > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
-                      <span style={{ fontWeight: (tour.activeVisitorCount || 0) > 0 ? '700' : 'normal', color: (tour.activeVisitorCount || 0) > 0 ? '#15803D' : 'inherit' }}>
-                        {`${tour.completedVisitCount || 0} lượt hoàn thành · ${tour.activeVisitorCount || 0} khách đang đi`}
-                      </span>
-                    </div>
+                    {(() => {
+                      const activeByVersion = sortedVersions
+                        .filter(v => (v.activeVisitorCount || 0) > 0)
+                        .sort((a, b) => (a.versionNo || 0) - (b.versionNo || 0));
+                      const activeVersionSuffix = activeByVersion.length === 1
+                        ? ` (v${activeByVersion[0].versionNo})`
+                        : activeByVersion.length > 1
+                          ? ` (${activeByVersion.map(v => `v${v.versionNo}: ${v.activeVisitorCount}`).join(', ')})`
+                          : '';
+                      return (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <Users size={14} color={(tour.activeVisitorCount || 0) > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
+                          <span style={{ fontWeight: (tour.activeVisitorCount || 0) > 0 ? '700' : 'normal', color: (tour.activeVisitorCount || 0) > 0 ? '#15803D' : 'inherit' }}>
+                            {`${tour.completedVisitCount || 0} lượt hoàn thành · ${tour.activeVisitorCount || 0} khách đang đi${activeVersionSuffix}`}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="tour-card-footer" style={{ borderTop: '1px solid var(--color-paper-border)', paddingTop: '12px', display: 'flex', alignItems: 'center', width: '100%' }}>
