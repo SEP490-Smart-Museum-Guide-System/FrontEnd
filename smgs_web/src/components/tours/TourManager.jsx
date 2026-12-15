@@ -695,11 +695,11 @@ export default function TourManager() {
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
                     {isArchivedTour ? (
                       <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#F3F4F6', color: '#374151', border: '1px solid #D1D5DB' }}>
-                        Đã lưu trữ
+                        Đã lưu trữ{approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}
                       </span>
                     ) : (isManualPaused || unavailableStops > 0) ? (
                       <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>
-                        Tạm ngưng
+                        Tạm ngưng{approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}
                       </span>
                     ) : draftVersion ? (
                       <span className="badge-status badge-draft" style={{ whiteSpace: 'nowrap' }}>
@@ -723,12 +723,7 @@ export default function TourManager() {
                       </span>
                     ) : (
                       <span className={`badge-status ${(tour.status === 'published' || approvedVersion) ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
-                        {(tour.status === 'published' || approvedVersion) ? `Đã xuất bản${approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}` : 'Bản nháp'}
-                      </span>
-                    )}
-                    {(isArchivedTour || isManualPaused || unavailableStops > 0) && approvedVersion && (
-                      <span style={{ fontSize: '0.7rem', color: 'var(--color-charcoal-500)', whiteSpace: 'nowrap' }}>
-                        Phiên bản đã duyệt: v{approvedVersion.versionNo}
+                        {(tour.status === 'published' || approvedVersion) ? `Đang công khai${approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}` : 'Bản nháp'}
                       </span>
                     )}
                     {(isArchivedTour || isManualPaused || unavailableStops > 0) && draftVersion && (
