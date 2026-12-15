@@ -941,6 +941,17 @@ export default function ArtifactList({ onOpenAIStudio }) {
                       </div>
                     )}
 
+                    {(() => {
+                      const liveTourVisits = affectedTours.reduce((sum, t) => sum + (t.activeVisitCount || 0), 0);
+                      const pinnedOrAiVisits = Math.max(0, visitCount - liveTourVisits);
+                      if (pinnedOrAiVisits <= 0) return null;
+                      return (
+                        <div style={{ fontSize: '0.74rem', color: '#92400E', background: '#FFFFFF', border: '1px dashed #FCD34D', borderRadius: '8px', padding: '7px 10px', lineHeight: 1.45 }}>
+                          Bao gồm <strong>{pinnedOrAiVisits} khách</strong> đang tham quan trên <strong>phiên bản cũ</strong> (hoặc lộ trình AI cá nhân) có chứa hiện vật này — các tuyến đã cập nhật bản mới bỏ trạm này sẽ không bị tạm ngưng.
+                        </div>
+                      );
+                    })()}
+
                     <div style={{ fontSize: '0.77rem', color: '#78350F', lineHeight: 1.5, borderTop: '1px dashed #FCD34D', paddingTop: '10px' }}>
                       • <strong>Khách mới:</strong> Các tuyến trên sẽ tạm ngưng nhận lượt bắt đầu mới cho đến khi hiện vật mở lại.<br />
                       • <strong>Khách đang đi dở:</strong> Tự động nhận thông báo bảo trì, được miễn quét trạm này và tiếp tục hoàn thành hành trình.

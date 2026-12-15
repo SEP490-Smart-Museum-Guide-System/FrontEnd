@@ -72,6 +72,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
 
   // Curated Recommendation (WF-02) State
   bool _isRecommendingCurated = false;
+  bool _savingCuratedRoute = false;
+  final Set<int> _savedCuratedVersionIds = {};
   Map<String, dynamic>? _curatedRecommendation;
   String? _curatedError;
   int _activeVisitRefreshKey = 0;
@@ -409,6 +411,60 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       if (mounted) setState(() => _error = msg);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveRecommendedCuratedRoute(
+    int tourId,
+    int? tourVersionId,
+  ) async {
+    if (_savingCuratedRoute) return;
+    setState(() {
+      _savingCuratedRoute = true;
+      _error = null;
+    });
+    try {
+      int? resolvedVersionId = tourVersionId;
+      if (resolvedVersionId == null) {
+        final verRes = await BackendApi.request('tours/$tourId/public-version');
+        resolvedVersionId = verRes['id'] as int?;
+      }
+      if (resolvedVersionId == null) {
+        throw Exception('Không xác định được phiên bản tuyến để lưu.');
+      }
+      final savedRoute = await VisitorExperienceApi.saveRoute(
+        tourVersionId: resolvedVersionId,
+        availableMinutes: _minutes,
+        topicIds: _selectedTopicIds.toList(),
+      );
+      await PersonalizedTourApi.unhideSavedId('curated:$tourId');
+      if (savedRoute['id'] != null) {
+        await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+      }
+      if (!mounted) return;
+      final nextSaved = _loadSaved();
+      setState(() {
+        _savedCuratedVersionIds.add(resolvedVersionId!);
+        _saved = nextSaved;
+      });
+      final isEn = context.l10n.isEn;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isEn
+                ? 'Saved to your Saved Journeys.'
+                : 'Đã lưu lộ trình vào mục Hành trình đã lưu.',
+          ),
+          backgroundColor: AppColors.deepBurgundy,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = BackendApi.formatErrorMessage(e));
+      }
+    } finally {
+      if (mounted) setState(() => _savingCuratedRoute = false);
     }
   }
 
@@ -2960,6 +3016,21 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
             children: [
               Expanded(
                 child: SecondaryButton(
+                  label: _savedCuratedVersionIds.contains(tourVersionId)
+                      ? (l10n.isEn ? 'Saved' : 'Đã lưu')
+                      : (l10n.isEn ? 'Save Route' : 'Lưu lộ trình'),
+                  icon: _savedCuratedVersionIds.contains(tourVersionId)
+                      ? Icons.bookmark_added_rounded
+                      : Icons.bookmark_add_outlined,
+                  height: 38,
+                  onPressed: _savingCuratedRoute
+                      ? null
+                      : () => _saveRecommendedCuratedRoute(tourId, tourVersionId),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SecondaryButton(
                   label: l10n.isEn ? 'Tour Details' : 'Xem chi tiết',
                   icon: Icons.visibility_outlined,
                   height: 38,
@@ -2982,23 +3053,24 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.darkBrown,
-                    side: const BorderSide(color: AppColors.border),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                  ),
-                  icon: const Icon(Icons.arrow_back, size: 16),
-                  label: Text(
-                    l10n.isEn ? 'Change' : 'Quay lại',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  onPressed: () => setState(() => _curatedRecommendation = null),
-                ),
-              ),
             ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.darkBrown,
+                side: const BorderSide(color: AppColors.border),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+              ),
+              icon: const Icon(Icons.arrow_back, size: 16),
+              label: Text(
+                l10n.isEn ? 'Choose Different Topics' : 'Quay lại chọn chủ đề khác',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              onPressed: () => setState(() => _curatedRecommendation = null),
+            ),
           ),
           if (recs.length > 1) ...[
             const SizedBox(height: 14),
