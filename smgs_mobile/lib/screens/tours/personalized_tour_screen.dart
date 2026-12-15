@@ -2048,10 +2048,10 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           });
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 170),
+          duration: const Duration(milliseconds: 160),
           curve: const Cubic(0.23, 1, 0.32, 1),
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
             color: isSelected ? AppColors.deepBurgundy : Colors.white,
             borderRadius: BorderRadius.circular(12),
@@ -2059,40 +2059,41 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               if (isSelected)
                 BoxShadow(
                   color: AppColors.deepBurgundy.withValues(alpha: 0.2),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
                 )
               else
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
+                  blurRadius: 5,
+                  offset: const Offset(0, 1.5),
                 ),
             ],
           ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
+              if (isSelected) ...[
+                const Icon(
+                  Icons.check_rounded,
+                  size: 15,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
                 child: Text(
                   topic,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodySmall.copyWith(
                     color: isSelected ? Colors.white : AppColors.darkBrown,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                     fontSize: 13,
-                    height: 1.25,
+                    height: 1.2,
                   ),
                 ),
               ),
-              if (isSelected) ...[
-                const SizedBox(width: 6),
-                const Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: Colors.white,
-                ),
-              ],
             ],
           ),
         ),
@@ -2100,7 +2101,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     );
   }
 
-  Widget _buildAddInterestTile(AppLocalizations l10n) {
+  Widget _buildAddInterestChip(AppLocalizations l10n) {
     final disabled = _busy || _isRecommendingCurated;
     return _TactilePress(
       enabled: !disabled,
@@ -2109,34 +2110,35 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         setState(() => _showCustomInterestInput = true);
       },
       child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.6),
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.deepBurgundy.withValues(alpha: 0.22),
-            width: 0.9,
+            color: AppColors.deepBurgundy.withValues(alpha: 0.28),
+            width: 1,
           ),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
               Icons.add_rounded,
-              size: 16,
+              size: 15,
               color: AppColors.deepBurgundy,
             ),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                l10n.isEn ? 'Other topic' : 'Thêm sở thích',
+                l10n.isEn ? 'Other' : 'Khác',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.caption.copyWith(
+                style: AppTextStyles.bodySmall.copyWith(
                   color: AppColors.deepBurgundy,
                   fontWeight: FontWeight.w600,
-                  fontSize: 12.5,
+                  fontSize: 13,
+                  height: 1.2,
                 ),
               ),
             ),
@@ -2148,8 +2150,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
 
   Widget _buildTopicSelector(AppLocalizations l10n, Set<String> chips) {
     final chipList = chips.toList();
-    final hasOddCount = chipList.length.isOdd;
-    final rowCount = (chipList.length / 2).ceil();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2185,29 +2185,15 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           ],
         ),
         const SizedBox(height: 10),
-        for (var r = 0; r < rowCount; r++) ...[
-          if (r > 0) const SizedBox(height: 8),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _buildTopicTile(chipList[r * 2], l10n)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: (r * 2 + 1) < chipList.length
-                      ? _buildTopicTile(chipList[r * 2 + 1], l10n)
-                      : (!_showCustomInterestInput
-                          ? _buildAddInterestTile(l10n)
-                          : const SizedBox.shrink()),
-                ),
-              ],
-            ),
-          ),
-        ],
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ...chipList.map((topic) => _buildTopicTile(topic, l10n)),
+            if (!_showCustomInterestInput) _buildAddInterestChip(l10n),
+          ],
+        ),
         if (_showCustomInterestInput) ...[
-          const SizedBox(height: 10),
-          _buildCustomInterestField(l10n),
-        ] else if (!hasOddCount) ...[
           const SizedBox(height: 10),
           _buildCustomInterestField(l10n),
         ],

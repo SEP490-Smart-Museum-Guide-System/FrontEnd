@@ -58,7 +58,9 @@ class TourDurationSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final clamped = minutes.clamp(minMinutes, maxMinutes);
-    final isCustom = !presets.contains(clamped);
+    const sliderMin = 15.0;
+    const sliderMax = 180.0;
+    final sliderValue = clamped.toDouble().clamp(sliderMin, sliderMax);
     final headerTitle = title ?? (l10n.isEn ? 'Available time' : 'Quỹ thời gian');
 
     return Column(
@@ -82,30 +84,27 @@ class TourDurationSelector extends StatelessWidget {
               onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
               borderRadius: BorderRadius.circular(10),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.tune_rounded,
-                      size: 14,
-                      color: AppColors.deepBurgundy.withValues(alpha: 0.85),
-                    ),
-                    const SizedBox(width: 4),
                     Flexible(
                       child: Text(
-                        isCustom
-                            ? (l10n.isEn
-                                ? 'Custom: ${_formatDurationLabel(clamped, true)}'
-                                : 'Tùy chỉnh: ${_formatDurationLabel(clamped, false)}')
-                            : (l10n.isEn ? 'Custom time' : 'Nhập số khác'),
+                        _formatDurationLabel(clamped, l10n.isEn),
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption.copyWith(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
                           color: AppColors.deepBurgundy,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.edit_outlined,
+                      size: 13.5,
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.78),
                     ),
                   ],
                 ),
@@ -114,29 +113,101 @@ class TourDurationSelector extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        // Machined Double-Bezel Segmented Track (outer radius 16 -> pad 4 -> inner radius 12)
+        // Clean unified white control: Precision Slider + Quick Segmented Presets
         Container(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
           decoration: BoxDecoration(
-            color: const Color(0xFFEBE4D8),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: const Color(0xFFDFD5C6),
-              width: 0.8,
-            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < presets.length; i++) ...[
-                if (i > 0) const SizedBox(width: 2),
-                Expanded(
-                  child: _buildSegment(
-                    value: presets[i],
-                    isSelected: clamped == presets[i],
-                    isEn: l10n.isEn,
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 4,
+                  activeTrackColor: AppColors.deepBurgundy,
+                  inactiveTrackColor: const Color(0xFFEBE4D8),
+                  thumbColor: Colors.white,
+                  thumbShape: const _RingSliderThumbShape(
+                    enabledThumbRadius: 10,
+                    ringColor: AppColors.deepBurgundy,
                   ),
+                  overlayColor: AppColors.deepBurgundy.withValues(alpha: 0.12),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+                  tickMarkShape: SliderTickMarkShape.noTickMark,
+                  trackShape: const RoundedRectSliderTrackShape(),
                 ),
-              ],
+                child: Slider(
+                  value: sliderValue,
+                  min: sliderMin,
+                  max: sliderMax,
+                  divisions: 33, // 5-minute precision steps (15 → 180)
+                  onChanged: enabled
+                      ? (v) {
+                          final next = (v / 5).round() * 5;
+                          if (next != clamped) {
+                            HapticFeedback.selectionClick();
+                            onChanged(next);
+                          }
+                        }
+                      : null,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      l10n.isEn ? '15 min' : '15 phút',
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 11,
+                        color: AppColors.secondaryText.withValues(alpha: 0.8),
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      l10n.isEn ? '3 hrs' : '180 phút',
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 11,
+                        color: AppColors.secondaryText.withValues(alpha: 0.8),
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              // Recessed Quick Preset Track
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3EEE6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < presets.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 2),
+                      Expanded(
+                        child: _buildSegment(
+                          value: presets[i],
+                          isSelected: clamped == presets[i],
+                          isEn: l10n.isEn,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -162,40 +233,25 @@ class TourDurationSelector extends StatelessWidget {
                   onChanged(value);
                 }
               : null,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(9),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+            duration: const Duration(milliseconds: 160),
             curve: const Cubic(0.23, 1, 0.32, 1),
-            height: 40,
+            height: 34,
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-              color: isSelected ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              border: isSelected
-                  ? Border.all(
-                      color: AppColors.deepBurgundy.withValues(alpha: 0.14),
-                      width: 0.8,
-                    )
-                  : null,
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFF2B1C18).withValues(alpha: 0.08),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
+              color: isSelected ? AppColors.deepBurgundy : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 isEn ? '${value}m' : '${value}p',
-                style: AppTextStyles.bodySmall.copyWith(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? AppColors.deepBurgundy : AppColors.secondaryText,
+                style: AppTextStyles.caption.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected ? Colors.white : AppColors.secondaryText,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -203,6 +259,61 @@ class TourDurationSelector extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RingSliderThumbShape extends SliderComponentShape {
+  const _RingSliderThumbShape({
+    this.enabledThumbRadius = 10,
+    required this.ringColor,
+  });
+
+  final double enabledThumbRadius;
+  final Color ringColor;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      Size.fromRadius(enabledThumbRadius);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final canvas = context.canvas;
+    // Soft neutral shadow
+    canvas.drawCircle(
+      center + const Offset(0, 1.5),
+      enabledThumbRadius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.14)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    // Crisp white core
+    canvas.drawCircle(
+      center,
+      enabledThumbRadius,
+      Paint()..color = Colors.white,
+    );
+    // Clean brand accent ring
+    canvas.drawCircle(
+      center,
+      enabledThumbRadius - 1.5,
+      Paint()
+        ..color = ringColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4,
     );
   }
 }
