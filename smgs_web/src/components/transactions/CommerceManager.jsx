@@ -185,7 +185,7 @@ function CommerceForm({ modal, museumId, resources, artifacts, onClose, onSaved 
               </Field>
             )}
             <Field label={form.admissionGroup ? `Giá trọn gói 1 vé nhóm (${form.seats || '?'} người) (VND)` : 'Đơn giá mỗi người (VND)'}>
-              <input className="form-input" type="number" min="1" max="999999999" step="1000" required value={form.price} onChange={e => change('price', e.target.value)} />
+              <input className="form-input" type="number" min="1" max="999999999" step="1" required value={form.price} onChange={e => change('price', e.target.value)} />
             </Field>
             {form.admissionGroup && Number(form.seats) >= 2 && Number(form.price) > 0 && (
               <p className="business-muted" style={{ marginTop: '-0.5rem', marginBottom: '0.75rem' }}>
