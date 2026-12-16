@@ -1,3 +1,6 @@
+import 'room_density_layer.dart';
+import 'crowd_routing.dart';
+import '../../services/backend_api.dart';
 import '../../widgets/earned_badges.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../services/artifact_scan_service.dart';
@@ -52,6 +55,31 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   DateTime? _confirmedAt;
   DateTime? _locationScanAt;
   Map<String, dynamic>? _lastPosition;
+  bool _density = false;
+  int _densityVersion = 0;
+  Timer? _returnTimer;
+  ({IndoorMarker target, int gallery, PublishedIndoorMap plan})? _savedStop;
+  bool _canReturn = false;
+  bool _waiting = false;
+  String _returnEstimate = '';
+  bool _checkingCrowd = false;
+  final _visitedRooms = <int>{};
+  String? _intentPath;
+
+  void _releaseIntent() {
+    final path = _intentPath;
+    _intentPath = null;
+    if (path != null) unawaited(_cancelIntent(path));
+  }
+
+  Future<void> _cancelIntent(String path) async {
+    try {
+      await BackendApi.request(path, method: 'DELETE', timeout: const Duration(seconds: 3));
+    } catch (_) {
+      // The server expires disconnected visitors automatically.
+    }
+  }
+  ({int id, DateTime time})? _confirmedRoom;
   bool _manualStart = false;
   Timer? _positionTimer;
 
@@ -61,6 +89,22 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   IndoorMarker? _selectedDestination;
   TourMapProgress? _tour;
+  bool _tourOnly = false;
+
+  bool _includeArtifact(int? id) =>
+      !_tourOnly || _tour == null || _tour!.byId.containsKey(id);
+
+  bool _visibleMarker(IndoorMarker marker) =>
+      marker.isActive &&
+      (marker.type != 'artifact' || _includeArtifact(marker.artifactId));
+
+  void _toggleTourFilter() {
+    setState(() => _tourOnly = !_tourOnly);
+    final destination = _journeyDestination ?? _selectedDestination;
+    if (destination != null && !_visibleMarker(destination)) {
+      _selectNextStop();
+    }
+  }
   bool _tourLoadFailed = false;
   int _progressRequest = 0;
 
@@ -136,6 +180,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   @override
   void dispose() {
+    _releaseIntent();
+    _returnTimer?.cancel();
     _positionTimer?.cancel();
     _transformController.dispose();
 
@@ -205,10 +251,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                         m.artifactId == targetId,
                   )
                   .toList();
-        _selectedDestination = !showSegment && _journeyTargetMapId == mapData.id
+        _selectedDestination = showSegment ? null : _journeyTargetMapId == mapData.id
             ? mapData.markers
                   .where((m) => m.isActive && m.id == _journeyDestination?.id)
-                  .firstOrNull
+                  .firstOrNull ?? (_journeyDestination?.type == 'corridor' &&
+                      _savedStop?.plan.revision == mapData.revision ? _journeyDestination : null)
             : (targets.length == 1 ? targets.single : null);
         if (!showSegment) _routeSegments = [];
         _routeNodeIds = [];
@@ -253,6 +300,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       location?['confirmedAt']?.toString() ?? '',
     );
     _lastPosition = _confirmedAt == null ? null : location;
+    if (_hasFreshPosition && location?['galleryId'] is int) {
+      _visitedRooms.add(location!['galleryId'] as int);
+    }
     if (!_hasFreshPosition || location?['mapId'] != map.id) return;
     _startMarker = map.markers
         .where(
@@ -313,7 +363,216 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     }
   }
 
-  Future<void> _recalculateRoute() async {
+  void _forgetStop() {
+    _returnTimer?.cancel();
+    _savedStop = null;
+    _canReturn = false;
+    _waiting = false;
+    _returnEstimate = '';
+  }
+
+  void _watchStop(PublishedIndoorMap plan, IndoorMarker target, int gallery, {List<RoomOption>? waitingFor}) {
+    _forgetStop();
+    _waiting = waitingFor != null;
+    final original = (plan: plan, target: target, gallery: gallery);
+    _savedStop = original;
+    _returnTimer = Timer.periodic(const Duration(seconds: 15), (timer) async {
+      final routing = CrowdRouting(plan, const [], const [], AppLocalizations.current.isEn);
+      Map<int,String> levels = {};
+      try {
+        levels = await routing.forecast(widget.visitId);
+      } catch (_) {
+        // An unavailable estimate is not evidence that the crowd cleared.
+      }
+      if (!mounted || !timer.isActive) return;
+      final candidates = [original, for(final o in waitingFor ?? const <RoomOption>[])
+          (plan:o.plan,target:o.marker,gallery:o.gallery)];
+      final ready = candidates.where((c){
+        final stop=_tour?.byId[c.target.artifactId];
+        if(_tour!=null && (stop==null||stop.visited||stop.unavailable))return false;
+        return ['low','medium'].contains(levels[c.gallery]);
+      }).firstOrNull;
+      final estimate=ready==null?'':routing.estimate(ready.gallery);
+      if (_canReturn != (ready!=null) || estimate!=_returnEstimate || ready!=null && ready!=_savedStop) {
+        setState((){
+          _canReturn=ready!=null;
+          _savedStop=ready??original;
+          _returnEstimate=estimate;
+        });
+      }
+    });
+  }
+
+  Future<void> _resumeStop() async {
+    final stop = _savedStop;
+    if (stop == null) return;
+    if (_currentMapId != stop.plan.id) await _switch(stop.plan.id);
+    if (!mounted || _savedStop != stop || _errorMessage != null) return;
+    final marker = _map?.markers.where((m) => m.id == stop.target.id &&
+        m.isActive && m.isDestination && m.nodeId != null).firstOrNull;
+    if (marker == null) {
+      setState(_forgetStop);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        AppLocalizations.current.isEn ? 'Destination unavailable' : 'Điểm đến không còn khả dụng')));
+      return;
+    }
+    _selectDestination(marker);
+    _centerOnCoordinates(marker.x, marker.y);
+    await _startDirections();
+  }
+
+  Future<void> _recalculateRoute({Set<int> unavailable = const {}}) async {
+    final plan = _map;
+    final target = _selectedDestination;
+    if (plan == null || target == null) return;
+    if (_tourLoadFailed || _savedStop != null && _journeyDestination?.id == target.id) {
+      return _drawRoute();
+    }
+    final routing = CrowdRouting(plan, _rows('artifacts'), _rows('galleries'), AppLocalizations.current.isEn, tour: _tour);
+    routing.visited.addAll(_visitedRooms);
+    final id = routing.gallery(target);
+    final manual = _confirmedRoom;
+    final current = manual != null && manual.time.isAfter(_confirmedAt ?? DateTime(0)) &&
+        DateTime.now().difference(manual.time) < const Duration(minutes: 5)
+        ? manual.id : _lastPosition?['galleryId'] as int? ?? routing.gallery(_startMarker);
+    if (id == null || id == current) {
+      _releaseIntent();
+      return _drawRoute();
+    }
+    final ticket = ++_routeRequest;
+    bool valid() => mounted && ticket == _routeRequest && _map == plan && _selectedDestination == target;
+    Future<void> navigate(IndoorMarker destination, {RoomOption? option, Map<String,dynamic>? preview}) async {
+      final detour = option != null;
+      final room = option?.gallery ?? id;
+      final path = 'museums/${plan.museumId}/density/intent';
+      String? token;
+      try {
+        final extra = option?.level=='high' ? '&originalGalleryId=$id':'';
+        final result = room==current ? <String,dynamic>{} : await BackendApi.request('$path/$room?suggested=$detour$extra',
+            method: 'POST', timeout: const Duration(seconds: 3));
+        token = result['token'] as String?;
+        if (detour && result.containsKey('token') && token == null) {
+          if (mounted && valid()) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(routing.en
+                ? '${option.name} is no longer a quieter option.'
+                : '${option.name} không còn phù hợp để ghé trước.')));
+            await _recalculateRoute(unavailable: {...unavailable, room});
+          }
+          return;
+        }
+      } catch (_) {
+        // Keep wayfinding available when the forecast service is offline.
+      }
+      if (!valid()) {
+        if (token != null) await _cancelIntent('$path/$token');
+        return;
+      }
+      if (detour) {
+        if(option.plan.id!=plan.id){
+          await _switch(option.plan.id);
+          if(!mounted || _map?.id!=option.plan.id || _map?.revision!=option.plan.revision || _errorMessage!=null){
+            if(token!=null)await _cancelIntent('$path/$token');
+            return;
+          }
+        }
+        _selectDestination(destination);
+        _watchStop(plan, target, id);
+      }
+      _releaseIntent();
+      if (token != null) _intentPath = '$path/$token';
+      await _drawRoute(preview: _hasFreshPosition ? preview : null);
+      if (mounted && (_routeError != null || _errorMessage != null) &&
+          _intentPath == (token == null ? null : '$path/$token')) {
+        _releaseIntent();
+        if (detour && _savedStop?.target == target) {
+          final error = _routeError;
+          if(_currentMapId!=plan.id)await _switch(plan.id);
+          if(!mounted || _map?.id!=plan.id)return;
+          _selectDestination(target);
+          setState(() => _routeError = error);
+        }
+      }
+    }
+    setState(() => _checkingCrowd = true);
+    try {
+      Map<int,String> levels;
+      try {
+        levels = await routing.forecast(widget.visitId);
+      } catch (_) {
+        levels = {};
+      }
+      if (!valid()) return;
+      if (levels[id] != 'high') return await navigate(target);
+      levels.removeWhere((key, _) => unavailable.contains(key));
+      final origin = _fromNodeId ?? (_lastPosition?['mapId'] == plan.id
+          ? (_lastPosition?['nodeId']?.toString()) : null);
+      final candidates=routing.options(levels,current,origin,_accessibleOnly,busyTarget:id);
+      final tour=_tour;
+      if(tour!=null){
+        final otherMaps={for(final stop in tour.stops)
+          if(!stop.visited && !stop.unavailable) _mapForStop(stop.artifactId)}
+          ..remove(null)..remove(plan.id);
+        await Future.wait(otherMaps.whereType<int>().map((mapId) async {
+          try{
+            final floor=await IndoorMapApiService.fetchPublishedMap(mapId).timeout(const Duration(seconds:3));
+            if(!valid() || floor.museumId!=plan.museumId)return;
+            final other=CrowdRouting(floor,routing.artifacts,routing.galleries,routing.en,tour:tour);
+            final start=_lastPosition?['mapId']==mapId ? (_lastPosition?['nodeId']?.toString()):null;
+            candidates.addAll(other.options(levels,current,start,_accessibleOnly,busyTarget:id));
+          }catch(_){ /* A missing floor cannot supply a verified route. */ }
+        }));
+        if(!valid())return;
+        candidates.sort(routing.compareOptions);
+      }
+      final reachable = <RoomOption>[];
+      final previews = <IndoorMarker, Map<String, dynamic>>{};
+      for (final option in candidates) {
+        if(reachable.any((r)=>r.gallery==option.gallery))continue;
+        if (origin == null || option.plan.id!=plan.id) {
+          // The server owns the connections between floors.
+          try {
+            final preview = await MuseumPresenceApi.route(plan.museumId, option.plan.id,
+                visitId: widget.visitId, artifactId: option.marker.artifactId,
+                targetNodeId: option.marker.nodeId, accessible: _accessibleOnly)
+                .timeout(const Duration(seconds: 3));
+            if (!valid()) return;
+            if ((preview['segments'] as List?)?.isNotEmpty!=true &&
+                (preview['route']?['nodeIds'] as List?)?.isNotEmpty!=true) {
+              continue;
+            }
+            previews[option.marker] = preview;
+          } on TimeoutException {
+            if (!valid()) return;
+            continue;
+          } catch (_) {
+            if (!valid()) return;
+            continue;
+          }
+        }
+        reachable.add(option);
+        if (tour==null && reachable.length == 2) break;
+      }
+      if (!mounted || !valid()) return;
+      final selected = await routing.choose(context, target, id, routing.shortlist(id,reachable));
+      if (!valid() || selected == null) return;
+      if(selected==CrowdAction.wait){
+        _releaseIntent();
+        setState((){
+          _routeNodeIds=[];
+          _routeSegments=[];
+          _watchStop(plan,target,id,waitingFor:reachable);
+        });
+      } else if(selected is RoomOption){
+        await navigate(selected.marker,option:selected,preview:previews[selected.marker]);
+      }else{
+        await navigate(target);
+      }
+    } finally {
+      if (mounted) setState(() => _checkingCrowd = false);
+    }
+  }
+
+  Future<void> _drawRoute({Map<String, dynamic>? preview}) async {
     final request = ++_routeRequest;
     if (!_manualStart) {
       if (_map == null || _selectedDestination == null) return;
@@ -323,7 +582,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         _routeError = null;
       });
       try {
-        final data = await MuseumPresenceApi.route(
+        final data = preview ?? await MuseumPresenceApi.route(
           _map!.museumId,
           int.parse(_currentMapId.toString()),
           visitId: widget.visitId,
@@ -402,6 +661,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }
 
   void _selectDestination(IndoorMarker marker) {
+    _releaseIntent();
+    _forgetStop();
     _journeyDestination = null;
     _journeyTargetMapId = null;
     _routeSegments = [];
@@ -425,6 +686,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
   Future<void> _switch(dynamic id) async {
     if (id == _currentMapId) return;
+    _releaseIntent();
     _journeyDestination = null;
     _journeyTargetMapId = null;
     _currentMapId = id;
@@ -439,10 +701,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   Future<void> _search() async {
     final results = <Map>[
-      for (final a in _rows('artifacts')) {...a, 'artifact': true},
+      for (final a in _rows('artifacts'))
+        if (_includeArtifact(a['id'])) {...a, 'artifact': true},
       for (final g in _rows('galleries')) {...g, 'artifact': false},
       if (widget.directory == null)
-        for (final m in _map!.markers.where((m) => m.isActive))
+        for (final m in _map!.markers.where(_visibleMarker))
           {'id': m.id, 'name': m.label, 'marker': m},
     ];
     var query = '';
@@ -1219,6 +1482,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     tooltip: (AppLocalizations.current.isEn ? 'Close' : 'Đóng'),
                     visualDensity: VisualDensity.compact,
                     onPressed: () => setState(() {
+                      _forgetStop();
+                      _releaseIntent();
                       _journeyDestination = null;
                       _journeyTargetMapId = null;
                       _selectedDestination = null;
@@ -1244,7 +1509,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                         borderRadius: BorderRadius.circular(VisitorRadius.lg),
                       ),
                     ),
-                    onPressed: _startDirections,
+                    onPressed: _checkingCrowd ? null : _startDirections,
                     icon: const Icon(Icons.directions_walk_rounded, size: 19),
                     label: Text(
                       (AppLocalizations.current.isEn ? 'Directions to this point' : 'Chỉ đường đến điểm này'),
@@ -1352,6 +1617,28 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               leading: Text(room.number?.toString() ?? '–'),
               title: Text(_rows('galleries').where((g) => g['id'] == room.galleryId)
                   .firstOrNull?['name'] ?? (room.name.isEmpty ? '${en ? "Room" : "Phòng"} #${room.galleryId}' : room.name)),
+              trailing: IconButton(
+                tooltip: en ? 'I am here' : 'Tôi đang ở đây',
+                icon: const Icon(Icons.person_pin_circle_outlined),
+                onPressed: () async {
+                  Navigator.pop(context);
+                  final label = CrowdRouting.roomLabel(map, _rows('galleries'), room.galleryId, en);
+                  try {
+                    await BackendApi.request('museums/${map.museumId}/density/confirm/${map.id}/${room.galleryId}', method: 'POST');
+                    if (!mounted) return;
+                    _confirmedRoom = (id: room.galleryId, time: DateTime.now());
+                    _visitedRooms.add(room.galleryId);
+                    _releaseIntent();
+                    setState(() => _densityVersion++);
+                    ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(
+                      en ? 'Location confirmed · $label' : 'Đã ghi nhận vị trí · $label')));
+                  } catch (_) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(
+                      en ? 'Could not confirm location · $label' : 'Chưa thể ghi nhận vị trí · $label')));
+                    }
+                  }
+                }),
               onTap: () => Navigator.pop(context, room)),
         ])),
       ]),
@@ -1423,10 +1710,19 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }
 
   Future<void> _reloadAfterScan(Map<String, dynamic> location) async {
+    _releaseIntent();
+    if (_savedStop != null && (_savedStop!.gallery == location['galleryId'] ||
+        location['artifactId'] != null && _savedStop!.target.artifactId == location['artifactId'])) {
+      _forgetStop();
+    }
     _locationScanAt = DateTime.tryParse(
       location['confirmedAt']?.toString() ?? '',
     );
     await _loadPublishedMap(scannedPosition: location);
+    if (_tour != null && _savedStop != null &&
+        _selectedDestination?.artifactId == _savedStop!.target.artifactId) {
+      return;
+    }
     if (mounted &&
         _errorMessage == null &&
         _selectedDestination?.nodeId != null) {
@@ -1640,7 +1936,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         ),
         bottom: tour == null && !_tourLoadFailed ? null : PreferredSize(
           preferredSize: const Size.fromHeight(44),
-          child: SizedBox(height: 44, width: double.infinity, child: TextButton.icon(
+          child: Row(children: [
+            Expanded(child: TextButton.icon(
             icon: Icon(_tourLoadFailed ? Icons.refresh : Icons.format_list_numbered),
             onPressed: _tourLoadFailed ? () async {
               await _refreshTour();
@@ -1656,9 +1953,33 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                       : (en ? "Tour stops" : "Các trạm trong tour"))
                     : "${en ? 'Next stop' : 'Trạm tiếp theo'} ${next.order}: ${next.name}"}',
                 maxLines: 1, overflow: TextOverflow.ellipsis),
-          )),
+            )),
+            if (tour != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterChip(
+                  avatar: _tourOnly ? null : const Icon(Icons.filter_alt_outlined, size: 16),
+                  label: Text(en ? 'Tour only' : 'Chỉ trong tour'),
+                  selected: _tourOnly,
+                  onSelected: (_) => _toggleTourFilter(),
+                  selectedColor: AppColors.deepBurgundy,
+                  checkmarkColor: Colors.white,
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    color: _tourOnly ? Colors.white : AppColors.deepBurgundy,
+                  ),
+                ),
+              ),
+          ]),
         ),
         actions: [
+          if (!_isLoading && map != null && map.rooms.isNotEmpty)
+            IconButton(
+              tooltip: en ? 'Visitor density' : 'Mật độ khách',
+              isSelected: _density,
+              selectedIcon: const Icon(Icons.groups, color: AppColors.deepBurgundy),
+              icon: const Icon(Icons.groups_outlined),
+              onPressed: () => setState(() => _density = !_density)),
           if (!_isLoading && map != null && map.rooms.isNotEmpty)
             IconButton(icon: const Icon(Icons.format_list_numbered),
               tooltip: en ? 'Room legend and filter' : 'Chú thích và lọc phòng',
@@ -1674,6 +1995,42 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: _showQrScanner || map == null || (!_density && !_canReturn && !_waiting) ? null :
+        SafeArea(top:false, child: Padding(padding: const EdgeInsets.all(8), child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            if (_waiting && !_canReturn)
+              ListTile(leading:const Icon(Icons.notifications_active_outlined),
+                title:Text(en?'Watching tour stops':'Đang chờ trạm trong tour bớt đông'),
+                subtitle:Text(en?'Keep the map open':'Giữ bản đồ mở để nhận thông báo'),
+                trailing:TextButton(onPressed:()=>setState(_forgetStop),child:Text(en?'Cancel':'Hủy chờ'))),
+            if (_canReturn && _savedStop != null) ...[
+              Text(CrowdRouting.roomLabel(_savedStop!.plan, _rows('galleries'), _savedStop!.gallery, en),
+                textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600, color: AppColors.deepBurgundy)),
+              const SizedBox(height: 4),
+              Text([en ? 'Quieter now' : 'Đã bớt đông', if(_returnEstimate.isNotEmpty)_returnEstimate,
+                if(_waiting) _savedStop!.target.label].join(' · '),
+                textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 8),
+              Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
+                TextButton(onPressed: () => setState(_forgetStop), child: Text(en ? 'Later' : 'Để sau')),
+                FilledButton(onPressed: _resumeStop, child: Text(_waiting?(en?'Directions':'Chỉ đường'):(en ? 'Return' : 'Quay lại'))),
+              ]),
+            ],
+            if (_density) ...[
+            Text(en ? 'Estimated crowd density · Last 10 minutes' : 'Mật độ ước tính trong 10 phút gần nhất',
+              textAlign: TextAlign.center, style: const TextStyle(fontWeight:FontWeight.w600)),
+            if (map.rooms.isEmpty) Text(en ? 'No room boundaries on this floor' : 'Tầng này chưa khoanh vùng phòng')
+            else Wrap(spacing:12, children:[
+              for (final item in densityColors.entries)
+                Row(mainAxisSize:MainAxisSize.min, children:[
+                  Icon(Icons.circle, size:11, color:item.value),
+                  const SizedBox(width:4),
+                  Text(densityLabel(item.key,en)),
+                ]),
+            ]),
+            ],
+          ]))),
       body: _isLoading
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.deepBurgundy),
@@ -1766,6 +2123,14 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                       child: Container(color: Colors.white),
                                     ),
 
+                                  if (_density && map != null && map.rooms.isNotEmpty)
+                                    Positioned.fill(
+                                      child: RoomDensityLayer(
+                                        key: ValueKey((map.id, _densityVersion)),
+                                        map: map,
+                                      ),
+                                    ),
+
                                   // Route Path Painter
                                   Positioned.fill(
                                     child: CustomPaint(
@@ -1778,7 +2143,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                     ),
                                   ),
 
-                                  ..._map!.markers.where((m) => m.isActive).map(
+                                  ..._map!.markers.where(_visibleMarker).map(
                                     (marker) {
                                       final isStart = position?.id == marker.id;
                                       final isSelected =
@@ -1807,7 +2172,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                       );
                                     },
                                   ),
-                                  if (!_showArtifacts && map != null)
+                                  if (!_density && !_showArtifacts && map != null)
                                     for (final room in map.rooms.where((r) => r.number != null))
                                       Positioned(
                                         left: room.labelPoint.dx * map.imageWidth,
@@ -1824,7 +2189,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                   if (_showArtifacts && map != null)
                                     for (final marker in map.markers.where(
                                       (m) =>
-                                          m.isActive &&
+                                          _visibleMarker(m) &&
                                           m.type == 'artifact' &&
                                           m.id != position?.id &&
                                           m.label.trim().isNotEmpty,

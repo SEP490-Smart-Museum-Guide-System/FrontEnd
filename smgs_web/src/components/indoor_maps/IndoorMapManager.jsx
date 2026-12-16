@@ -7,6 +7,7 @@ import { useApp } from '../../context/AppContext';
 import { confirmAppDialog } from '../common/appDialogs';
 import { indoorApi } from '../../services/indoorMapApi';
 import MapCanvas from './MapCanvas';
+import RoomDensity from './RoomDensity';
 import { validOutline, placementIssue } from './roomZones';
 import { hasOverlappingEdge, markerTypes, nodeTypes, removeObject } from './indoorGraph';
 import './indoorMaps.css';
@@ -203,6 +204,7 @@ export default function IndoorMapManager() {
       </> : 'Bảo tàng'}<select aria-label="Bảo tàng" value={museumId} onChange={async e => { if (await discard()) { setDirty(false); setStructure(null); setMap(null); setMaps([]); setFloorId(''); setBuildingId(''); setMode('new'); setError(''); setBusy(!!e.target.value); setMuseumId(e.target.value); } }}><option value="">Chọn bảo tàng</option>{options(museums)}</select></label>
 
       {structure && !structure.floors.length && <p>Vào Cấu trúc bảo tàng để thêm tòa nhà và tầng trước khi tạo sơ đồ.</p>}
+      {structure && currentRole === 'administrator' && <RoomDensity key={museumId} museumId={museumId} galleries={structure.galleries ?? []} />}
       {structure && <div className="indoor-box indoor-management">
         <h2>Quản lý sơ đồ bảo tàng</h2>
         <div className="indoor-row" role="tablist" aria-label="Quản lý sơ đồ bảo tàng">{[['existing', 'Sơ đồ hiện có'], ['new', 'Tạo sơ đồ mới']].map(([value, label]) => <button type="button" role="tab" id={`map-tab-${value}`} aria-controls="map-management-panel" aria-selected={mode === value} key={value} onClick={async () => { if (mode !== value && await discard()) setMode(value); }}>{label}</button>)}</div>

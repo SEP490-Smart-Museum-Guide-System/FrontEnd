@@ -94,7 +94,8 @@ class IndoorRoom {
   final String name;
   final Rect bounds;
   final Offset labelPoint;
-  const IndoorRoom(this.galleryId, this.number, this.name, this.bounds, this.labelPoint);
+  final List<Offset> points;
+  const IndoorRoom(this.galleryId, this.number, this.name, this.bounds, this.labelPoint, this.points);
 
   static IndoorRoom? parse(Map json) {
     final points = [
@@ -127,7 +128,7 @@ class IndoorRoom {
       }
     }
     return IndoorRoom(json['galleryId'], json['roomNumber'], json['galleryName'] ?? '',
-        bounds, Offset(x, y));
+        bounds, Offset(x, y), points);
   }
 }
 

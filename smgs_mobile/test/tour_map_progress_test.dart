@@ -14,6 +14,39 @@ import 'visitor_directory_test.dart'
 import 'widget_test.dart' show host, screenSize;
 
 void main() {
+  testWidgets('tour filter hides unrelated pins and restores them', (tester) async {
+    await screenSize(tester, const Size(390, 844));
+    await http.runWithClient(() async {
+      await tester.pumpWidget(host(const VisitorIndoorMapScreen(mapId: 5)));
+      await frames(tester);
+      final filter = find.text('Chỉ trong tour');
+      expect(filter, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(host(const VisitorIndoorMapScreen(mapId: 5, visitId: 23)));
+      await frames(tester);
+      expect(find.byTooltip('Hiện vật đầu'), findsOneWidget);
+      await tester.tap(filter);
+      await frames(tester);
+      expect(find.byTooltip('Hiện vật đầu'), findsNothing);
+      expect(find.byTooltip('Trống đồng'), findsOneWidget);
+      await tester.tap(filter);
+      await frames(tester);
+      expect(find.byTooltip('Hiện vật đầu'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }, () => MockClient((request) async {
+      if (request.url.path.endsWith('/published')) {
+        return data({...mapJson(), 'imageKey': null});
+      }
+      if (request.url.path.endsWith('/progress')) {
+        return data({
+          'tourId': 1,
+          'stops': [{'artifactId': 11, 'orderNo': 1}],
+        });
+      }
+      return data({});
+    }));
+  });
+
   test('saved order, visited and exempted stops follow the visit response', () {
     final tour = TourMapProgress({
       'nextArtifactId': 90,

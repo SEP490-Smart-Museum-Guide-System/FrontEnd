@@ -501,6 +501,27 @@ test('Studio speech uses edited text and shows retry without pretending to play 
   expect(f.errors).toEqual([]);
 });
 
+test('administrator sets room density and restores the museum default', async ({ page }) => {
+  await fixture(page);
+  let override;
+  const defaults = {medium: 6, high: 11};
+  await page.route('**/api/museums/7/density**', route => {
+    const req = route.request();
+    if (req.method() === 'PUT') override = req.postDataJSON();
+    if (req.method() === 'DELETE') override = null;
+    return route.fulfill({json:{data:{defaults, rooms:[{galleryId:4, count:8, level:'medium', custom:!!override, limits:override || defaults}]}}});
+  });
+  await page.getByRole('button', {name:'Bản đồ trong bảo tàng',exact:true}).click();
+  await page.getByText('Mật độ khách theo phòng').click();
+  await page.getByLabel('Áp dụng cho').selectOption('4');
+  await page.getByLabel('Vừa từ (người)').fill('12');
+  await expect(page.getByText('Lưu riêng cho phòng')).toBeDisabled();
+  await page.getByLabel('Vừa từ (người)').fill('3');
+  await page.getByText('Lưu riêng cho phòng').click();
+  await page.getByText('Dùng lại mặc định').click();
+  await expect(page.getByLabel('Vừa từ (người)')).toHaveValue('6');
+});
+
 test('selecting an existing indoor map opens its editor', async ({ page }) => {
   await fixture(page);
   let draft = { id: 41, floorId: 3, name: 'Sơ đồ kiểm thử', revision: 1, imageKey: 'plan', imageWidth: 600, imageHeight: 400, nodes: [], edges: [],
