@@ -870,6 +870,8 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     final customSeatsVal = _useCustomDigitalSeats ? _parsedComboCustomSeats : null;
 
     final ticketPrice = (selectedOffer['price'] as num?)?.toDouble() ?? 0.0;
+    final offerSeats = _asInt(selectedOffer['seats'], fallback: 1).clamp(1, 1000);
+    final totalAdmissionPeople = _ticketQuantity * offerSeats;
     final ticketSubtotal = ticketPrice * _ticketQuantity;
     final digitalPrice = _useCustomDigitalSeats
         ? (baseUnitPrice * (customSeatsVal ?? 0)).roundToDouble()
@@ -946,7 +948,9 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                         ),
                       ),
                       Text(
-                        isEn ? '/person' : '/người',
+                        offerSeats > 1
+                            ? (isEn ? '/group ($offerSeats)' : '/nhóm $offerSeats người')
+                            : (isEn ? '/person' : '/người'),
                         style: const TextStyle(
                           fontFamily: AppTextStyles.sansFamily,
                           fontSize: 11,
@@ -966,6 +970,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                   children: admissionOffers.map((o) {
                     final active = o['id'] == selectedOffer['id'];
                     final p = (o['price'] as num?)?.toDouble() ?? 0.0;
+                    final oSeats = _asInt(o['seats'], fallback: 1).clamp(1, 1000);
                     return ChoiceChip(
                       selected: active,
                       selectedColor: VisitorColors.surfaceBrand,
@@ -974,14 +979,18 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                         color: active ? AppColors.deepBurgundy : VisitorColors.border,
                       ),
                       label: Text(
-                        '${o['name']} · ${_formatPrice(p)}',
+                        '${o['name']}${oSeats > 1 ? ' ($oSeats ${isEn ? 'guests' : 'người'})' : ''} · ${_formatPrice(p)}',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                           color: active ? AppColors.deepBurgundy : AppColors.darkBrown,
                         ),
                       ),
-                      onSelected: (_) => setState(() => _selectedAdmissionOffer = o),
+                      onSelected: (_) => setState(() {
+                        _selectedAdmissionOffer = o;
+                        final maxQty = (1000 ~/ oSeats).clamp(1, 99);
+                        if (_ticketQuantity > maxQty) _ticketQuantity = maxQty;
+                      }),
                     );
                   }).toList(),
                 ),
@@ -1085,7 +1094,9 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                                   ),
                                 ),
                                 Text(
-                                  isEn ? 'guests' : 'khách',
+                                  offerSeats > 1
+                                      ? (isEn ? 'packs' : 'vé nhóm')
+                                      : (isEn ? 'guests' : 'khách'),
                                   style: const TextStyle(
                                     fontFamily: AppTextStyles.sansFamily,
                                     fontSize: 10,
@@ -1101,7 +1112,8 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                             padding: EdgeInsets.zero,
                             color: AppColors.deepBurgundy,
-                            onPressed: _ticketQuantity < 99
+                            onPressed: _ticketQuantity < 99 &&
+                                    (_ticketQuantity + 1) * offerSeats <= 1000
                                 ? () => setState(() => _ticketQuantity++)
                                 : null,
                           ),
@@ -1111,14 +1123,14 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                   ],
                 ),
               ),
-              if (_ticketQuantity > 1) ...[
+              if (_ticketQuantity > 1 || offerSeats > 1) ...[
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Text(
                     isEn
-                        ? 'Tickets: ${_formatPrice(ticketSubtotal)} VND'
-                        : 'Tiền vé: ${_formatPrice(ticketSubtotal)} VND',
+                        ? 'Admission ($totalAdmissionPeople guests): ${_formatPrice(ticketSubtotal)} VND'
+                        : 'Vé cổng ($totalAdmissionPeople người): ${_formatPrice(ticketSubtotal)} VND',
                     style: const TextStyle(
                       fontFamily: AppTextStyles.sansFamily,
                       fontSize: 12,
@@ -1907,15 +1919,20 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
           (hasDigitals ? _loadedDigitalProducts.first : null);
       final customSeatsVal = _useCustomDigitalSeats ? _parsedComboCustomSeats : null;
       final ticketPrice = (selectedOffer['price'] as num?)?.toDouble() ?? 0.0;
+      final offerSeats = _asInt(selectedOffer['seats'], fallback: 1).clamp(1, 1000);
+      final totalPeople = _ticketQuantity * offerSeats;
       final digitalPrice = _useCustomDigitalSeats
           ? (baseUnitPrice * (customSeatsVal ?? 0)).roundToDouble()
           : (selectedDigital?['price'] as num?)?.toDouble() ?? 0.0;
       final totalAmount = (ticketPrice * _ticketQuantity) +
           (_includeDigitalPackage && hasDigitals ? digitalPrice : 0.0);
 
+      final ticketSummary = offerSeats > 1
+          ? (isEn ? 'Group × $_ticketQuantity ($totalPeople guests)' : '$_ticketQuantity vé nhóm ($totalPeople người)')
+          : (isEn ? 'Tickets × $_ticketQuantity' : '$_ticketQuantity vé cổng');
       summaryLabel = isEn
-          ? 'Tickets × $_ticketQuantity${_includeDigitalPackage && hasDigitals ? (_useCustomDigitalSeats ? ' + Pass (${customSeatsVal ?? 0})' : ' + ${selectedDigital?['name'] ?? 'Pass'}') : ''}'
-          : '$_ticketQuantity vé cổng${_includeDigitalPackage && hasDigitals ? (_useCustomDigitalSeats ? ' + Gói số (${customSeatsVal ?? 0} ng)' : ' + ${selectedDigital?['name'] ?? 'Gói số'}') : ''}';
+          ? '$ticketSummary${_includeDigitalPackage && hasDigitals ? (_useCustomDigitalSeats ? ' + Pass (${customSeatsVal ?? 0})' : ' + ${selectedDigital?['name'] ?? 'Pass'}') : ''}'
+          : '$ticketSummary${_includeDigitalPackage && hasDigitals ? (_useCustomDigitalSeats ? ' + Gói số (${customSeatsVal ?? 0} ng)' : ' + ${selectedDigital?['name'] ?? 'Gói số'}') : ''}';
       priceText = '${_formatPrice(totalAmount)} VND';
       buttonLabel = isEn ? 'Book tickets' : 'Đặt vé ngay';
       onSubmit = () {

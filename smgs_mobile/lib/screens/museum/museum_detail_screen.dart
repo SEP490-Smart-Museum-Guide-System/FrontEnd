@@ -378,9 +378,11 @@ class _MuseumDetailScreenState extends State<MuseumDetailScreen> {
                                         borderRadius: BorderRadius.circular(6),
                                         border: Border.all(color: _burgundy.withValues(alpha: 0.3)),
                                       ),
-                                      child: const Text(
-                                        '🎟️ Vé vào cổng',
-                                        style: TextStyle(
+                                      child: Text(
+                                        ((a['seats'] as num?)?.toInt() ?? 1) > 1
+                                            ? '🎟️ Vé nhóm · ${(a['seats'] as num).toInt()} người'
+                                            : '🎟️ Vé vào cổng',
+                                        style: const TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold,
                                           color: _burgundy,

@@ -79,7 +79,7 @@ function MuseumCommerce({ museumId, isMuseumStaff = false }) {
   return <><div className="business-toolbar section-tabs" aria-label="Các mục dịch vụ">{visibleTabs.map(([id, name]) => <button className={`section-tab ${activeTab === id ? 'is-active' : ''}`} aria-pressed={activeTab === id} key={id} onClick={() => setTab(id)}>{name}</button>)}<button className="btn btn-secondary" onClick={refresh}>Tải lại</button></div>
     <ErrorNotice>{action.error}</ErrorNotice>{activeTab === 'revenue' ? <Revenue key={`revenue:${museumId}:${reloadNonce}`} museumId={museumId} /> : activeTab === 'visits' ? <VisitReport key={`visits:${museumId}:${reloadNonce}`} museumId={museumId} /> : <LoadState resource={data}>
     {activeTab === 'orders' && <><input className="form-input" aria-label="Tìm đơn hàng" placeholder="Tìm mã đơn, người mua, gói dịch vụ" value={query} onChange={e => setQuery(e.target.value)} /><div className="business-list">{data.data[2].filter(o => `${o.id} ${o.buyerName} ${o.productName}`.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))).map(o => <article key={o.id} className="card business-card"><h3>{o.productName}</h3><p>{o.buyerName} · {money(o.amount, o.currency)}</p><p>{statusLabels[o.status] || o.status} · {new Date(o.createdAt).toLocaleString('vi-VN')}</p><p className="business-muted">Mã đơn: {o.id}</p><button className="btn btn-secondary" onClick={() => setOrderId(o.id)}>Chi tiết đơn hàng</button></article>)}{!data.data[2].length && <Empty>Chưa có đơn hàng.</Empty>}</div></>}
-    {activeTab === 'admissions' && <><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}><p className="business-muted" style={{ margin: 0 }}>Cấu hình vé vào cổng bán theo lượt/người cho khách tham quan tại bảo tàng.</p><button className="btn btn-primary" onClick={() => setModal({ type: 'admission' })}>Thêm loại vé vào cổng</button></div><div className="business-grid">{(data.data[3] || []).map(a => <article key={a.id} className="card business-card"><h3>{a.name}</h3><p style={{ fontWeight: 700, color: 'var(--color-primary, #6d3032)', fontSize: '1.2rem', margin: '0.25rem 0' }}>{money(a.price, 'VND')} / người</p><p><span className={`badge badge-${a.isActive ? 'success' : 'secondary'}`}>{a.isActive ? 'Đang mở bán' : 'Tạm ẩn'}</span></p><p className="business-muted">Mã cấu hình vé: #{a.id}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'admission', value: a })}>Chỉnh sửa vé</button></article>)}</div>{!(data.data[3] || []).length && <Empty>Chưa có cấu hình vé vào cổng.</Empty>}</>}
+    {activeTab === 'admissions' && <><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}><p className="business-muted" style={{ margin: 0 }}>Cấu hình vé vào cổng cá nhân và vé nhóm theo số người cho khách tham quan tại bảo tàng.</p><button className="btn btn-primary" onClick={() => setModal({ type: 'admission' })}>Thêm loại vé vào cổng</button></div><div className="business-grid">{(data.data[3] || []).map(a => { const seats = Math.max(1, Number(a.seats) || 1); const isGroup = seats > 1; return <article key={a.id} className="card business-card"><h3>{a.name}</h3><p style={{ margin: '0.2rem 0' }}><span className={`badge badge-${isGroup ? 'info' : 'secondary'}`}>{isGroup ? `Vé nhóm · ${seats} người` : 'Vé cá nhân · 1 người'}</span></p><p style={{ fontWeight: 700, color: 'var(--color-primary, #6d3032)', fontSize: '1.2rem', margin: '0.25rem 0' }}>{money(a.price, a.currency || 'VND')} / {isGroup ? `nhóm ${seats} người` : 'người'}</p>{isGroup && <p className="business-muted" style={{ margin: '0 0 0.25rem 0' }}>≈ {money(Math.round(a.price / seats), a.currency || 'VND')} / người</p>}<p><span className={`badge badge-${a.isActive ? 'success' : 'secondary'}`}>{a.isActive ? 'Đang mở bán' : 'Tạm ẩn'}</span></p><p className="business-muted">Mã cấu hình vé: #{a.id}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'admission', value: a })}>Chỉnh sửa vé</button></article>; })}</div>{!(data.data[3] || []).length && <Empty>Chưa có cấu hình vé vào cổng.</Empty>}</>}
     {activeTab === 'products' && <><button className="btn btn-primary" onClick={() => setModal({ type: 'product' })}>Thêm gói dịch vụ</button><div className="business-grid">{data.data[1].map(p => <article key={p.id} className="card business-card"><h3>{p.name}</h3><p>{money(p.price, p.currency)} · {p.seats} người</p><p>{p.validityHours ? `${p.validityHours} giờ tính từ ngày tham quan` : 'Chưa cấu hình thời hạn mua'}</p><p>{p.isActive ? 'Đang bán' : 'Tạm ẩn'}</p><p>{p.resourceIds.map(id => data.data[0].find(r => r.id === id)?.name || `Nội dung #${id}`).join(', ')}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'product', value: p })}>Chỉnh sửa</button></article>)}</div>{!data.data[1].length && <Empty>Chưa có gói dịch vụ.</Empty>}</>}
     {activeTab === 'resources' && <><button className="btn btn-primary" onClick={() => setModal({ type: 'resource' })}>Thêm nội dung / quyền</button><div className="business-list">{data.data[0].map(r => <article key={r.id} className="card business-card"><h3>{r.name}</h3><p>Nội dung số · {r.accessLevel === 'premium' ? 'Trả phí' : 'Miễn phí'}</p><p>{artifacts.find(a => a.id === r.artifactId)?.name || r.scopeReference || 'Toàn phạm vi dịch vụ'}</p><button className="btn btn-secondary" onClick={() => setModal({ type: 'resource', value: r })}>Chỉnh sửa</button></article>)}</div>{!data.data[0].length && <Empty>Chưa có nội dung / quyền.</Empty>}</>}
     </LoadState>}
@@ -101,6 +101,7 @@ function CommerceForm({ modal, museumId, resources, artifacts, onClose, onSaved 
     price: r?.price ?? '',
     currency: r?.currency || 'VND',
     seats: r?.seats ?? 1,
+    admissionGroup: (Number(r?.seats) || 1) > 1,
     validityHours: r?.validityHours ?? '',
     isActive: r?.isActive ?? true,
     resourceIds: r?.resourceIds || []
@@ -114,13 +115,20 @@ function CommerceForm({ modal, museumId, resources, artifacts, onClose, onSaved 
         showToast('Vui lòng nhập tên loại vé vào cổng.', 'warning');
         return;
       }
-      if (form.price === '' || Number(form.price) < 0) {
-        showToast('Đơn giá vé vào cổng phải lớn hơn hoặc bằng 0 đ.', 'warning');
+      const priceNum = Number(form.price);
+      if (form.price === '' || !Number.isFinite(priceNum) || priceNum < 1) {
+        showToast('Giá vé vào cổng phải lớn hơn hoặc bằng 1 VND.', 'warning');
+        return;
+      }
+      const seatsNum = form.admissionGroup ? Number(form.seats) : 1;
+      if (form.admissionGroup && (!Number.isInteger(seatsNum) || seatsNum < 2 || seatsNum > 1000)) {
+        showToast('Vé nhóm phải có số người nguyên từ 2 đến 1000.', 'warning');
         return;
       }
       const body = {
         name: form.name.trim(),
-        price: Number(form.price),
+        price: Math.round(priceNum),
+        seats: seatsNum,
         isActive: Boolean(form.isActive)
       };
       await action.run(() => backend(`commerce/museums/${museumId}/admission-offers${r ? `/${r.id}` : ''}`, {
@@ -149,8 +157,41 @@ function CommerceForm({ modal, museumId, resources, artifacts, onClose, onSaved 
         <Field label="Tên"><input className="form-input" required maxLength={200} placeholder={admission ? "Ví dụ: Vé tham quan tiêu chuẩn, Vé người lớn..." : "Tên dịch vụ"} value={form.name} onChange={e => change('name', e.target.value)} /></Field>
         {admission ? (
           <>
-            <Field label="Loại hình"><input className="form-input" disabled value="Vé vào cổng bảo tàng (Admission)" /></Field>
-            <Field label="Đơn giá mỗi người (VND)"><input className="form-input" type="number" min="0" max="999999999999" step="1000" required value={form.price} onChange={e => change('price', e.target.value)} /></Field>
+            <Field label="Phân loại vé vào cổng">
+              <select
+                className="form-select"
+                value={form.admissionGroup ? 'group' : 'single'}
+                onChange={e => {
+                  const isGroup = e.target.value === 'group';
+                  setForm(p => ({ ...p, admissionGroup: isGroup, seats: isGroup ? Math.max(2, Number(p.seats) > 1 ? Number(p.seats) : 5) : 1 }));
+                }}
+              >
+                <option value="single">Vé cá nhân (1 người / vé)</option>
+                <option value="group">Vé nhóm (nhiều người / vé)</option>
+              </select>
+            </Field>
+            {form.admissionGroup && (
+              <Field label="Số người trong 1 vé nhóm">
+                <input
+                  className="form-input"
+                  type="number"
+                  min={2}
+                  max={1000}
+                  step={1}
+                  required
+                  value={form.seats}
+                  onChange={e => change('seats', e.target.value === '' ? '' : Number(e.target.value))}
+                />
+              </Field>
+            )}
+            <Field label={form.admissionGroup ? `Giá trọn gói 1 vé nhóm (${form.seats || '?'} người) (VND)` : 'Đơn giá mỗi người (VND)'}>
+              <input className="form-input" type="number" min="1" max="999999999" step="1000" required value={form.price} onChange={e => change('price', e.target.value)} />
+            </Field>
+            {form.admissionGroup && Number(form.seats) >= 2 && Number(form.price) > 0 && (
+              <p className="business-muted" style={{ marginTop: '-0.5rem', marginBottom: '0.75rem' }}>
+                Quy đổi: ≈ {money(Math.round(Number(form.price) / Number(form.seats)), 'VND')} / người · Khi khách mua 1 vé nhóm, mã QR sẽ cấp {form.seats} lượt check-in vào cổng.
+              </p>
+            )}
             <label className="business-check"><input type="checkbox" checked={form.isActive} onChange={e => change('isActive', e.target.checked)} /><span>Mở bán vé này trên ứng dụng</span></label>
           </>
         ) : (
