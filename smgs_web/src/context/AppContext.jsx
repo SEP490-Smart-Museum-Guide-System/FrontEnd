@@ -249,10 +249,13 @@ function DataProvider({ children, session, login, endSession }) {
     if (['administrator', 'systemStaff'].includes(currentRole)) load('reviews', async () => (await allPages('feedbacks', options)).map(r => reviewView(r, museums)), setReviews);
     else if (currentRole === 'museumStaff' && currentMuseum) load('reviews', async () => (await allPages(`feedbacks/museum/${currentMuseum.id}`, options)).map(r => reviewView(r, museums)), setReviews);
     if (['administrator', 'museumStaff'].includes(currentRole) && museumIds.length) {
-      load('transactions', async () => (await Promise.all(museumIds.map(id => allPages(`commerce/museums/${id}/orders`, options)))).flat().map(o => ({
-        ...o, userName: o.buyerName, userEmail: o.buyerDetails?.email || '', packageName: o.productName,
-        museumCode: String(o.museumId), timestamp: o.createdAt, paymentMethod: 'Chưa có dữ liệu', status: o.status === 'paid' ? 'completed' : o.status,
-      })), setTransactions);
+      load('transactions', async () => (await Promise.all(museumIds.map(id => allPages(`commerce/museums/${id}/orders`, options))))
+        .flat()
+        .sort((a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0))
+        .map(o => ({
+          ...o, userName: o.buyerName, userEmail: o.buyerDetails?.email || '', packageName: o.productName,
+          museumCode: String(o.museumId), timestamp: o.createdAt, paymentMethod: 'Chưa có dữ liệu', status: o.status === 'paid' ? 'completed' : o.status,
+        })), setTransactions);
       load('passPackages', async () => (await Promise.all(museumIds.map(id => backend(`commerce/museums/${id}/products/manage`, options)))).flat().map(p => ({
         ...p, durationDays: p.validityHours ? p.validityHours / 24 : null, features: [], activePassesCount: null,
       })), setPassPackages);

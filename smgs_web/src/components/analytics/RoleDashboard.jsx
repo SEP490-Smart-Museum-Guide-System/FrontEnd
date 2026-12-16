@@ -8,7 +8,39 @@ import {
 } from 'lucide-react';
 
 const formatNumber = value => new Intl.NumberFormat('vi-VN').format(value ?? 0);
-const formatMoney = value => `${formatNumber(value)} đ`;
+
+function formatViDateTime(value) {
+  if (!value) return '';
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return String(value);
+  return dt.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  });
+}
+
+function describeOrderBadge(item) {
+  const st = String(item.status || '').toLowerCase();
+  const amountText = `${formatNumber(item.amount)} ${item.currency || 'VND'}`.trim();
+  const refunded = Number(item.refundedAmount || 0);
+  const wasPaid = Boolean(item.paidAt) || st === 'completed' || st === 'paid';
+  if (st === 'completed' || st === 'paid') {
+    return {
+      badge: refunded > 0 ? `${amountText} · Hoàn một phần` : `${amountText} · Đã thanh toán`,
+      status: 'approved'
+    };
+  }
+  if (st === 'cancelled' || st === 'refunded') {
+    return wasPaid || refunded > 0
+      ? { badge: `${amountText} · Đã hoàn / hủy`, status: 'refunded' }
+      : { badge: `${amountText} · Đã hủy`, status: 'inactive' };
+  }
+  return { badge: `${amountText} · Chờ thanh toán`, status: 'pending' };
+}
 
 export default function RoleDashboard({ onNavigate }) {
   const {
@@ -17,16 +49,19 @@ export default function RoleDashboard({ onNavigate }) {
   } = useApp();
 
   const museumQueue = curationQueue.filter(item => String(item.museumId ?? artifacts.find(artifact => artifact.id === item.targetArtifactId)?.museumId) === String(currentMuseum?.id));
-  const pending = curationQueue.filter(item => item.status === 'pending_review');
   const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
   const museumTours = tours.filter(item => item.museumId === currentMuseum?.id);
   const museumReviews = reviews.filter(item => !item.hidden && (item.museumId != null && currentMuseum?.id != null ? Number(item.museumId) === Number(currentMuseum.id) : item.museumName === currentMuseum?.name));
-  const [period] = useState(() => { const end = new Date(); return { from: new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1)).toISOString(), to: end.toISOString() }; });
-  const revenueIds = currentRole === 'administrator' ? museums.filter(m => m.isActive).map(m => m.id) : currentRole === 'museumStaff' && currentMuseum ? [currentMuseum.id] : [];
+  const [period] = useState(() => {
+    const end = new Date();
+    const start = new Date(end.getTime() - 364 * 86400000);
+    return { from: start.toISOString(), to: end.toISOString() };
+  });
+  const revenueIds = currentRole === 'administrator' ? museums.map(m => m.id) : currentRole === 'museumStaff' && currentMuseum ? [currentMuseum.id] : [];
   const revenueData = useData(`dashboard-revenue:${currentRole}:${revenueIds.join(',')}`, async signal => (await Promise.all(revenueIds.map(id => backend(`commerce/museums/${id}/revenue?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`, { signal })))).flat(), []);
   const currencyTotals = new Map();
-  for (const row of revenueData.data) currencyTotals.set(row.currency, (currencyTotals.get(row.currency) || 0) + row.revenue);
-  const fallbackRevenueText = revenueData.busy ? '…' : revenueData.error ? 'Chưa tải được' : !currencyTotals.size ? 'Chưa phát sinh' : [...currencyTotals].map(([currency, value]) => `${formatNumber(value)} ${currency}`).join(' · ');
+  for (const row of revenueData.data) currencyTotals.set(row.currency, (currencyTotals.get(row.currency) || 0) + (row.netRevenue ?? row.revenue ?? 0));
+  const fallbackRevenueText = revenueData.busy ? '…' : revenueData.error ? 'Chưa tải được' : !currencyTotals.size ? '0 VND' : [...currencyTotals].map(([currency, value]) => `${formatNumber(value)} ${currency}`).join(' · ');
   const openCases = systemCases.filter(item => item.status !== 'resolved' && item.status !== 'closed');
 
   // Connect to the Backend 25/11 Dashboard APIs
@@ -47,30 +82,72 @@ export default function RoleDashboard({ onNavigate }) {
     null
   );
   const d = dashboardState.data;
+  const museumNameById = new Map(museums.map(m => [String(m.id), m.name]));
+  const sortedTransactions = [...transactions].sort(
+    (a, b) => (Date.parse(b.timestamp || b.createdAt || '') || 0) - (Date.parse(a.timestamp || a.createdAt || '') || 0)
+  );
+  const adminMuseumRevenues = (() => {
+    const apiRows = Array.isArray(d?.commerce?.topMuseumsByRevenue) ? d.commerce.topMuseumsByRevenue : [];
+    const seenIds = new Set(apiRows.map(r => String(r.museumId)));
+    const combined = apiRows.map(r => ({
+      key: `${r.museumId}:${r.currency || 'VND'}`,
+      museumName: r.museumName || museumNameById.get(String(r.museumId)) || `Bảo tàng #${r.museumId}`,
+      currency: r.currency || 'VND',
+      grossRevenue: r.grossRevenue ?? 0,
+      refundedAmount: r.refundedAmount ?? 0,
+      netRevenue: r.netRevenue ?? 0
+    }));
+    for (const m of museums) {
+      if (!seenIds.has(String(m.id))) {
+        combined.push({
+          key: `${m.id}:VND`,
+          museumName: m.name,
+          currency: 'VND',
+          grossRevenue: 0,
+          refundedAmount: 0,
+          netRevenue: 0
+        });
+      }
+    }
+    return combined.sort((a, b) => b.netRevenue - a.netRevenue);
+  })();
+
+  const museumStaffRevNote = (() => {
+    const list = d?.commerce?.revenueByCurrency;
+    if (Array.isArray(list) && list.length === 1 && (list[0].grossRevenue > 0 || list[0].refundedAmount > 0)) {
+      return `Tổng thu ${formatNumber(list[0].grossRevenue)} · Hoàn trả ${formatNumber(list[0].refundedAmount)}`;
+    }
+    return '';
+  })();
 
   const config = currentRole === 'administrator' ? {
     eyebrow: 'Quản trị toàn hệ thống',
     title: 'Tổng quan hệ thống',
-    description: 'Theo dõi tài khoản, bảo tàng và giao dịch theo số liệu thời gian thực.',
+    description: 'Tổng hợp số liệu tài khoản, bảo tàng, hiện vật và doanh thu thực thu toàn hệ thống.',
     primary: ['Quản lý người dùng', 'users'],
     secondary: ['Xem giao dịch', 'transactions'],
     metrics: [
-      [Users, formatNumber(d?.overview?.totalUsers ?? users.length), 'Tài khoản', d?.overview ? `${d.overview.activeUsers} đang kích hoạt` : 'Toàn hệ thống', 'burgundy'],
-      [Building2, formatNumber(d?.overview?.totalMuseums ?? museums.length), 'Bảo tàng', d?.overview ? `${d.overview.activeMuseums} đang mở cửa` : 'Đang kết nối', 'gold'],
-      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : 'Chưa phát sinh') : fallbackRevenueText, 'Doanh thu ròng', d?.commerce ? `${d.commerce.totalPaidOrders || 0} đơn thanh toán` : 'Theo báo cáo máy chủ · UTC', 'green'],
-      [Sparkles, d?.engagement ? `${d.engagement.chatbotSupportRatePercent}%` : formatNumber(pending.length), d?.engagement ? 'Hỗ trợ AI thành công' : 'Chờ kiểm duyệt', d?.engagement ? `${d.engagement.supportedChatbotAnswers}/${d.engagement.totalChatbotQuestions} câu hỏi` : 'Nội dung chưa xuất bản', 'blue']
+      [Users, formatNumber(d?.overview?.totalUsers ?? users.length), 'Tài khoản', '', 'burgundy'],
+      [Building2, formatNumber(d?.overview?.totalMuseums ?? museums.length), 'Bảo tàng', '', 'gold'],
+      [Layers, formatNumber(d?.overview?.totalArtifacts ?? artifacts.length), 'Hiện vật', '', 'blue'],
+      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : '0 VND') : fallbackRevenueText, 'Tổng doanh thu thực thu', '', 'green']
     ],
-    listTitle: 'Giao dịch gần đây',
-    listAction: ['Xem tất cả giao dịch', 'transactions'],
-    rows: transactions.slice(0, 5).map(item => ({
-      title: item.packageName,
-      subtitle: `${item.userName} · ${item.timestamp}`,
-      badge: `${formatNumber(item.amount)} ${item.currency || ''}`,
-      status: item.status === 'completed' ? 'approved' : item.status === 'refunded' ? 'refunded' : 'pending'
-    })),
-    asideTitle: 'Việc cần theo dõi',
-    asideText: d ? `Hệ thống có ${d.overview?.totalArtifacts || 0} hiện vật, ${d.engagement?.totalVisits || 0} lượt tham quan và ${d.supportAndFeedback?.totalComplaints || 0} khiếu nại đã tiếp nhận.` : `${pending.length} nội dung chờ duyệt và ${transactions.filter(item => item.status === 'pending').length} giao dịch đang xử lý.`,
-    asideAction: ['Mở kho hiện vật', 'artifacts']
+    listTitle: 'Đơn hàng mới nhất',
+    listAction: ['Xem tất cả đơn hàng', 'transactions'],
+    rows: sortedTransactions.slice(0, 5).map(item => {
+      const { badge, status } = describeOrderBadge(item);
+      const museumLabel = museumNameById.get(String(item.museumId ?? item.museumCode ?? '')) || '';
+      const timeLabel = formatViDateTime(item.timestamp || item.createdAt);
+      return {
+        title: item.packageName,
+        subtitle: [item.userName || 'Khách tham quan', museumLabel, timeLabel].filter(Boolean).join(' · '),
+        badge,
+        status
+      };
+    }),
+    asideTitle: 'Doanh thu theo bảo tàng',
+    asideText: 'Đối soát doanh thu thực thu của từng bảo tàng trong hệ thống.',
+    asideAction: ['Mở báo cáo doanh thu', 'transactions']
   } : currentRole === 'systemStaff' ? {
     eyebrow: 'Vận hành toàn hệ thống',
     title: 'Hỗ trợ khách, giữ hệ thống thông suốt',
@@ -133,9 +210,16 @@ export default function RoleDashboard({ onNavigate }) {
     secondary: ['Xưởng nội dung AI', 'ai_studio'],
     metrics: [
       [Layers, formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length), 'Hiện vật', `${d?.catalog?.premiumArtifacts || 0} hiện vật cao cấp`, 'burgundy'],
-      [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', `${d?.visitsAndEngagement?.totalVisits || 0} lượt tham quan · ${d?.visitsAndEngagement?.completedVisits || 0} hoàn thành`, 'green'],
+      [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', (() => {
+        const ve = d?.visitsAndEngagement;
+        if (!ve) return '0 lượt hành trình';
+        const guidedTotal = ve.guidedVisits ?? ve.totalVisits ?? 0;
+        const hasGuidedDone = ve.curatedCompletedVisits !== undefined || ve.personalizedCompletedVisits !== undefined;
+        const guidedDone = hasGuidedDone ? (ve.curatedCompletedVisits || 0) + (ve.personalizedCompletedVisits || 0) : (ve.completedVisits || 0);
+        return `${guidedTotal} lượt hành trình · ${guidedDone} hoàn thành`;
+      })(), 'green'],
       [Sparkles, formatNumber(d?.visitsAndEngagement?.totalChatbotQuestions ?? 0), 'Câu hỏi AI tại chỗ', `${d?.visitsAndEngagement?.supportedChatbotAnswers || 0} trả lời tốt`, 'gold'],
-      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : 'Chưa phát sinh') : fallbackRevenueText, 'Doanh thu bảo tàng', `${d?.commerce?.totalPaidOrders || 0} đơn đã thanh toán`, 'blue']
+      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : '0 VND') : fallbackRevenueText, 'Doanh thu thực thu', museumStaffRevNote, 'blue']
     ],
     listTitle: d?.visitsAndEngagement?.topScannedArtifacts?.length ? 'Top hiện vật quét nhiều nhất' : 'Hiện vật đang quản lý',
     listAction: ['Xem kho hiện vật', 'artifacts'],
@@ -157,22 +241,21 @@ export default function RoleDashboard({ onNavigate }) {
     asideText: (() => {
       if (!d) return `${museumTours.length} tour và ${museumReviews.length} phản hồi tại bảo tàng. Theo dõi phản hồi của Giám tuyển cho các nội dung đã đệ trình.`;
       const ve = d.visitsAndEngagement || {};
-      const total = ve.totalVisits || 0;
-      const completed = ve.completedVisits || 0;
       const hasBreakdown = ve.curatedCompletedVisits !== undefined || ve.personalizedCompletedVisits !== undefined;
       const curated = ve.curatedCompletedVisits || 0;
       const personalized = ve.personalizedCompletedVisits || 0;
-      const other = Math.max(0, completed - curated - personalized);
+      const total = ve.guidedVisits ?? ve.totalVisits ?? 0;
+      const completed = hasBreakdown ? curated + personalized : (ve.completedVisits || 0);
+      const ratePct = total > 0 ? Number(((completed / total) * 100).toFixed(1)) : 0;
       const breakdownParts = [];
       if (hasBreakdown && completed > 0) {
-        if (curated > 0) breakdownParts.push(`${curated} tuyến chuẩn`);
+        if (curated > 0) breakdownParts.push(`${curated} tuyến có sẵn`);
         if (personalized > 0) breakdownParts.push(`${personalized} lộ trình AI`);
-        if (other > 0) breakdownParts.push(`${other} lượt khác`);
       }
       const detail = total > 0
-        ? ` (${completed}/${total} lượt${breakdownParts.length ? ` — ${breakdownParts.join(', ')}` : ''})`
+        ? ` (${completed}/${total} lượt hành trình${breakdownParts.length ? ` — ${breakdownParts.join(', ')}` : ''})`
         : '';
-      return `Bảo tàng có ${d.catalog?.publishedIndoorMapsCount || 0} sơ đồ tầng đã xuất bản. Tỷ lệ khách hoàn tất lộ trình đạt ${ve.completionRatePercent || 0}%${detail}.`;
+      return `Bảo tàng có ${d.catalog?.publishedIndoorMapsCount || 0} sơ đồ tầng đã xuất bản. Tỷ lệ khách hoàn tất hành trình đạt ${ratePct}%${detail}.`;
     })(),
     asideAction: ['Xem trạng thái đệ trình', 'submission_status']
   };
@@ -203,7 +286,7 @@ export default function RoleDashboard({ onNavigate }) {
         {config.metrics.map(([Icon, value, label, note, tone]) => (
           <div className={`stat-card stat-card-${tone}`} key={label}>
             <div className="stat-icon-wrapper"><Icon size={24} /></div>
-            <div><div className="stat-value">{value}</div><div className="stat-label">{label}</div><small>{note}</small></div>
+            <div><div className="stat-value">{value}</div><div className="stat-label">{label}</div>{note ? <small>{note}</small> : null}</div>
           </div>
         ))}
       </div>
@@ -222,15 +305,33 @@ export default function RoleDashboard({ onNavigate }) {
                 <div><strong>{row.title}</strong><small>{row.subtitle}</small></div>
                 <span className={`badge-status badge-${row.status}`}>{row.badge}</span>
               </div>
-            )) : currentRole === 'administrator' ? <div className="admin-empty"><FileText size={24} /><strong>Chưa có giao dịch</strong><small>Giao dịch mới sẽ xuất hiện tại đây.</small></div> : <div className="role-dashboard-row">Chưa có nội dung trong mục này.</div>}
+            )) : currentRole === 'administrator' ? <div className="admin-empty"><FileText size={24} /><strong>Chưa có đơn hàng</strong><small>Đơn hàng mới sẽ xuất hiện tại đây.</small></div> : <div className="role-dashboard-row">Chưa có nội dung trong mục này.</div>}
           </div>
         </section>
         <aside className="card role-dashboard-aside">
           <ShieldCheck size={24} color="var(--color-burgundy-700)" />
           <h2 className="card-title">{config.asideTitle}</h2>
-          {currentRole === 'administrator' && d ? <dl className="admin-watch">
-            {[[d.overview?.totalArtifacts, 'Hiện vật trong hệ thống'], [d.engagement?.totalVisits, 'Lượt tham quan'], [d.engagement?.completedVisits, 'Lượt hoàn thành lộ trình'], [d.supportAndFeedback?.totalComplaints, 'Khiếu nại đã tiếp nhận']].map(([value, label]) => <div key={label}><dt>{label}</dt><dd>{value ?? 0}</dd></div>)}
-          </dl> : <p>{config.asideText}</p>}
+          {currentRole === 'administrator' ? (
+            adminMuseumRevenues.length ? (
+              <div className="role-dashboard-list" style={{ gap: '8px' }}>
+                {adminMuseumRevenues.map(item => (
+                  <div className="role-dashboard-row" key={item.key} style={{ padding: '12px 14px' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <strong>{item.museumName}</strong>
+                      <small>
+                        {item.grossRevenue > 0 || item.refundedAmount > 0
+                          ? `Tổng thu: ${formatNumber(item.grossRevenue)} · Đã hoàn: ${formatNumber(item.refundedAmount)} ${item.currency}`
+                          : 'Chưa phát sinh giao dịch'}
+                      </small>
+                    </div>
+                    <strong style={{ color: 'var(--color-burgundy-700, #6b2d2f)', whiteSpace: 'nowrap', fontSize: '0.95rem' }}>
+                      {formatNumber(item.netRevenue)} {item.currency}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            ) : <p>{config.asideText}</p>
+          ) : <p>{config.asideText}</p>}
           <button type="button" className="btn btn-secondary" onClick={() => onNavigate(config.asideAction[1])}>
             {config.asideAction[0]} <ArrowRight size={16} />
           </button>
