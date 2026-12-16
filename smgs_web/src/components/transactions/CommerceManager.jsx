@@ -353,6 +353,8 @@ async function downloadCsvReport(museumId, payload) {
   };
 }
 
+const SOURCE_ORDERS_PAGE_SIZE = 10;
+
 function Revenue({ museumId }) {
   const { showToast } = useApp();
   const todayVn = todayVnIso();
@@ -362,6 +364,7 @@ function Revenue({ museumId }) {
   const [to, setTo] = useState(todayVn);
   const [range, setRange] = useState({ from: allTimeStartVn, to: todayVn });
   const [selectedCurrency, setSelectedCurrency] = useState(null);
+  const [sourcePage, setSourcePage] = useState(1);
   const [exporting, setExporting] = useState(false);
 
   const { fromUtc, endUtc } = toVnUtcBounds(range.from, range.to);
@@ -379,6 +382,7 @@ function Revenue({ museumId }) {
     setTo(preset.to);
     setRange({ from: preset.from, to: preset.to });
     setSelectedCurrency(null);
+    setSourcePage(1);
   };
 
   const report = useData(
@@ -388,9 +392,9 @@ function Revenue({ museumId }) {
   );
 
   const sourceOrders = useData(
-    `revenue-orders:${museumId}:${range.from}:${range.to}:${selectedCurrency || 'none'}`,
+    `revenue-orders:${museumId}:${range.from}:${range.to}:${selectedCurrency || 'none'}:${sourcePage}`,
     signal => selectedCurrency
-      ? backend(`commerce/museums/${museumId}/revenue/orders?from=${encodeURIComponent(fromUtc)}&to=${encodeURIComponent(endUtc)}&currency=${encodeURIComponent(selectedCurrency)}&page=1&pageSize=100`, { signal })
+      ? backend(`commerce/museums/${museumId}/revenue/orders?from=${encodeURIComponent(fromUtc)}&to=${encodeURIComponent(endUtc)}&currency=${encodeURIComponent(selectedCurrency)}&page=${sourcePage}&pageSize=${SOURCE_ORDERS_PAGE_SIZE}`, { signal })
       : Promise.resolve(null),
     null
   );
@@ -443,6 +447,7 @@ function Revenue({ museumId }) {
           }
           setRange({ from, to });
           setSelectedCurrency(null);
+          setSourcePage(1);
         }}>
           <Field label="Từ ngày (GMT+7)">
             <DateInput
@@ -491,7 +496,10 @@ function Revenue({ museumId }) {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setSelectedCurrency(prev => prev === r.currency ? null : r.currency)}
+                  onClick={() => {
+                    setSourcePage(1);
+                    setSelectedCurrency(prev => prev === r.currency ? null : r.currency);
+                  }}
                 >
                   {selectedCurrency === r.currency ? 'Ẩn danh sách đơn đối soát' : 'Đối soát chi tiết đơn hàng'}
                 </button>
@@ -502,55 +510,87 @@ function Revenue({ museumId }) {
         {!report.data.length && <Empty>Không có doanh thu trong khoảng thời gian đã chọn.</Empty>}
       </LoadState>
 
-      {selectedCurrency && (
-        <div className="card" style={{ marginTop: '16px', padding: '16px' }}>
-          <h3 style={{ marginTop: 0 }}>
-            Danh sách đơn hàng đối soát ({selectedCurrency})
-            {sourceOrders.data?.totalCount ? ` · ${sourceOrders.data.totalCount} đơn` : ''}
-          </h3>
-          <LoadState resource={sourceOrders}>
-            {sourceOrders.data?.items?.length ? (
-              <div className="table-container">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Mã đơn</th>
-                      <th>Người mua</th>
-                      <th>Dịch vụ</th>
-                      <th>Số tiền thu</th>
-                      <th>Tiền hoàn trả</th>
-                      <th>Thực thu</th>
-                      <th>Trạng thái</th>
-                      <th>Thời điểm thanh toán (GMT+7)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sourceOrders.data.items.map(o => {
-                      const rowStatusLabel = o.status === 'cancelled'
-                        ? (o.refundedAmount > 0 ? 'Đã hoàn / hủy' : 'Đã hủy')
-                        : o.status === 'paid'
-                          ? (o.refundedAmount > 0 ? 'Đã thanh toán (hoàn một phần)' : 'Đã thanh toán')
-                          : (statusLabels[o.status] || o.status);
-                      return (
-                        <tr key={o.orderId}>
-                          <td><code title={o.orderId}>#{String(o.orderId || '').split('-')[0]}</code></td>
-                          <td>{o.buyerName}</td>
-                          <td>{o.productName}</td>
-                          <td>{money(o.amount, o.currency)}</td>
-                          <td>{money(o.refundedAmount, o.currency)}</td>
-                          <td><strong>{money(o.netAmount, o.currency)}</strong></td>
-                          <td>{rowStatusLabel}</td>
-                          <td>{o.paidAt ? new Date(o.paidAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}</td>
+      {selectedCurrency && (() => {
+        const totalCount = sourceOrders.data?.totalCount ?? 0;
+        const totalPages = Math.max(1, Math.ceil(totalCount / SOURCE_ORDERS_PAGE_SIZE));
+        const currentPage = Math.min(sourcePage, totalPages);
+        return (
+          <div className="card" style={{ marginTop: '16px', padding: '16px' }}>
+            <h3 style={{ marginTop: 0 }}>
+              Danh sách đơn hàng đối soát ({selectedCurrency})
+              {totalCount ? ` · ${totalCount} đơn` : ''}
+            </h3>
+            <LoadState resource={sourceOrders}>
+              {sourceOrders.data?.items?.length ? (
+                <>
+                  <div className="table-container">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Mã đơn</th>
+                          <th>Người mua</th>
+                          <th>Dịch vụ</th>
+                          <th>Số tiền thu</th>
+                          <th>Tiền hoàn trả</th>
+                          <th>Thực thu</th>
+                          <th>Trạng thái</th>
+                          <th>Thời điểm thanh toán (GMT+7)</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : <Empty>Không có đơn hàng phát sinh doanh thu trong khoảng thời gian này.</Empty>}
-          </LoadState>
-        </div>
-      )}
+                      </thead>
+                      <tbody>
+                        {sourceOrders.data.items.map(o => {
+                          const rowStatusLabel = o.status === 'cancelled'
+                            ? (o.refundedAmount > 0 ? 'Đã hoàn / hủy' : 'Đã hủy')
+                            : o.status === 'paid'
+                              ? (o.refundedAmount > 0 ? 'Đã thanh toán (hoàn một phần)' : 'Đã thanh toán')
+                              : (statusLabels[o.status] || o.status);
+                          return (
+                            <tr key={o.orderId}>
+                              <td><code title={o.orderId}>#{String(o.orderId || '').split('-')[0]}</code></td>
+                              <td>{o.buyerName}</td>
+                              <td>{o.productName}</td>
+                              <td>{money(o.amount, o.currency)}</td>
+                              <td>{money(o.refundedAmount, o.currency)}</td>
+                              <td><strong>{money(o.netAmount, o.currency)}</strong></td>
+                              <td>{rowStatusLabel}</td>
+                              <td>{o.paidAt ? new Date(o.paidAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {totalPages > 1 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
+                      <span className="business-muted">
+                        Trang {currentPage} / {totalPages} · {totalCount} đơn
+                      </span>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={currentPage <= 1 || sourceOrders.busy}
+                          onClick={() => setSourcePage(p => Math.max(1, p - 1))}
+                        >
+                          Trang trước
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={currentPage >= totalPages || sourceOrders.busy}
+                          onClick={() => setSourcePage(p => Math.min(totalPages, p + 1))}
+                        >
+                          Trang sau
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : <Empty>Không có đơn hàng phát sinh doanh thu trong khoảng thời gian này.</Empty>}
+            </LoadState>
+          </div>
+        );
+      })()}
     </>
   );
 }
@@ -579,41 +619,6 @@ function toVnUtcBounds(fromIsoDate, toIsoDate) {
     fromUtc: Number.isNaN(start.getTime()) ? `${fromIsoDate}T00:00:00Z` : start.toISOString(),
     endUtc: Number.isNaN(end.getTime()) ? toUtcEndIso(toIsoDate) : end.toISOString()
   };
-}
-
-function formatShortViDate(isoDate) {
-  const parts = String(isoDate || '').split('-');
-  return parts.length === 3 ? `${parts[2]}/${parts[1]}` : isoDate;
-}
-
-function buildDailySeries(fromIso, toIso, dailyStats) {
-  const stats = Array.isArray(dailyStats) ? dailyStats : [];
-  const byDate = new Map(stats.map(item => [item.date, item]));
-  let chartStartIso = fromIso;
-  let chartEndIso = toIso;
-  const start = new Date(`${fromIso}T00:00:00Z`);
-  const end = new Date(`${toIso}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    return { series: stats, isActiveDaysOnly: false };
-  }
-  const totalDays = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
-  if (totalDays > 35 && stats.length > 0) {
-    chartStartIso = stats[0].date;
-    chartEndIso = stats[stats.length - 1].date;
-  }
-  const cStart = new Date(`${chartStartIso}T00:00:00Z`);
-  const cEnd = new Date(`${chartEndIso}T00:00:00Z`);
-  const spanDays = Math.round((cEnd.getTime() - cStart.getTime()) / 86400000) + 1;
-  if (spanDays <= 0 || spanDays > 45) {
-    return { series: stats, isActiveDaysOnly: stats.length > 0 };
-  }
-  const filled = [];
-  for (let i = 0; i < spanDays; i++) {
-    const dayIso = shiftIsoDate(chartStartIso, i);
-    const existing = byDate.get(dayIso);
-    filled.push(existing || { date: dayIso, visits: 0, completedVisits: 0 });
-  }
-  return { series: filled, isActiveDaysOnly: false };
 }
 
 function resolveRouteFilter(routeFilter) {
@@ -792,13 +797,12 @@ function VisitReport({ museumId }) {
       </div>
 
       <p className="business-muted" style={{ marginBottom: '12px' }}>
-        Thống kê các lượt hành trình theo tuyến có sẵn và lộ trình AI bắt đầu trong khoảng ngày đã chọn (GMT+7). Mỗi hiện vật quét mã QR điểm dừng được tính tối đa 1 lần trong mỗi lượt.
+        Thống kê các lượt hành trình theo tuyến có sẵn và lộ trình AI bắt đầu trong khoảng ngày đã chọn (GMT+7). Mỗi hiện vật được tính tối đa 1 lần trong mỗi lượt.
       </p>
 
       <LoadState resource={report}>
         {report.data && (() => {
           const total = report.data.totalVisits || 0;
-          const unique = report.data.uniqueVisitors || 0;
           const completed = report.data.completedVisits || 0;
           const inProgress = typeof report.data.inProgressVisits === 'number'
             ? report.data.inProgressVisits
@@ -806,137 +810,111 @@ function VisitReport({ museumId }) {
           const abandoned = typeof report.data.abandonedVisits === 'number'
             ? report.data.abandonedVisits
             : Math.max(0, total - completed - inProgress);
-          const unfinished = inProgress + abandoned;
           const views = report.data.artifactViews || 0;
-          const standard = typeof report.data.standardTourVisits === 'number'
-            ? report.data.standardTourVisits
-            : (report.data.guidedVisits || 0);
-          const personalized = report.data.personalizedTourVisits ?? 0;
-          const completionPct = total > 0 ? (completed / total) * 100 : 0;
-          const { series: dailySeries, isActiveDaysOnly } = buildDailySeries(range.from, range.to, report.data.dailyStats);
-          const maxDailyVisits = Math.max(1, ...dailySeries.map(d => d.visits || 0));
+          const routeBreakdown = Array.isArray(report.data.routeBreakdown) ? report.data.routeBreakdown : [];
           const popular = Array.isArray(report.data.popularArtifacts) ? report.data.popularArtifacts : [];
           const maxArtifactCount = Math.max(1, ...popular.map(a => a.visitCount || 0));
-          const showStatusMix = Boolean(range.routeFilter);
-          const chartStartLabel = dailySeries.length ? (isoToViDate(dailySeries[0].date) || dailySeries[0].date) : (isoToViDate(range.from) || range.from);
-          const chartEndLabel = dailySeries.length ? (isoToViDate(dailySeries[dailySeries.length - 1].date) || dailySeries[dailySeries.length - 1].date) : (isoToViDate(range.to) || range.to);
 
-          const mixRows = showStatusMix
-            ? [
-                { label: 'Đã hoàn thành', count: completed, color: 'var(--color-burgundy-700)' },
-                { label: 'Đang tham quan', count: inProgress, color: 'var(--color-gold-600, #a87b34)' },
-                { label: 'Đã bỏ dở / hết hạn', count: abandoned, color: 'var(--color-charcoal-500)' }
-              ]
-            : [
-                { label: 'Tuyến có sẵn của bảo tàng', count: standard, color: 'var(--color-burgundy-700)' },
-                { label: 'Lộ trình AI cá nhân hóa', count: personalized, color: 'var(--color-gold-600, #a87b34)' }
-              ];
+          const kpis = [
+            { label: 'Tổng lượt hành trình', value: total },
+            { label: 'Đã hoàn thành', value: completed },
+            { label: 'Đang tham quan', value: inProgress },
+            { label: 'Đã bỏ dở / hết hạn', value: abandoned }
+          ];
 
           return (
             <>
               <div className="visit-kpi-grid">
-                <article className="card visit-kpi-card">
-                  <span className="visit-kpi-label">Tổng lượt hành trình</span>
-                  <span className="visit-kpi-value">{total}</span>
-                  <span className="visit-kpi-sub">{unique} khách tham quan</span>
-                </article>
-                <article className="card visit-kpi-card">
-                  <span className="visit-kpi-label">Đã hoàn thành</span>
-                  <span className="visit-kpi-value">{completed}</span>
-                  <span className="visit-kpi-sub">
-                    {!range.visitStatus
-                      ? (total > 0 ? `Tỷ lệ hoàn thành: ${completionPct.toFixed(1)}%` : 'Chưa phát sinh lượt nào')
-                      : 'Đi hết các điểm dừng trong hành trình'}
-                  </span>
-                  {!range.visitStatus && (
-                    <div className="visit-progress-track" aria-hidden="true">
-                      <div className="visit-progress-fill" style={{ width: `${Math.min(100, completionPct)}%` }} />
-                    </div>
-                  )}
-                </article>
-                <article className="card visit-kpi-card">
-                  <span className="visit-kpi-label">Chưa hoàn thành</span>
-                  <span className="visit-kpi-value">{unfinished}</span>
-                  <span className="visit-kpi-sub">{inProgress} đang tham quan · {abandoned} đã bỏ dở</span>
-                </article>
-                <article className="card visit-kpi-card">
-                  <span className="visit-kpi-label">Quét hiện vật trong hành trình</span>
-                  <span className="visit-kpi-value">{views}</span>
-                  <span className="visit-kpi-sub">Quét mã QR điểm dừng trong chuyến đi</span>
-                </article>
+                {kpis.map(item => (
+                  <article className="card visit-kpi-card" key={item.label}>
+                    <span className="visit-kpi-label">{item.label}</span>
+                    <span className="visit-kpi-value">{item.value}</span>
+                  </article>
+                ))}
               </div>
 
-              <div className="visit-analytics-grid">
-                <section className="card visit-panel">
+              {routeBreakdown.length > 0 && (
+                <section className="card visit-panel" style={{ marginBottom: '18px' }}>
                   <div className="visit-panel-head">
-                    <h3>Xu hướng hành trình theo ngày</h3>
-                    <span className="business-muted">
-                      {isActiveDaysOnly ? `Các ngày phát sinh (${chartStartLabel} – ${chartEndLabel})` : `${chartStartLabel} – ${chartEndLabel}`}
-                    </span>
+                    <h3>Thống kê theo từng tuyến &amp; lộ trình</h3>
+                    {range.routeFilter && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setRouteFilter('');
+                          if (!validateDateRange(from, to)) {
+                            setRange({ from, to, routeFilter: '', visitStatus });
+                          }
+                        }}
+                      >
+                        Xem tất cả tuyến &amp; lộ trình
+                      </button>
+                    )}
                   </div>
-                  {dailySeries.some(d => d.visits > 0) ? (
-                    <>
-                      <div className="visit-chart-bars" role="img" aria-label="Biểu đồ lượt hành trình theo ngày">
-                        {dailySeries.map(d => {
-                          const totalH = d.visits > 0 ? Math.max(8, Math.round((d.visits / maxDailyVisits) * 100)) : 2;
-                          const completedH = d.visits > 0 ? Math.round((d.completedVisits / d.visits) * 100) : 0;
+                  <div className="table-container">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Tuyến / Lộ trình</th>
+                          <th style={{ textAlign: 'right' }}>Tổng lượt</th>
+                          <th style={{ textAlign: 'right' }}>Đã hoàn thành</th>
+                          <th style={{ textAlign: 'right' }}>Đang tham quan</th>
+                          <th style={{ textAlign: 'right' }}>Đã bỏ dở / hết hạn</th>
+                          <th style={{ textAlign: 'right' }}>Hiện vật đã ghi nhận</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {routeBreakdown.map(row => {
+                          const targetFilter = row.mode === 'personalized'
+                            ? '__personalized__'
+                            : row.tourId ? String(row.tourId) : '';
+                          const isSelected = Boolean(targetFilter) && range.routeFilter === targetFilter;
                           return (
-                            <div
-                              key={d.date}
-                              className="visit-chart-col"
-                              title={`${isoToViDate(d.date) || d.date}: ${d.visits} lượt (${d.completedVisits} hoàn thành)`}
+                            <tr
+                              key={row.key}
+                              onClick={() => {
+                                if (!targetFilter) return;
+                                const nextRoute = isSelected ? '' : targetFilter;
+                                setRouteFilter(nextRoute);
+                                if (!validateDateRange(from, to)) {
+                                  setRange({ from, to, routeFilter: nextRoute, visitStatus });
+                                }
+                              }}
+                              style={{
+                                cursor: targetFilter ? 'pointer' : 'default',
+                                background: isSelected ? 'rgba(109, 48, 50, 0.08)' : undefined,
+                                fontWeight: isSelected ? 600 : undefined
+                              }}
                             >
-                              <div className="visit-chart-bar" style={{ height: `${totalH}%` }}>
-                                <div className="visit-chart-bar-completed" style={{ height: `${completedH}%` }} />
-                              </div>
-                            </div>
+                              <td>{row.label}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 600 }}>{row.totalVisits}</td>
+                              <td style={{ textAlign: 'right' }}>{row.completedVisits}</td>
+                              <td style={{ textAlign: 'right' }}>{row.inProgressVisits}</td>
+                              <td style={{ textAlign: 'right' }}>{row.abandonedVisits}</td>
+                              <td style={{ textAlign: 'right' }}>{row.artifactViews}</td>
+                            </tr>
                           );
                         })}
-                      </div>
-                      <div className="visit-chart-labels">
-                        <span>{formatShortViDate(dailySeries[0]?.date)}</span>
-                        {dailySeries.length > 4 && (
-                          <span>{formatShortViDate(dailySeries[Math.floor(dailySeries.length / 2)]?.date)}</span>
-                        )}
-                        <span>{formatShortViDate(dailySeries[dailySeries.length - 1]?.date)}</span>
-                      </div>
-                      <div className="visit-chart-legend">
-                        <span><span className="visit-legend-dot" style={{ background: 'var(--color-burgundy-700)' }} />Đã hoàn thành</span>
-                        <span><span className="visit-legend-dot" style={{ background: '#ead8d1' }} />Chưa hoàn thành (đang đi / bỏ dở)</span>
-                      </div>
-                    </>
-                  ) : (
-                    <Empty>Chưa có lượt hành trình nào trong khoảng thời gian đã chọn.</Empty>
-                  )}
-                </section>
-
-                <section className="card visit-panel">
-                  <div className="visit-panel-head">
-                    <h3>{showStatusMix ? 'Cơ cấu trạng thái hành trình' : 'Cơ cấu loại hành trình'}</h3>
-                    <span className="business-muted">{total} lượt</span>
-                  </div>
-                  <div className="visit-mix-list">
-                    {mixRows.map(row => {
-                      const pct = total > 0 ? (row.count / total) * 100 : 0;
-                      return (
-                        <div key={row.label}>
-                          <div className="visit-mix-row-head">
-                            <span>{row.label}</span>
-                            <strong>{row.count} lượt ({pct.toFixed(0)}%)</strong>
-                          </div>
-                          <div className="visit-progress-track">
-                            <div className="visit-progress-fill" style={{ width: `${Math.min(100, pct)}%`, background: row.color }} />
-                          </div>
-                        </div>
-                      );
-                    })}
+                      </tbody>
+                      <tfoot>
+                        <tr style={{ fontWeight: 700, borderTop: '2px solid var(--color-paper-border, #e5ddd0)' }}>
+                          <td>Tổng cộng</td>
+                          <td style={{ textAlign: 'right' }}>{total}</td>
+                          <td style={{ textAlign: 'right' }}>{completed}</td>
+                          <td style={{ textAlign: 'right' }}>{inProgress}</td>
+                          <td style={{ textAlign: 'right' }}>{abandoned}</td>
+                          <td style={{ textAlign: 'right' }}>{views}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
                   </div>
                 </section>
-              </div>
+              )}
 
               <section className="card visit-panel">
                 <div className="visit-panel-head">
-                  <h3>Top hiện vật được quét trong hành trình</h3>
+                  <h3>Hiện vật được ghi nhận trong hành trình</h3>
                   <span className="business-muted">{popular.length ? `${popular.length} hiện vật` : 'Chưa có dữ liệu'}</span>
                 </div>
                 {popular.length ? (
@@ -953,14 +931,14 @@ function VisitReport({ museumId }) {
                             </div>
                           </div>
                           <div className="visit-rank-count">
-                            <strong>{a.visitCount} lượt quét</strong>
+                            <strong>{a.visitCount} lượt</strong>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  <Empty>Chưa có hiện vật nào được quét trong các hành trình thuộc bộ lọc này.</Empty>
+                  <Empty>Chưa có hiện vật nào được ghi nhận trong bộ lọc này.</Empty>
                 )}
               </section>
             </>
