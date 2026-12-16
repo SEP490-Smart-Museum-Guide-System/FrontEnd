@@ -48,6 +48,7 @@ export default function MuseumManager() {
     createMuseum,
     updateMuseum,
     deleteMuseum,
+    reactivateMuseum,
     reload
   } = useApp();
 
@@ -240,6 +241,15 @@ export default function MuseumManager() {
       if (res?.success) {
         setIsConfirmingDelete(false);
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReactivateMuseum = async () => {
+    setIsSubmitting(true);
+    try {
+      await reactivateMuseum(activeMuseum?.id);
     } finally {
       setIsSubmitting(false);
     }
@@ -504,22 +514,41 @@ export default function MuseumManager() {
                 <FolderTree size={14} /> Cấu trúc không gian &rarr;
               </button>
               {currentRole === 'administrator' && (
-                <button
-                  className="btn btn-sm"
-                  type="button"
-                  style={{
-                    border: '1px solid #FCA5A5',
-                    color: activeMuseum?.status === 'inactive' ? 'var(--color-charcoal-500)' : '#B91C1C',
-                    background: activeMuseum?.status === 'inactive' ? '#F1F5F9' : '#FEF2F2',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                  onClick={() => setIsConfirmingDelete(true)}
-                  disabled={activeMuseum?.status === 'inactive'}
-                >
-                  <Trash2 size={14} /> {activeMuseum?.status === 'inactive' ? 'Đã vô hiệu hóa' : 'Vô hiệu hóa bảo tàng'}
-                </button>
+                activeMuseum?.status === 'inactive' ? (
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    style={{
+                      border: '1px solid #86EFAC',
+                      color: '#166534',
+                      background: '#F0FDF4',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                    onClick={handleReactivateMuseum}
+                    disabled={isSubmitting}
+                  >
+                    <CheckCircle size={14} /> Kích hoạt lại bảo tàng
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    style={{
+                      border: '1px solid #FCA5A5',
+                      color: '#B91C1C',
+                      background: '#FEF2F2',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                    onClick={() => setIsConfirmingDelete(true)}
+                    disabled={isSubmitting}
+                  >
+                    <Trash2 size={14} /> Vô hiệu hóa bảo tàng
+                  </button>
+                )
               )}
             </ActionGroup>
           </div>
@@ -754,8 +783,8 @@ export default function MuseumManager() {
               <p style={{ fontSize: '0.9375rem', color: 'var(--color-charcoal-700)', lineHeight: '1.6' }}>
                 Bạn có chắc chắn muốn vô hiệu hóa bảo tàng <strong>{activeMuseum?.name}</strong> không?
               </p>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--color-charcoal-500)', marginTop: '8px' }}>
-                Hành động này sẽ ẩn bảo tàng khỏi ứng dụng khách tham quan di động (Mobile) theo quy chế soft-delete của Backend.
+              <p style={{ fontSize: '0.8125rem', color: 'var(--color-charcoal-500)', marginTop: '8px', lineHeight: '1.55' }}>
+                Hành động này sẽ ẩn bảo tàng khỏi ứng dụng khách tham quan, tạm ngừng toàn bộ vé, gói dịch vụ số và voucher vé đang mở bán, đồng thời tự động hủy các đơn chờ thanh toán. Hệ thống sẽ từ chối nếu vẫn còn đơn vé/gói dịch vụ đã thanh toán còn hiệu lực hoặc lượt tham quan đang diễn ra.
               </p>
             </div>
             <div className="modal-footer">

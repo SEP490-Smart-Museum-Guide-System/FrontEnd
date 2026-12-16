@@ -104,6 +104,19 @@ export async function deleteMuseumApi(id) {
   return data;
 }
 
+export async function reactivateMuseumApi(id) {
+  const response = await fetch(`${API_BASE}/museums/${id}/reactivate`, {
+    method: 'POST',
+    headers: getAuthHeaders()
+  });
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || `Không thể kích hoạt lại bảo tàng (${response.status})`);
+  }
+  return data;
+}
+
 export async function getMuseumTranslationApi(museumId, lang = 'en') {
   const response = await fetch(`${API_BASE}/museums/${museumId}/translations/${lang}`, {
     method: 'GET',

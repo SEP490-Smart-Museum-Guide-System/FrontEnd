@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { clearWebSession, readWebSession, requestLogin, saveWebSession, getUserLanguageApi, updateUserLanguageApi } from '../services/auth';
 import { backend, allPages, latestArtifactReviews, apiRoles, museumView, artifactView, tourView, accountView, reviewView, complaintView } from '../services/backend';
-import { createMuseumApi, updateMuseumApi, deleteMuseumApi } from '../services/museumApi';
+import { createMuseumApi, updateMuseumApi, deleteMuseumApi, reactivateMuseumApi } from '../services/museumApi';
 import { createArtifactApi, updateArtifactApi, downloadArtifactQrImageApi, regenerateArtifactQrApi } from '../services/artifactApi';
 import { approveCurationContentApi, rejectCurationContentApi } from '../services/curationApi';
 import { submitArtifactContentApi } from '../services/contentSubmissionApi';
@@ -270,6 +270,7 @@ function DataProvider({ children, session, login, endSession }) {
   const createMuseum = (form, file) => mutate(async () => (await createMuseumApi(form, file)).data, 'Đã tạo bảo tàng.');
   const updateMuseum = (id, form, file) => mutate(() => updateMuseumApi(requireId(id), form, file), 'Đã cập nhật bảo tàng.');
   const deleteMuseum = id => mutate(() => deleteMuseumApi(requireId(id)), 'Đã vô hiệu hóa bảo tàng.');
+  const reactivateMuseum = id => mutate(() => reactivateMuseumApi(requireId(id)), 'Đã kích hoạt lại bảo tàng.');
   const artifactPayload = a => ({ museumId: requireId(a.museumId || currentMuseum?.id), galleryId: a.galleryId ? requireId(a.galleryId) : null, name: a.name, code: a.code || null, qrCode: a.qrCode || null, accessLevel: a.accessLevel || 'free' });
   const addArtifact = (a, options) => mutate(async () => (await createArtifactApi({ ...artifactPayload(a), topicIds: a.topicIds })).data, 'Đã thêm hiện vật.', options);
   const updateArtifact = (a, options) => mutate(() => updateArtifactApi(requireId(a.id), artifactPayload(a)), 'Đã lưu thông tin cơ bản. Nội dung thuyết minh và media được lưu riêng.', options);
@@ -387,7 +388,7 @@ function DataProvider({ children, session, login, endSession }) {
     museums, setMuseums, cities, artifacts, artifactReviewStatus, tours, curationQueue, users, passPackages, transactions, reviews, systemCases, exhibitions: [], auditLogs: [], dataErrors, loading, reload,
     isLoadingMuseums: !!loading.museums, isLoadingArtifacts: !!loading.artifacts, isLoadingCuration: !!loading.curationQueue,
     loadCities: reload, loadMuseums: reload, loadArtifacts: reload, loadCurationQueue: reload,
-    createMuseum, updateMuseum, deleteMuseum, addArtifact, updateArtifact, setArtifactVisibility, deleteArtifact, downloadArtifactQr, regenerateArtifactQr, submitToCuration, approveCurationItem, rejectCurationItem,
+    createMuseum, updateMuseum, deleteMuseum, reactivateMuseum, addArtifact, updateArtifact, setArtifactVisibility, deleteArtifact, downloadArtifactQr, regenerateArtifactQr, submitToCuration, approveCurationItem, rejectCurationItem,
     submitTourVersion, createTourVersionDraft, updateTourVersionDraft, addTour, updateTour, publishTour, deleteTour, deleteTourVersionDraft, withdrawTourVersion, updateTourOperationalStatus, replyToReview, moderateReview, updateSystemCase, addUser, toggleUserStatus, refundTransaction, toggleMuseumGoogleMapsVisibility, logAction, toasts, showToast, dismissToast }}>{children}</AppContext.Provider>;
 }
 export function useApp() { const context = useContext(AppContext); if (!context) throw new Error('useApp must be used within AppProvider'); return context; }
