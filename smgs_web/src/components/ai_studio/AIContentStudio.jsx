@@ -919,6 +919,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           setCurrentStep(2);
           if (effectiveMode === 'quiz') {
             setCurrentStep(3);
+            const usedEnQuotes = new Set(
+              (resume ? evidenceByLanguage.en : []).map(q => (q || '').trim().toLowerCase()).filter(Boolean)
+            );
             let round = 0;
             while (drafts.length < count && round < 3) {
               if (controller.signal.aborted) return;
@@ -927,8 +930,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               const batchCount = nextValidQuizCount(remainingCount);
               const sourceBatch = code === 'en'
                 ? viSourcePool
-                    .slice(drafts.length, drafts.length + batchCount)
                     .filter(item => item?.question && Array.isArray(item.options) && item.evidenceQuote)
+                    .filter(item => !usedEnQuotes.has(item.evidenceQuote.trim().toLowerCase()))
+                    .slice(0, batchCount)
                 : [];
               setProgress(
                 sourceBatch.length > 0
@@ -958,11 +962,14 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               }
               const serializedDrafts = JSON.stringify(drafts.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2);
               const receivedQuotes = received.map(question => question.evidenceQuote).filter(Boolean);
+              if (code === 'en') {
+                receivedQuotes.forEach(q => usedEnQuotes.add(q.trim().toLowerCase()));
+              }
               setOutputs(previous => ({ ...previous, [code]: serializedDrafts }));
               setTitles(previous => ({ ...previous, [code]: `Câu hỏi về ${artifact.name}` }));
               setSources(previous => ({ ...previous, [code]: response.source }));
               setEvidenceByLanguage(previous => ({ ...previous, [code]: [...previous[code], ...receivedQuotes] }));
-              if (received.length < batchCount) break;
+              if (received.length < batchCount && !(code === 'en' && drafts.length < count)) break;
             }
             if (drafts.length < count) failures.push(`${shortLabel}: mới có ${drafts.length}/${count} câu.`);
           } else {
