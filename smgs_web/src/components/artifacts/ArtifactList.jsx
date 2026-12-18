@@ -17,7 +17,7 @@ import {
   Edit2,
   EyeOff,
   CheckCircle2,
-  Crown,
+  MapPin,
   Grid,
   List,
   Images,
@@ -52,10 +52,10 @@ export default function ArtifactList({ onOpenAIStudio }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGallery, setSelectedGallery] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
-  const [selectedAccessLevel, setSelectedAccessLevel] = useState('all');
+  const [selectedDisplayState, setSelectedDisplayState] = useState('all');
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
   const [showFilters, setShowFilters] = useState(false);
-  const activeFilterCount = (selectedGallery !== 'all' ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (selectedAccessLevel !== 'all' ? 1 : 0);
+  const activeFilterCount = (selectedGallery !== 'all' ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (selectedDisplayState !== 'all' ? 1 : 0);
 
   // Modals state
   const [selectedArtifact, setSelectedArtifact] = useState(null);
@@ -70,34 +70,42 @@ export default function ArtifactList({ onOpenAIStudio }) {
     ? artifacts 
     : artifacts.filter(art => String(art.museumId) === String(selectedMuseumId) || art.museumId === selectedMuseumId);
   const filteredArtifacts = scopedArtifacts.filter(art => {
-    if (selectedGallery !== 'all' && art.galleryName !== selectedGallery) {
+    if (selectedGallery === '__unassigned__') {
+      if (art.galleryName) return false;
+    } else if (selectedGallery !== 'all' && art.galleryName !== selectedGallery) {
       return false;
     }
     if (selectedStatus !== 'all' && artifactReviewStatus(art.id) !== selectedStatus) {
       return false;
     }
-    if (selectedAccessLevel !== 'all') {
-      const level = (art.accessLevel || 'free').toLowerCase();
-      if (level !== selectedAccessLevel) return false;
+    if (selectedDisplayState === 'active' && art.isActive === false) {
+      return false;
+    }
+    if (selectedDisplayState === 'maintenance' && art.isActive !== false) {
+      return false;
+    }
+    if (selectedDisplayState === 'unassigned_gallery' && art.galleryName) {
+      return false;
     }
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       const matchName = art.name.toLowerCase().includes(q);
       const matchCode = art.code.toLowerCase().includes(q);
       const matchQR = art.qrCode.toLowerCase().includes(q);
-      const matchMaterial = art.material.toLowerCase().includes(q);
+      const matchGallery = (art.galleryName || '').toLowerCase().includes(q) || (art.floorName || '').toLowerCase().includes(q);
       const matchTheme = art.category.toLowerCase().includes(q);
-      return matchName || matchCode || matchQR || matchMaterial || matchTheme;
+      return matchName || matchCode || matchQR || matchGallery || matchTheme;
     }
     return true;
   });
 
   // Unique galleries list for filter
   const galleryList = Array.from(new Set(scopedArtifacts.map(a => a.galleryName))).filter(Boolean);
+  const hasUnassignedGallery = scopedArtifacts.some(a => !a.galleryName);
 
   const totalPublishedCount = scopedArtifacts.filter(a => a.isActive !== false && artifactReviewStatus(a.id) === 'published').length;
   const total3DCount = scopedArtifacts.filter(a => a.has3DModel).length;
-  const totalPremiumCount = scopedArtifacts.filter(a => (a.accessLevel || 'free').toLowerCase() === 'premium').length;
+  const totalActiveDisplayCount = scopedArtifacts.filter(a => a.isActive !== false).length;
 
   function formatShortDate(value) {
     if (!value) return '';
@@ -221,11 +229,11 @@ export default function ArtifactList({ onOpenAIStudio }) {
 
         <div className="stat-card stat-card-green">
           <div className="stat-icon-wrapper">
-            <Crown size={24} />
+            <MapPin size={24} />
           </div>
           <div>
-            <div className="stat-value">{totalPremiumCount}</div>
-            <div className="stat-label">Hiện vật gói Premium</div>
+            <div className="stat-value">{totalActiveDisplayCount}</div>
+            <div className="stat-label">Đang trưng bày</div>
           </div>
         </div>
       </div>
@@ -241,7 +249,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
               type="text"
               className="form-input"
               style={{ paddingLeft: '36px', paddingRight: '36px' }}
-              placeholder="Tìm hiện vật, mã, QR, chất liệu..."
+              placeholder="Tìm hiện vật, mã, QR, phòng trưng bày..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -286,7 +294,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
           <div className="filter-panel">
             <div className="filter-panel-row">
               <div className="filter-chip-group">
-                {galleryList.length > 0 && (
+                {(galleryList.length > 0 || hasUnassignedGallery) && (
                   <select
                     className="form-select form-select-sm"
                     value={selectedGallery}
@@ -296,6 +304,9 @@ export default function ArtifactList({ onOpenAIStudio }) {
                     {galleryList.map(g => (
                       <option key={g} value={g}>{g}</option>
                     ))}
+                    {hasUnassignedGallery && (
+                      <option value="__unassigned__">Chưa phân phòng</option>
+                    )}
                   </select>
                 )}
 
@@ -304,18 +315,19 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   value={selectedStatus}
                   onChange={(e) => setSelectedStatus(e.target.value)}
                 >
-                  <option value="all">Tất cả trạng thái</option>
+                  <option value="all">Tất cả trạng thái duyệt</option>
                   {Object.entries(artifactReviewLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
                 </select>
 
                 <select
                   className="form-select form-select-sm"
-                  value={selectedAccessLevel}
-                  onChange={(e) => setSelectedAccessLevel(e.target.value)}
+                  value={selectedDisplayState}
+                  onChange={(e) => setSelectedDisplayState(e.target.value)}
                 >
-                  <option value="all">Tất cả phân hạng</option>
-                  <option value="free">Miễn phí</option>
-                  <option value="premium">Premium (Gói số)</option>
+                  <option value="all">Tất cả trạng thái trưng bày</option>
+                  <option value="active">Đang trưng bày</option>
+                  <option value="maintenance">Tạm bảo trì / Đang ẩn</option>
+                  <option value="unassigned_gallery">Chưa phân phòng</option>
                 </select>
               </div>
 
@@ -323,7 +335,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                 <button
                   type="button"
                   className="btn-link-reset"
-                  onClick={() => { setSelectedGallery('all'); setSelectedStatus('all'); setSelectedAccessLevel('all'); }}
+                  onClick={() => { setSelectedGallery('all'); setSelectedStatus('all'); setSelectedDisplayState('all'); }}
                 >
                   Xóa bộ lọc
                 </button>
@@ -342,7 +354,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                 <tr>
                   <th style={{ width: '80px' }}>Ảnh</th>
                   <th>Tên hiện vật &amp; Mã định danh</th>
-                  <th>Phân hạng &amp; Hiển thị</th>
+                  <th>Vị trí &amp; Trưng bày</th>
                   <th>Chủ đề hiện vật</th>
                   <th style={{ textAlign: 'center' }}>Tính năng số</th>
                   <th style={{ minWidth: '205px', whiteSpace: 'nowrap' }}>Kiểm duyệt nội dung</th>
@@ -417,47 +429,69 @@ export default function ArtifactList({ onOpenAIStudio }) {
                         </div>
                       </td>
 
-                      {/* Access Level & Visibility */}
+                      {/* Location & Display Status */}
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          {(art.accessLevel || 'free').toLowerCase() === 'premium' ? (
+                          {art.galleryName ? (
                             <span
+                              title={art.floorName ? `${art.galleryName} (${art.floorName})` : art.galleryName}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
-                                fontSize: '0.72rem',
-                                fontWeight: '700',
-                                padding: '2px 8px',
+                                fontSize: '0.73rem',
+                                fontWeight: '600',
+                                padding: '2px 9px',
                                 borderRadius: '999px',
-                                background: '#FEF3C7',
-                                color: '#92400E',
-                                border: '1px solid #FDE68A'
+                                background: '#F1F5F9',
+                                color: '#334155',
+                                border: '1px solid #CBD5E1'
                               }}
                             >
-                              <Crown size={11} /> Premium
+                              <MapPin size={11} />
+                              <span>{art.galleryName}</span>
+                              {art.floorName && (
+                                <span style={{ color: '#64748B', fontWeight: '500' }}>· {art.floorName}</span>
+                              )}
                             </span>
                           ) : (
                             <span
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
+                                gap: '4px',
                                 fontSize: '0.72rem',
-                                fontWeight: '600',
+                                fontWeight: '500',
                                 padding: '2px 8px',
                                 borderRadius: '999px',
-                                background: '#F1F5F9',
-                                color: '#475569',
-                                border: '1px solid #E2E8F0'
+                                background: '#FAF8F5',
+                                color: '#78716C',
+                                border: '1px dashed #D6D3D1'
                               }}
                             >
-                              Miễn phí
+                              Chưa phân phòng
                             </span>
                           )}
                         </div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--color-charcoal-500)', marginTop: '4px' }}>
-                          {art.isActive === false ? 'Đang ẩn' : 'Đang hiển thị'}
-                          {formatShortDate(art.createdAt) ? ` · ${formatShortDate(art.createdAt)}` : ''}
+                        <div style={{ fontSize: '0.74rem', color: art.isActive === false ? '#B45309' : 'var(--color-charcoal-500)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: '6px',
+                              height: '6px',
+                              borderRadius: '50%',
+                              background: art.isActive === false ? '#D97706' : '#16A34A',
+                              flexShrink: 0
+                            }}
+                          />
+                          <span style={{ fontWeight: art.isActive === false ? '600' : '400' }}>
+                            {art.isActive === false ? 'Tạm bảo trì' : 'Đang trưng bày'}
+                          </span>
+                          {art.isActive === false && formatShortDate(art.expectedReturnAt) ? (
+                            <span>· Dự kiến {formatShortDate(art.expectedReturnAt)}</span>
+                          ) : formatShortDate(art.createdAt) ? (
+                            <span>· {formatShortDate(art.createdAt)}</span>
+                          ) : null}
                         </div>
                       </td>
 
@@ -606,15 +640,18 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
                 <div style={{ position: 'absolute', top: '12px', left: '12px', display: 'flex', gap: '6px' }}>
-                  {(art.accessLevel || 'free').toLowerCase() === 'premium' ? (
-                    <span className="badge-status badge-treasure" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Crown size={11} /> Premium
-                    </span>
-                  ) : (
-                    <span className="badge-status" style={{ background: 'rgba(255,255,255,0.9)', color: '#334155' }}>
-                      Miễn phí
-                    </span>
-                  )}
+                  <span
+                    className="badge-status"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      background: 'rgba(255,255,255,0.92)',
+                      color: art.galleryName ? '#334155' : '#78716C'
+                    }}
+                  >
+                    <MapPin size={11} /> {art.galleryName || 'Chưa phân phòng'}
+                  </span>
                 </div>
                 <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
                   <span className={`badge-status badge-${artifactReviewStatus(art.id) ?? "draft"}`}>
@@ -666,7 +703,9 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   {art.name}
                 </h4>
                 <p style={{ fontSize: '0.75rem', color: 'var(--color-burgundy-700)', fontWeight: '600', marginBottom: '8px' }}>
-                  {art.galleryName}
+                  {art.galleryName
+                    ? (art.floorName ? `${art.galleryName} · ${art.floorName}` : art.galleryName)
+                    : 'Chưa phân phòng'}
                 </p>
                 <p style={{ fontSize: '0.8125rem', color: 'var(--color-charcoal-600)', lineHeight: '1.5', flex: 1, marginBottom: '16px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                   {art.shortDesc}

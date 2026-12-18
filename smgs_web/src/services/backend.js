@@ -62,7 +62,7 @@ export function artifactView(a) {
   const primaryImage = imageUrls[0] || a.image || '';
   const allImages = imageUrls.length > 0 ? imageUrls : (primaryImage ? [primaryImage] : []);
   return { ...a, backendId: a.id, code: a.code || '', qrCode: a.qrCode || '', category: a.topics?.map(t => t.name).filter(Boolean).join(', ') || '',
-    era: '', period: '', dating: '', material: '', theme: '', dimensions: '', galleryName: a.galleryName || '',
+    era: '', period: '', dating: '', material: '', theme: '', dimensions: '', galleryName: a.galleryName || '', floorName: a.floorName || '',
     image: primaryImage,
     images: allImages,
     imageCount: allImages.length,
