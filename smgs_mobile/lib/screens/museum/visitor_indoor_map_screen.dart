@@ -12,9 +12,11 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_localizations.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../models/indoor_map.dart';
+import '../../models/notification_item.dart';
 import '../../models/tour_map_progress.dart';
 import '../../models/artifact.dart';
 import '../../services/discovery_api_service.dart';
+import '../../services/notification_controller.dart';
 import '../../widgets/artifact_photo.dart';
 import '../../services/indoor_map_api_service.dart';
 import '../../widgets/museum_ui.dart';
@@ -82,6 +84,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   ({int id, DateTime time})? _confirmedRoom;
   bool _manualStart = false;
   Timer? _positionTimer;
+  StreamSubscription<NotificationItem>? _notifSub;
 
   // Navigation state
   String? _fromNodeId;
@@ -144,6 +147,92 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     _currentMapId = _mapForStop(_tour?.nextId) ?? _currentMapId;
     await _loadPublishedMap();
   }
+
+  Future<void> _handleRealtimeTourUpdate(NotificationItem item) async {
+    if (widget.visitId == null) return;
+    final hadRoute = _routeNodeIds.isNotEmpty || _routeSegments.isNotEmpty;
+    final currentTarget = _journeyDestination ?? _selectedDestination;
+    await _refreshTour();
+    if (!mounted) return;
+    final tour = _tour;
+    if (tour == null) return;
+
+    final savedArtifactId = _savedStop?.target.artifactId;
+    if (savedArtifactId != null && tour.byId[savedArtifactId]?.unavailable == true) {
+      setState(_forgetStop);
+    }
+
+    final currentStop = currentTarget?.artifactId == null
+        ? null
+        : tour.byId[currentTarget!.artifactId];
+    if (currentStop == null || !currentStop.unavailable) return;
+
+    final en = AppLocalizations.current.isEn;
+    final nextId = tour.nextId;
+    if (nextId == null) {
+      _releaseIntent();
+      setState(() {
+        _forgetStop();
+        _routeRequest++;
+        _routeSegments = [];
+        _routeNodeIds = [];
+        _routeError = null;
+        _journeyDestination = null;
+        _journeyTargetMapId = null;
+        _selectedArtifact = null;
+        _selectedDestination = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            en
+                ? '"${currentStop.name}" is temporarily under maintenance. No remaining available stops on this route.'
+                : 'Trạm "${currentStop.name}" vừa tạm bảo trì; không còn trạm khả dụng nào trong lộ trình.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final nextMapId = _mapForStop(nextId);
+    if (nextMapId != null && nextMapId != _currentMapId) {
+      await _switch(nextMapId);
+      if (!mounted) return;
+    }
+
+    final nextMarker = _map?.markers
+        .where((m) => m.isActive && m.isDestination && m.artifactId == nextId)
+        .firstOrNull;
+    if (nextMarker != null) {
+      _selectDestination(nextMarker);
+      _centerOnCoordinates(nextMarker.x, nextMarker.y);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            en
+                ? '"${currentStop.name}" is under maintenance. Route updated to "${nextMarker.label}".'
+                : 'Trạm "${currentStop.name}" vừa tạm bảo trì. Đã tự động chuyển lộ trình sang "${nextMarker.label}".',
+          ),
+        ),
+      );
+      if (hadRoute && (_fromNodeId != null || _lastPosition != null)) {
+        await _recalculateRoute();
+      }
+      return;
+    }
+
+    _selectNextStop();
+    final nextName = tour.byId[nextId]?.name ?? '';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          en
+              ? '"${currentStop.name}" is under maintenance. Moved to next stop${nextName.isEmpty ? '' : ': $nextName'}.'
+              : 'Trạm "${currentStop.name}" vừa tạm bảo trì. Đã chuyển sang trạm tiếp theo${nextName.isEmpty ? '' : ': $nextName'}.',
+        ),
+      ),
+    );
+  }
   List<Map<String, dynamic>> _routeSegments = [];
   int _segmentIndex = 0;
   int? _journeyTargetMapId;
@@ -162,6 +251,13 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     _currentMapId = widget.mapId;
     _transformController.addListener(_updateMapDetail);
     _openMap();
+    _notifSub = NotificationController.instance.onNewNotification.listen((item) {
+      if (!mounted) return;
+      if (item.type == 'TOUR_ARTIFACT_MAINTENANCE' ||
+          item.type == 'TOUR_WITHDRAWN') {
+        unawaited(_handleRealtimeTourUpdate(item));
+      }
+    });
     _positionTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
       setState(() {
@@ -180,6 +276,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   @override
   void dispose() {
+    _notifSub?.cancel();
     _releaseIntent();
     _returnTimer?.cancel();
     _positionTimer?.cancel();
