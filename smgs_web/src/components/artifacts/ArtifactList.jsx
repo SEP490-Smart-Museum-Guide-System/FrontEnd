@@ -517,10 +517,10 @@ export default function ArtifactList({ onOpenAIStudio }) {
                 <tr>
                   <th style={{ width: '80px' }}>Ảnh</th>
                   <th>Tên hiện vật &amp; Mã định danh</th>
-                  <th>Vị trí &amp; Trưng bày</th>
+                  <th style={{ width: '250px', maxWidth: '250px' }}>Vị trí &amp; Trưng bày</th>
                   <th>Chủ đề hiện vật</th>
-                  <th style={{ textAlign: 'center' }}>Tính năng số</th>
-                  <th style={{ minWidth: '205px', whiteSpace: 'nowrap' }}>Kiểm duyệt nội dung</th>
+                  <th style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>Tính năng số</th>
+                  <th style={{ minWidth: '155px', whiteSpace: 'nowrap' }}>Kiểm duyệt nội dung</th>
                   <th style={{ textAlign: 'right' }}>Thao tác</th>
                 </tr>
               </thead>
@@ -593,17 +593,19 @@ export default function ArtifactList({ onOpenAIStudio }) {
                       </td>
 
                       {/* Location & Display Status */}
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          {art.galleryName ? (
-                            <>
+                      <td style={{ maxWidth: '250px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                            {art.galleryName ? (
                               <span
                                 title={art.floorName && !art._floorAlreadyInGallery ? `${art.galleryName} (${art.floorName})` : art.galleryName}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '4px',
-                                  fontSize: '0.73rem',
+                                  gap: '5px',
+                                  maxWidth: '100%',
+                                  minWidth: 0,
+                                  fontSize: '0.74rem',
                                   fontWeight: '600',
                                   padding: '2px 9px',
                                   borderRadius: '999px',
@@ -612,95 +614,113 @@ export default function ArtifactList({ onOpenAIStudio }) {
                                   border: '1px solid #CBD5E1'
                                 }}
                               >
-                                <MapPin size={11} />
-                                <span>{art.galleryName}</span>
-                                {art.floorName && !art._floorAlreadyInGallery && (
-                                  <span style={{ color: '#64748B', fontWeight: '500' }}>· {art.floorName}</span>
-                                )}
-                              </span>
-                              {art.indoorMapName && (
-                                <span
-                                  title={art._roomFromMapZone
-                                    ? `Gắn trên ${art.indoorMapName} (nhận diện từ vùng phòng trên sơ đồ)`
-                                    : `Đã gắn trên ${art.indoorMapName}${art._placementPublished === false ? ' (Bản nháp)' : ''}`}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '3px',
-                                    fontSize: '0.68rem',
-                                    fontWeight: '600',
-                                    padding: '2px 7px',
-                                    borderRadius: '999px',
-                                    background: '#ECFDF5',
-                                    color: '#047857',
-                                    border: '1px solid #A7F3D0'
-                                  }}
-                                >
-                                  <Compass size={10} />
-                                  <span>Sơ đồ</span>
+                                <MapPin size={11} style={{ flexShrink: 0 }} />
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {art.galleryName}
                                 </span>
-                              )}
-                            </>
-                          ) : art.indoorMapName ? (
-                            <span
-                              title={`Đã gắn trên ${art.indoorMapName}${art._placementPublished === false ? ' (Bản nháp)' : ''} · Chưa chọn phòng trưng bày trong hồ sơ hiện vật`}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '0.73rem',
-                                fontWeight: '600',
-                                padding: '2px 9px',
-                                borderRadius: '999px',
-                                background: '#EFF6FF',
-                                color: '#1D4ED8',
-                                border: '1px solid #BFDBFE'
-                              }}
-                            >
-                              <Compass size={11} />
-                              <span>{art.indoorMapName}</span>
-                              {art.floorName && !art._floorAlreadyInMap && (
-                                <span style={{ color: '#3B82F6', fontWeight: '500' }}>· {art.floorName}</span>
-                              )}
-                            </span>
-                          ) : (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '0.72rem',
-                                fontWeight: '500',
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                background: '#FAF8F5',
-                                color: '#78716C',
-                                border: '1px dashed #D6D3D1'
-                              }}
-                            >
-                              Chưa phân phòng
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '0.74rem', color: art.isActive === false ? '#B45309' : 'var(--color-charcoal-500)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                          <span
-                            aria-hidden="true"
+                              </span>
+                            ) : art.indoorMapName ? (
+                              <span
+                                title={`Đã gắn trên ${art.indoorMapName}${art._placementPublished === false ? ' (Bản nháp)' : ''} · Chưa chọn phòng trưng bày trong hồ sơ hiện vật`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  maxWidth: '100%',
+                                  minWidth: 0,
+                                  fontSize: '0.74rem',
+                                  fontWeight: '600',
+                                  padding: '2px 9px',
+                                  borderRadius: '999px',
+                                  background: '#EFF6FF',
+                                  color: '#1D4ED8',
+                                  border: '1px solid #BFDBFE'
+                                }}
+                              >
+                                <Compass size={11} style={{ flexShrink: 0 }} />
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {art.indoorMapName}
+                                </span>
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: '500',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px',
+                                  background: '#FAF8F5',
+                                  color: '#78716C',
+                                  border: '1px dashed #D6D3D1',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                Chưa phân phòng
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            title={formatShortDate(art.createdAt) ? `Ngày tạo: ${formatShortDate(art.createdAt)}` : undefined}
                             style={{
-                              width: '6px',
-                              height: '6px',
-                              borderRadius: '50%',
-                              background: art.isActive === false ? '#D97706' : '#16A34A',
-                              flexShrink: 0
+                              fontSize: '0.73rem',
+                              color: art.isActive === false ? '#B45309' : 'var(--color-charcoal-500)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              whiteSpace: 'nowrap',
+                              minWidth: 0
                             }}
-                          />
-                          <span style={{ fontWeight: art.isActive === false ? '600' : '400' }}>
-                            {art.isActive === false ? 'Tạm bảo trì' : 'Đang trưng bày'}
-                          </span>
-                          {art.isActive === false && formatShortDate(art.expectedReturnAt) ? (
-                            <span>· Dự kiến {formatShortDate(art.expectedReturnAt)}</span>
-                          ) : formatShortDate(art.createdAt) ? (
-                            <span>· {formatShortDate(art.createdAt)}</span>
-                          ) : null}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  width: '6px',
+                                  height: '6px',
+                                  borderRadius: '50%',
+                                  background: art.isActive === false ? '#D97706' : '#16A34A',
+                                  flexShrink: 0
+                                }}
+                              />
+                              <span style={{ fontWeight: art.isActive === false ? '600' : '400' }}>
+                                {art.isActive === false ? 'Tạm bảo trì' : 'Đang trưng bày'}
+                              </span>
+                            </span>
+                            {art.isActive === false && formatShortDate(art.expectedReturnAt) ? (
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>· Dự kiến {formatShortDate(art.expectedReturnAt)}</span>
+                            ) : art.floorName && (art.galleryName ? !art._floorAlreadyInGallery : !art._floorAlreadyInMap) ? (
+                              <span style={{ color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis' }}>· {art.floorName}</span>
+                            ) : !art.galleryName && !art.indoorMapName && formatShortDate(art.createdAt) ? (
+                              <span>· {formatShortDate(art.createdAt)}</span>
+                            ) : null}
+                            {art.galleryName && art.indoorMapName && (
+                              <span
+                                title={art._roomFromMapZone
+                                  ? `Gắn trên ${art.indoorMapName} (nhận diện từ vùng phòng trên sơ đồ)`
+                                  : `Đã gắn trên ${art.indoorMapName}${art._placementPublished === false ? ' (Bản nháp)' : ''}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '3px',
+                                  fontSize: '0.67rem',
+                                  fontWeight: '600',
+                                  padding: '1px 6px',
+                                  borderRadius: '999px',
+                                  background: '#ECFDF5',
+                                  color: '#047857',
+                                  border: '1px solid #A7F3D0',
+                                  flexShrink: 0
+                                }}
+                              >
+                                <Compass size={10} />
+                                <span>Sơ đồ</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </td>
 
@@ -734,23 +754,23 @@ export default function ArtifactList({ onOpenAIStudio }) {
 
                       {/* Digital Features */}
                       <td>
-                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'nowrap' }}>
                           {art.has3DModel ? (
-                            <span title="Có mô hình 3D AR" style={{ background: '#DCFCE7', color: '#166534', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                            <span title="Có mô hình 3D AR" style={{ background: '#DCFCE7', color: '#166534', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
                               <Box size={12} /> 3D
                             </span>
                           ) : (
-                            <span title="Chưa có 3D" style={{ background: '#F1F5F9', color: '#94A3B8', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem' }}>
+                            <span title="Chưa có 3D" style={{ background: '#F1F5F9', color: '#94A3B8', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem', whiteSpace: 'nowrap' }}>
                               Chưa có 3D
                             </span>
                           )}
 
-                          <span title="Mã QR định danh" style={{ background: 'var(--color-burgundy-50)', color: 'var(--color-burgundy-700)', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                          <span title="Mã QR định danh" style={{ background: 'var(--color-burgundy-50)', color: 'var(--color-burgundy-700)', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
                             <QrCode size={12} /> QR
                           </span>
 
                           {art.quizzes && art.quizzes.length > 0 && (
-                            <span title={`${art.quizzes.length} câu hỏi trắc nghiệm`} style={{ background: 'var(--color-gold-50)', color: 'var(--color-gold-700)', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                            <span title={`${art.quizzes.length} câu hỏi trắc nghiệm`} style={{ background: 'var(--color-gold-50)', color: 'var(--color-gold-700)', padding: '4px 6px', borderRadius: '4px', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
                               Câu hỏi: {art.quizzes.length}
                             </span>
                           )}
@@ -848,23 +868,26 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   alt={art.name}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
-                <div style={{ position: 'absolute', top: '12px', left: '12px', display: 'flex', gap: '6px' }}>
+                <div style={{ position: 'absolute', top: '12px', left: '12px', maxWidth: '58%', display: 'flex', gap: '6px' }}>
                   <span
                     className="badge-status"
+                    title={art.galleryName || art.indoorMapName || 'Chưa phân phòng'}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
+                      maxWidth: '100%',
+                      minWidth: 0,
                       background: 'rgba(255,255,255,0.92)',
                       color: art.galleryName ? '#334155' : (art.indoorMapName ? '#1D4ED8' : '#78716C')
                     }}
                   >
                     {art.galleryName ? (
-                      <><MapPin size={11} /> {art.galleryName}</>
+                      <><MapPin size={11} style={{ flexShrink: 0 }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{art.galleryName}</span></>
                     ) : art.indoorMapName ? (
-                      <><Compass size={11} /> {art.indoorMapName}</>
+                      <><Compass size={11} style={{ flexShrink: 0 }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{art.indoorMapName}</span></>
                     ) : (
-                      <><MapPin size={11} /> Chưa phân phòng</>
+                      <><MapPin size={11} style={{ flexShrink: 0 }} /><span>Chưa phân phòng</span></>
                     )}
                   </span>
                 </div>
