@@ -2,7 +2,8 @@ import ArtifactThumbnail from './ArtifactThumbnail';
 import ActionGroup from '../common/ActionGroup';
 import { confirmAppDialog } from '../common/appDialogs';
 import { artifactReviewLabels, backend } from '../../services/backend';
-import React, { useState } from 'react';
+import { containsPoint } from '../indoor_maps/roomZones';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../context/AppContext';
 import {
@@ -34,6 +35,7 @@ import ArtifactEditModal from './ArtifactEditModal';
 import ArtifactPhotoGalleryModal from './ArtifactPhotoGalleryModal';
 import ArtifactTranslationModal from './ArtifactTranslationModal';
 
+const EMPTY_LOCATION_LOOKUP = { key: '', galleries: {}, floors: {}, placements: {} };
 
 export default function ArtifactList({ onOpenAIStudio }) {
   const {
@@ -64,14 +66,164 @@ export default function ArtifactList({ onOpenAIStudio }) {
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [galleryArtifact, setGalleryArtifact] = useState(null);
   const [maintenanceModal, setMaintenanceModal] = useState(null); // { artifact, impact, loadingImpact, reason, expectedReturnAt, submitting }
+  const [locationLookup, setLocationLookup] = useState(EMPTY_LOCATION_LOOKUP);
 
-  // Filter artifacts
-  const scopedArtifacts = currentRole === 'administrator' 
-    ? artifacts 
-    : artifacts.filter(art => String(art.museumId) === String(selectedMuseumId) || art.museumId === selectedMuseumId);
-  const filteredArtifacts = scopedArtifacts.filter(art => {
+  // Filter artifacts by museum scope
+  const scopedArtifacts = useMemo(() => (
+    currentRole === 'administrator'
+      ? artifacts
+      : artifacts.filter(art => String(art.museumId) === String(selectedMuseumId) || art.museumId === selectedMuseumId)
+  ), [artifacts, currentRole, selectedMuseumId]);
+
+  const museumIdsKey = useMemo(() => {
+    if (!['administrator', 'museumStaff'].includes(currentRole)) return '';
+    if (currentRole === 'museumStaff') {
+      return selectedMuseumId ? String(selectedMuseumId) : '';
+    }
+    return Array.from(
+      new Set(
+        scopedArtifacts
+          .map(a => a.museumId)
+          .filter(id => id !== null && id !== undefined && id !== '')
+          .map(String)
+      )
+    ).sort().join(',');
+  }, [currentRole, selectedMuseumId, scopedArtifacts]);
+
+  useEffect(() => {
+    if (!museumIdsKey) return undefined;
+    const controller = new AbortController();
+    let cancelled = false;
+    const museumIds = museumIdsKey.split(',').filter(Boolean);
+
+    (async () => {
+      const galleries = {};
+      const floors = {};
+      const placements = {};
+
+      await Promise.all(museumIds.map(async (mid) => {
+        const [galleryRows, structure, mapRows] = await Promise.all([
+          backend(`museums/${mid}/galleries`, { signal: controller.signal }).catch(() => []),
+          backend(`museums/${mid}/indoor-structure`, { signal: controller.signal }).catch(() => null),
+          backend(`museums/${mid}/indoor-maps`, { signal: controller.signal }).catch(() => [])
+        ]);
+        if (cancelled || controller.signal.aborted) return;
+
+        for (const f of structure?.floors || []) {
+          if (f?.id != null) floors[f.id] = f;
+        }
+        for (const g of [...(structure?.galleries || []), ...(Array.isArray(galleryRows) ? galleryRows : [])]) {
+          if (g?.id != null) galleries[g.id] = g;
+        }
+
+        const maps = Array.isArray(mapRows) ? mapRows : [];
+        const drafts = await Promise.all(
+          maps.map(m =>
+            backend(`indoor-maps/${m.id}/draft`, { signal: controller.signal })
+              .then(draft => ({ map: m, draft }))
+              .catch(() => null)
+          )
+        );
+        if (cancelled || controller.signal.aborted) return;
+
+        for (const entry of drafts) {
+          if (!entry?.draft) continue;
+          const { map, draft } = entry;
+          const mapFloorId = draft.floorId ?? map.floorId ?? null;
+          const mapFloor = mapFloorId != null ? floors[mapFloorId] : null;
+          const mapFloorName = mapFloor?.name || (mapFloor?.levelNo != null ? `Tầng ${mapFloor.levelNo}` : '');
+          const zones = Array.isArray(draft.roomZones) ? draft.roomZones : [];
+
+          for (const marker of draft.markers || []) {
+            if (marker?.artifactId == null) continue;
+            const matchedZone = zones.find(
+              z => Array.isArray(z?.points) && z.points.length >= 3 && containsPoint(z.points, marker)
+            );
+            const zoneGalleryId = marker.galleryId ?? matchedZone?.galleryId ?? null;
+            const zoneGallery = zoneGalleryId != null ? galleries[zoneGalleryId] : null;
+            const zoneGalleryFloor = zoneGallery?.floorId != null ? floors[zoneGallery.floorId] : null;
+            const zoneGalleryName = zoneGallery?.name || matchedZone?.galleryName || '';
+            const candidate = {
+              mapId: map.id,
+              mapName: draft.name || map.name || '',
+              isPublished: Boolean(draft.publishedAt || map.publishedAt),
+              isActive: marker.isActive !== false,
+              floorName:
+                mapFloorName ||
+                zoneGalleryFloor?.name ||
+                (zoneGallery?.levelNo != null ? `Tầng ${zoneGallery.levelNo}` : ''),
+              zoneGalleryId,
+              zoneGalleryName
+            };
+            const existing = placements[marker.artifactId];
+            const shouldReplace =
+              !existing ||
+              (candidate.isActive && !existing.isActive) ||
+              (candidate.isActive === existing.isActive && candidate.isPublished && !existing.isPublished) ||
+              (candidate.isActive === existing.isActive &&
+                candidate.isPublished === existing.isPublished &&
+                Boolean(candidate.zoneGalleryName) &&
+                !existing.zoneGalleryName);
+            if (shouldReplace) {
+              placements[marker.artifactId] = candidate;
+            }
+          }
+        }
+      }));
+
+      if (!cancelled && !controller.signal.aborted) {
+        setLocationLookup({ key: museumIdsKey, galleries, floors, placements });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [museumIdsKey]);
+
+  const activeLocationLookup = locationLookup.key === museumIdsKey ? locationLookup : EMPTY_LOCATION_LOOKUP;
+
+  const enrichedArtifacts = useMemo(() => scopedArtifacts.map(art => {
+    const galleryRecord = art.galleryId != null ? activeLocationLookup.galleries[art.galleryId] : null;
+    const placement = activeLocationLookup.placements[art.id] || null;
+    const resolvedGalleryName = art.galleryName || galleryRecord?.name || placement?.zoneGalleryName || '';
+    const galleryFloor = galleryRecord?.floorId != null ? activeLocationLookup.floors[galleryRecord.floorId] : null;
+    const resolvedFloorName =
+      art.floorName ||
+      galleryFloor?.name ||
+      (galleryRecord?.levelNo != null ? `Tầng ${galleryRecord.levelNo}` : '') ||
+      placement?.floorName ||
+      '';
+    const resolvedMapName = art.indoorMapName || placement?.mapName || '';
+    const floorAlreadyInGallery = Boolean(
+      resolvedFloorName &&
+      resolvedGalleryName &&
+      resolvedGalleryName.toLowerCase().includes(resolvedFloorName.toLowerCase())
+    );
+    const floorAlreadyInMap = Boolean(
+      resolvedFloorName &&
+      resolvedMapName &&
+      resolvedMapName.toLowerCase().includes(resolvedFloorName.toLowerCase())
+    );
+    return {
+      ...art,
+      galleryName: resolvedGalleryName,
+      floorName: resolvedFloorName,
+      indoorMapName: resolvedMapName,
+      _floorAlreadyInGallery: floorAlreadyInGallery,
+      _floorAlreadyInMap: floorAlreadyInMap,
+      _placementPublished: placement ? placement.isPublished : null,
+      _roomFromMapZone: !art.galleryName && !galleryRecord?.name && Boolean(placement?.zoneGalleryName)
+    };
+  }), [scopedArtifacts, activeLocationLookup]);
+
+  const filteredArtifacts = enrichedArtifacts.filter(art => {
     if (selectedGallery === '__unassigned__') {
-      if (art.galleryName) return false;
+      if (art.galleryName || art.indoorMapName) return false;
+    } else if (selectedGallery.startsWith('__map__:')) {
+      const targetMap = selectedGallery.slice(8);
+      if (art.galleryName || art.indoorMapName !== targetMap) return false;
     } else if (selectedGallery !== 'all' && art.galleryName !== selectedGallery) {
       return false;
     }
@@ -87,21 +239,28 @@ export default function ArtifactList({ onOpenAIStudio }) {
     if (selectedDisplayState === 'unassigned_gallery' && art.galleryName) {
       return false;
     }
+    if (selectedDisplayState === 'unpinned' && art.indoorMapName) {
+      return false;
+    }
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       const matchName = art.name.toLowerCase().includes(q);
       const matchCode = art.code.toLowerCase().includes(q);
       const matchQR = art.qrCode.toLowerCase().includes(q);
-      const matchGallery = (art.galleryName || '').toLowerCase().includes(q) || (art.floorName || '').toLowerCase().includes(q);
+      const matchGallery =
+        (art.galleryName || '').toLowerCase().includes(q) ||
+        (art.floorName || '').toLowerCase().includes(q) ||
+        (art.indoorMapName || '').toLowerCase().includes(q);
       const matchTheme = art.category.toLowerCase().includes(q);
       return matchName || matchCode || matchQR || matchGallery || matchTheme;
     }
     return true;
   });
 
-  // Unique galleries list for filter
-  const galleryList = Array.from(new Set(scopedArtifacts.map(a => a.galleryName))).filter(Boolean);
-  const hasUnassignedGallery = scopedArtifacts.some(a => !a.galleryName);
+  // Unique galleries & map placements for filter
+  const galleryList = Array.from(new Set(enrichedArtifacts.map(a => a.galleryName))).filter(Boolean);
+  const mapOnlyList = Array.from(new Set(enrichedArtifacts.filter(a => !a.galleryName && a.indoorMapName).map(a => a.indoorMapName))).filter(Boolean);
+  const hasUnassignedLocation = enrichedArtifacts.some(a => !a.galleryName && !a.indoorMapName);
 
   const totalPublishedCount = scopedArtifacts.filter(a => a.isActive !== false && artifactReviewStatus(a.id) === 'published').length;
   const total3DCount = scopedArtifacts.filter(a => a.has3DModel).length;
@@ -294,17 +453,20 @@ export default function ArtifactList({ onOpenAIStudio }) {
           <div className="filter-panel">
             <div className="filter-panel-row">
               <div className="filter-chip-group">
-                {(galleryList.length > 0 || hasUnassignedGallery) && (
+                {(galleryList.length > 0 || mapOnlyList.length > 0 || hasUnassignedLocation) && (
                   <select
                     className="form-select form-select-sm"
                     value={selectedGallery}
                     onChange={(e) => setSelectedGallery(e.target.value)}
                   >
-                    <option value="all">Tất cả phòng trưng bày</option>
+                    <option value="all">Tất cả phòng / vị trí</option>
                     {galleryList.map(g => (
                       <option key={g} value={g}>{g}</option>
                     ))}
-                    {hasUnassignedGallery && (
+                    {mapOnlyList.map(m => (
+                      <option key={`__map__:${m}`} value={`__map__:${m}`}>{m} (chưa gán phòng)</option>
+                    ))}
+                    {hasUnassignedLocation && (
                       <option value="__unassigned__">Chưa phân phòng</option>
                     )}
                   </select>
@@ -328,6 +490,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                   <option value="active">Đang trưng bày</option>
                   <option value="maintenance">Tạm bảo trì / Đang ẩn</option>
                   <option value="unassigned_gallery">Chưa phân phòng</option>
+                  <option value="unpinned">Chưa gắn sơ đồ</option>
                 </select>
               </div>
 
@@ -433,8 +596,54 @@ export default function ArtifactList({ onOpenAIStudio }) {
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                           {art.galleryName ? (
+                            <>
+                              <span
+                                title={art.floorName && !art._floorAlreadyInGallery ? `${art.galleryName} (${art.floorName})` : art.galleryName}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontSize: '0.73rem',
+                                  fontWeight: '600',
+                                  padding: '2px 9px',
+                                  borderRadius: '999px',
+                                  background: '#F1F5F9',
+                                  color: '#334155',
+                                  border: '1px solid #CBD5E1'
+                                }}
+                              >
+                                <MapPin size={11} />
+                                <span>{art.galleryName}</span>
+                                {art.floorName && !art._floorAlreadyInGallery && (
+                                  <span style={{ color: '#64748B', fontWeight: '500' }}>· {art.floorName}</span>
+                                )}
+                              </span>
+                              {art.indoorMapName && (
+                                <span
+                                  title={art._roomFromMapZone
+                                    ? `Gắn trên ${art.indoorMapName} (nhận diện từ vùng phòng trên sơ đồ)`
+                                    : `Đã gắn trên ${art.indoorMapName}${art._placementPublished === false ? ' (Bản nháp)' : ''}`}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '3px',
+                                    fontSize: '0.68rem',
+                                    fontWeight: '600',
+                                    padding: '2px 7px',
+                                    borderRadius: '999px',
+                                    background: '#ECFDF5',
+                                    color: '#047857',
+                                    border: '1px solid #A7F3D0'
+                                  }}
+                                >
+                                  <Compass size={10} />
+                                  <span>Sơ đồ</span>
+                                </span>
+                              )}
+                            </>
+                          ) : art.indoorMapName ? (
                             <span
-                              title={art.floorName ? `${art.galleryName} (${art.floorName})` : art.galleryName}
+                              title={`Đã gắn trên ${art.indoorMapName}${art._placementPublished === false ? ' (Bản nháp)' : ''} · Chưa chọn phòng trưng bày trong hồ sơ hiện vật`}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -443,15 +652,15 @@ export default function ArtifactList({ onOpenAIStudio }) {
                                 fontWeight: '600',
                                 padding: '2px 9px',
                                 borderRadius: '999px',
-                                background: '#F1F5F9',
-                                color: '#334155',
-                                border: '1px solid #CBD5E1'
+                                background: '#EFF6FF',
+                                color: '#1D4ED8',
+                                border: '1px solid #BFDBFE'
                               }}
                             >
-                              <MapPin size={11} />
-                              <span>{art.galleryName}</span>
-                              {art.floorName && (
-                                <span style={{ color: '#64748B', fontWeight: '500' }}>· {art.floorName}</span>
+                              <Compass size={11} />
+                              <span>{art.indoorMapName}</span>
+                              {art.floorName && !art._floorAlreadyInMap && (
+                                <span style={{ color: '#3B82F6', fontWeight: '500' }}>· {art.floorName}</span>
                               )}
                             </span>
                           ) : (
@@ -647,10 +856,16 @@ export default function ArtifactList({ onOpenAIStudio }) {
                       alignItems: 'center',
                       gap: '4px',
                       background: 'rgba(255,255,255,0.92)',
-                      color: art.galleryName ? '#334155' : '#78716C'
+                      color: art.galleryName ? '#334155' : (art.indoorMapName ? '#1D4ED8' : '#78716C')
                     }}
                   >
-                    <MapPin size={11} /> {art.galleryName || 'Chưa phân phòng'}
+                    {art.galleryName ? (
+                      <><MapPin size={11} /> {art.galleryName}</>
+                    ) : art.indoorMapName ? (
+                      <><Compass size={11} /> {art.indoorMapName}</>
+                    ) : (
+                      <><MapPin size={11} /> Chưa phân phòng</>
+                    )}
                   </span>
                 </div>
                 <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
@@ -704,8 +919,10 @@ export default function ArtifactList({ onOpenAIStudio }) {
                 </h4>
                 <p style={{ fontSize: '0.75rem', color: 'var(--color-burgundy-700)', fontWeight: '600', marginBottom: '8px' }}>
                   {art.galleryName
-                    ? (art.floorName ? `${art.galleryName} · ${art.floorName}` : art.galleryName)
-                    : 'Chưa phân phòng'}
+                    ? (art.floorName && !art._floorAlreadyInGallery ? `${art.galleryName} · ${art.floorName}` : art.galleryName)
+                    : art.indoorMapName
+                      ? (art.floorName && !art._floorAlreadyInMap ? `${art.indoorMapName} · ${art.floorName}` : art.indoorMapName)
+                      : 'Chưa phân phòng'}
                 </p>
                 <p style={{ fontSize: '0.8125rem', color: 'var(--color-charcoal-600)', lineHeight: '1.5', flex: 1, marginBottom: '16px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                   {art.shortDesc}
