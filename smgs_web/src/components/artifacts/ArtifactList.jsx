@@ -515,13 +515,13 @@ export default function ArtifactList({ onOpenAIStudio }) {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th style={{ width: '80px' }}>Ảnh</th>
-                  <th>Tên hiện vật &amp; Mã định danh</th>
-                  <th style={{ width: '250px', maxWidth: '250px' }}>Vị trí &amp; Trưng bày</th>
-                  <th>Chủ đề hiện vật</th>
+                  <th style={{ width: '76px', whiteSpace: 'nowrap' }}>Ảnh</th>
+                  <th style={{ minWidth: '235px', whiteSpace: 'nowrap' }}>Tên hiện vật &amp; Mã định danh</th>
+                  <th style={{ width: '220px', maxWidth: '220px', whiteSpace: 'nowrap' }}>Vị trí &amp; Trưng bày</th>
+                  <th style={{ minWidth: '155px', whiteSpace: 'nowrap' }}>Chủ đề hiện vật</th>
                   <th style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>Tính năng số</th>
                   <th style={{ minWidth: '155px', whiteSpace: 'nowrap' }}>Kiểm duyệt nội dung</th>
-                  <th style={{ textAlign: 'right' }}>Thao tác</th>
+                  <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -575,25 +575,26 @@ export default function ArtifactList({ onOpenAIStudio }) {
                       </td>
 
                       {/* Name & Code */}
-                      <td>
+                      <td style={{ minWidth: '235px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <button
                             type="button"
                             onClick={() => setSelectedArtifact(art)}
-                            style={{ fontWeight: '600', fontSize: '0.9375rem', color: 'var(--color-burgundy-800)', textAlign: 'left' }}
+                            style={{ fontWeight: '600', fontSize: '0.9375rem', lineHeight: 1.35, color: 'var(--color-burgundy-800)', textAlign: 'left' }}
                           >
                             {art.name}
                           </button>
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)', marginTop: '2px', display: 'flex', gap: '8px' }}>
-                          <span>Mã: <code style={{ color: 'var(--color-charcoal-800)' }}>{art.code}</code></span>
-                          <span>•</span>
-                          <span>QR: <code style={{ color: 'var(--color-burgundy-700)' }}>{art.qrCode}</code></span>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)', marginTop: '4px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 10px' }}>
+                          <span style={{ whiteSpace: 'nowrap' }}>Mã: <code style={{ color: 'var(--color-charcoal-800)' }}>{art.code}</code></span>
+                          {art.qrCode && (
+                            <span style={{ whiteSpace: 'nowrap' }}>QR: <code style={{ color: 'var(--color-burgundy-700)' }}>{art.qrCode}</code></span>
+                          )}
                         </div>
                       </td>
 
                       {/* Location & Display Status */}
-                      <td style={{ maxWidth: '250px' }}>
+                      <td style={{ width: '220px', maxWidth: '220px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
                             {art.galleryName ? (
@@ -725,20 +726,24 @@ export default function ArtifactList({ onOpenAIStudio }) {
                       </td>
 
                       {/* Period & Material & Topics */}
-                      <td>
+                      <td style={{ minWidth: '155px' }}>
                         {art.category ? (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: (art.period || art.material) ? '4px' : 0 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginBottom: (art.period || art.material) ? '4px' : 0 }}>
                             {art.category.split(',').map(t => t.trim()).filter(Boolean).map(topicName => (
                               <span
                                 key={topicName}
                                 style={{
-                                  fontSize: '0.7rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  fontSize: '0.72rem',
                                   fontWeight: '600',
-                                  padding: '2px 8px',
-                                  borderRadius: '10px',
+                                  lineHeight: 1.3,
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
                                   background: '#F8F1E7',
                                   color: 'var(--color-burgundy-800)',
-                                  border: '1px solid var(--color-paper-border)'
+                                  border: '1px solid var(--color-paper-border)',
+                                  whiteSpace: 'nowrap'
                                 }}
                               >
                                 {topicName}
@@ -746,7 +751,7 @@ export default function ArtifactList({ onOpenAIStudio }) {
                             ))}
                           </div>
                         ) : (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-400)', fontStyle: 'italic' }}>Chưa gán chủ đề</div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-400)', fontStyle: 'italic', whiteSpace: 'nowrap' }}>Chưa gán chủ đề</div>
                         )}
                         {art.period && <div style={{ fontSize: '0.8125rem' }}>{art.period}</div>}
                         {art.material && <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)' }}>{art.material}</div>}
