@@ -101,13 +101,13 @@ export default function NarrationPreview({
         <div className="studio-tts-title-group">
           <span className="studio-tts-icon" aria-hidden="true"><Volume2 size={16} /></span>
           <div className="studio-tts-copy">
-            <h3 className="studio-tts-title">Giọng đọc TTS ({voiceLabel})</h3>
+            <h3 className="studio-tts-title">Giọng đọc {voiceLabel}</h3>
             <p className="studio-tts-desc">
               {!hasText
-                ? `Nhập hoặc nạp nội dung thuyết minh ở trên để tạo giọng đọc ${voiceLabel}.`
+                ? `Viết nội dung ở ô trên rồi bấm “Tạo giọng đọc”.`
                 : existingAudioNote && !url
                   ? existingAudioNote
-                  : `Đọc đúng văn bản đang chỉnh sửa. Bản WAV sẽ tự động đính kèm khi gửi kiểm duyệt.`}
+                  : `Giọng đọc khớp với nội dung trên và sẽ tự gửi kèm cho Giám tuyển.`}
             </p>
           </div>
         </div>
@@ -119,7 +119,7 @@ export default function NarrationPreview({
             disabled={disabled || !hasText}
             onClick={generate}
           >
-            <Volume2 size={15} /> {externalError || error ? 'Tạo lại audio' : 'Tạo giọng đọc'}
+            <Volume2 size={15} /> {externalError || error ? 'Tạo lại giọng đọc' : 'Tạo giọng đọc'}
           </button>
         )}
       </div>
@@ -129,7 +129,7 @@ export default function NarrationPreview({
           <div className="studio-tts-loading-head">
             <div className="studio-tts-loading-title">
               <Sparkles size={15} className="spin-animation" />
-              <span>Đang tổng hợp giọng đọc {voiceLabel}…</span>
+              <span>Đang tạo giọng đọc {voiceLabel}…</span>
             </div>
             <button
               type="button"
@@ -147,8 +147,7 @@ export default function NarrationPreview({
           </div>
 
           <div className="studio-tts-loading-foot">
-            <span>Đang chuẩn bị dải âm học &amp; ngữ điệu {voiceLabel}…</span>
-            <span>TTS WAV</span>
+            <span>Hệ thống đang đọc văn bản {voiceLabel}, xin chờ vài giây…</span>
           </div>
         </div>
       )}

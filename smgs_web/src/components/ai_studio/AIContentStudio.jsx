@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Landmark, ChevronDown, ShieldCheck, Sparkles, Volume2, HelpCircle, Send, Copy, CheckCircle2, Loader2, X, Languages, FileEdit } from 'lucide-react';
+import { Landmark, ChevronDown, ShieldCheck, Sparkles, Volume2, HelpCircle, Send, Copy, CheckCircle2, Loader2, X, Languages, FileEdit, History, BookOpen, ArrowLeft, ArrowRight, Lightbulb, AlertTriangle, Circle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { backend } from '../../services/backend';
 import { validateContentHistory } from '../../services/contentHistory';
@@ -52,13 +52,6 @@ function buildDatabaseSourceText(version) {
   if (narr && narr !== desc) parts.push(narr);
   return parts.join('\n\n').slice(0, 6000);
 }
-
-const DB_STATUS_LABELS = {
-  published: 'Đang xuất bản',
-  pending_review: 'Chờ duyệt',
-  rejected: 'Đã từ chối',
-  archived: 'Đã lưu trữ',
-};
 
 function nextValidQuizCount(remaining) {
   if (remaining >= 5) return 5;
@@ -165,16 +158,16 @@ function ManualNarrationCard({ artifact, languageCode, draft, disabled, onUpdate
           </div>
         </div>
         <span className={`studio-chip ${audio || canKeepExistingAudio ? 'studio-chip-ok' : 'studio-chip-muted'}`}>
-          <Volume2 size={12} />
-          {audio ? 'Đã tạo audio TTS' : canKeepExistingAudio ? `Giữ audio v${prefill.versionNo}` : 'Chưa có audio TTS'}
+          <Volume2 size={13} />
+          {audio ? 'Đã có giọng đọc' : canKeepExistingAudio ? `Giữ giọng đọc cũ (Bản ${prefill.versionNo})` : 'Chưa có giọng đọc'}
         </span>
       </div>
 
       {prefill?.versionNo && (
         <div className={`studio-prefill-notice ${prefill.existingAudioUrl ? 'has-audio' : 'needs-audio'}`}>
           {prefill.existingAudioUrl
-            ? `Đang cập nhật từ phiên bản v${prefill.versionNo}. Nếu giữ nguyên nội dung, audio cũ vẫn được giữ; nếu sửa nội dung, hãy tạo lại giọng đọc.`
-            : `Đang nạp từ phiên bản v${prefill.versionNo} (chưa có audio). Bấm “Tạo giọng đọc” bên dưới để bổ sung audio ${language} trước khi gửi duyệt.`}
+            ? `Đang sửa từ Bản ${prefill.versionNo}. Nếu không đổi chữ, giọng đọc cũ sẽ được giữ nguyên; nếu có sửa chữ, hãy bấm “Tạo giọng đọc” bên dưới.`
+            : `Đang lấy từ Bản ${prefill.versionNo} (chưa có giọng đọc). Hãy bấm “Tạo giọng đọc” bên dưới trước khi gửi duyệt.`}
         </div>
       )}
 
@@ -190,7 +183,7 @@ function ManualNarrationCard({ artifact, languageCode, draft, disabled, onUpdate
           maxLength={200}
           value={title}
           disabled={locked}
-          placeholder={isEn ? 'Nhập tiêu đề hiện vật bằng tiếng Anh…' : 'Nhập tiêu đề hiện vật bằng tiếng Việt…'}
+          placeholder={isEn ? 'Gõ tên hiện vật bằng tiếng Anh…' : 'Gõ tên hiện vật bằng tiếng Việt…'}
           onChange={e => onUpdate({ title: e.target.value, status: 'editing', error: '' })}
         />
       </div>
@@ -207,7 +200,7 @@ function ManualNarrationCard({ artifact, languageCode, draft, disabled, onUpdate
           rows={6}
           value={output}
           disabled={locked}
-          placeholder={isEn ? 'Nhập lời thuyết minh tiếng Anh hoặc nạp bản cũ ở trên…' : 'Nhập lời thuyết minh tiếng Việt hoặc nạp bản cũ ở trên…'}
+          placeholder={isEn ? 'Gõ lời giới thiệu tiếng Anh ở đây…' : 'Gõ lời giới thiệu tiếng Việt ở đây…'}
           onChange={e => onUpdate({ output: e.target.value, audio: null, status: 'editing', error: '' })}
         />
       </div>
@@ -219,7 +212,7 @@ function ManualNarrationCard({ artifact, languageCode, draft, disabled, onUpdate
           languageCode={languageCode}
           text={output}
           audioBlob={audio}
-          existingAudioNote={canKeepExistingAudio ? `Đang giữ audio đã lưu từ phiên bản v${prefill.versionNo}. Bạn vẫn có thể bấm tạo giọng đọc mới nếu muốn thay thế.` : ''}
+          existingAudioNote={canKeepExistingAudio ? `Đang giữ nguyên giọng đọc từ Bản ${prefill.versionNo}. Bạn chỉ cần bấm tạo lại nếu muốn đổi giọng đọc.` : ''}
           disabled={locked}
           onAudioGenerated={blob => onUpdate({ audio: blob, status: 'editing', error: '' })}
         />
@@ -229,10 +222,10 @@ function ManualNarrationCard({ artifact, languageCode, draft, disabled, onUpdate
 
       <div className="studio-manual-footer">
         <button type="button" className="btn btn-secondary btn-sm" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}>
-          <Copy size={15} /> Sao chép
+          <Copy size={15} /> Sao chép chữ
         </button>
         <button type="button" onClick={onSubmit} className="btn btn-primary" disabled={locked || status === 'sent' || !artifact || !title.trim() || !output.trim()}>
-          <Send size={15} /> {saving ? 'Đang gửi…' : status === 'sent' ? 'Đã gửi chờ thẩm định' : `Gửi bản ${language} để kiểm duyệt`}
+          <Send size={15} /> {saving ? 'Đang gửi…' : status === 'sent' ? 'Đã gửi cho Giám tuyển' : `Gửi bản ${language} để kiểm duyệt`}
         </button>
       </div>
     </section>
@@ -358,8 +351,8 @@ function ManualNarrationWorkspace({ artifact, prefills, resolveEvidence, submitT
     if (d.status === 'saving') return { label: 'Đang gửi…', tone: 'studio-chip-muted' };
     if (!d.title.trim() || !d.output.trim()) return { label: 'Chưa nhập đủ', tone: 'studio-chip-muted' };
     return hasAudio
-      ? { label: 'Sẵn sàng · Có audio', tone: 'studio-chip-ok' }
-      : { label: 'Sẵn sàng · Chưa có audio', tone: 'studio-chip-warn' };
+      ? { label: 'Sẵn sàng · Có giọng đọc', tone: 'studio-chip-ok' }
+      : { label: 'Sẵn sàng · Chưa có giọng đọc', tone: 'studio-chip-warn' };
   }
 
   return (
@@ -378,25 +371,25 @@ function ManualNarrationWorkspace({ artifact, prefills, resolveEvidence, submitT
         ))}
       </div>
 
-      <div className="studio-manual-batch-bar" role="region" aria-label="Gửi duyệt gộp hai ngôn ngữ">
+      <div className="studio-manual-batch-bar" role="region" aria-label="Gửi duyệt cả hai ngôn ngữ">
         <div className="studio-manual-batch-info">
           <div className="studio-manual-batch-title">
-            <Languages size={16} />
-            <strong>Gửi duyệt song ngữ cùng lúc (VI + EN &amp; 2 audio)</strong>
+            <Languages size={17} />
+            <strong>Gửi cả tiếng Việt và tiếng Anh cùng lúc</strong>
           </div>
           <div className="studio-manual-batch-chips">
             {['vi', 'en'].map(code => {
               const meta = statusMeta(code);
               return (
                 <span key={code} className={`studio-chip ${meta.tone}`}>
-                  <strong>{code.toUpperCase()}</strong>: {meta.label}
+                  <strong>{code === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}</strong>: {meta.label}
                 </span>
               );
             })}
           </div>
           {!bothReady && !bothSent && (
             <p className="studio-manual-batch-hint">
-              Nhập đủ tiêu đề &amp; nội dung cả 2 bản (kèm audio TTS nếu có) để gửi duyệt 1 lần, hoặc gửi riêng từng bản ở trên.
+              Hoặc bạn có thể gửi riêng từng bản bằng nút ở cuối mỗi ô bên trên.
             </p>
           )}
           {batchError && <p role="alert" className="studio-manual-error">{batchError}</p>}
@@ -411,10 +404,10 @@ function ManualNarrationWorkspace({ artifact, prefills, resolveEvidence, submitT
           {batchBusy
             ? 'Đang gửi cả 2 bản…'
             : bothSent
-              ? 'Đã gửi cả 2 bản chờ thẩm định'
+              ? 'Đã gửi cả 2 bản cho Giám tuyển'
               : pendingReadyCodes.length === 1 && bothReady
                 ? `Gửi bản ${pendingReadyCodes[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'} còn lại`
-                : 'Gửi cả 2 bản & audio để kiểm duyệt'}
+                : 'Gửi cả 2 bản cho Giám tuyển'}
         </button>
       </div>
     </>
@@ -460,7 +453,11 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [supplementSaving, setSupplementSaving] = useState(false);
   const [supplementError, setSupplementError] = useState('');
   const [supplementSuccess, setSupplementSuccess] = useState('');
-  const [workspace, setWorkspace] = useState(initialMode === 'quiz' ? 'ai' : 'manual');
+  // Guided layout: null = chưa chọn việc; 'manual' | 'ai' | 'evidence' | 'view'. Quiz uses task 'ai' + mode 'quiz'.
+  const [task, setTask] = useState(initialMode === 'quiz' ? 'ai' : null);
+  const setWorkspace = setTask;
+  const step3Ref = useRef(null);
+  const step2Ref = useRef(null);
   const [serverJob, setServerJob] = useState(null);
   const activeRequest = useRef(null);
   const submissionAttempt = useRef({});
@@ -1216,79 +1213,260 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
 
   if (!allowed) return <p role="alert">Chức năng tạo bản nháp dành cho Quản trị viên và Nhân viên bảo tàng.</p>;
   const studioLayout = allowed;
-  return <div className={studioLayout ? 'admin-studio' : undefined}>
-    {studioLayout && <small className="studio-eyebrow">NỘI DUNG & TRẢI NGHIỆM</small>}
+  const versionStatusText = version => {
+    if (!version) return 'Chưa có';
+    if (version.status === 'published') return 'Khách đang xem';
+    if (version.status === 'pending_review') return 'Đang chờ Giám tuyển duyệt';
+    if (version.status === 'rejected') return 'Bị trả lại, cần sửa';
+    return 'Bản cũ';
+  };
+  const hasViText = Boolean(narrationTextOf(latestVi));
+  const hasEnText = Boolean(narrationTextOf(latestEn));
+  const viAudio = Boolean(latestVi?.audioUrl);
+  const enAudio = Boolean(latestEn?.audioUrl);
+  const evidenceCovered = existingEvidenceTargets.filter(t => t.hasEvidence || t.pendingWithEvidence);
+  const evidenceMissingTargets = existingEvidenceTargets.filter(t => !t.hasEvidence && !t.pendingWithEvidence);
+  const evidenceMissing = evidenceMissingTargets.length > 0;
+  const checklist = [
+    {
+      key: 'vi', label: 'Lời giới thiệu tiếng Việt',
+      state: hasViText ? (latestVi.status === 'rejected' ? 'warn' : 'ok') : 'missing',
+      detail: versionStatusText(hasViText ? latestVi : null),
+    },
+    {
+      key: 'en', label: 'Lời giới thiệu tiếng Anh',
+      state: hasEnText ? (latestEn.status === 'rejected' ? 'warn' : 'ok') : 'missing',
+      detail: versionStatusText(hasEnText ? latestEn : null),
+    },
+    {
+      key: 'audio', label: 'Giọng đọc',
+      state: viAudio && enAudio ? 'ok' : (viAudio || enAudio ? 'warn' : 'missing'),
+      detail: `Tiếng Việt: ${viAudio ? 'có' : 'chưa có'} · Tiếng Anh: ${enAudio ? 'có' : 'chưa có'}`,
+    },
+    {
+      key: 'evidence', label: 'Tài liệu nguồn',
+      state: existingEvidenceTargets.length === 0 ? 'muted' : evidenceMissing ? (evidenceCovered.length ? 'warn' : 'missing') : 'ok',
+      detail: existingEvidenceTargets.length === 0
+        ? 'Sẽ đính kèm khi gửi nội dung'
+        : evidenceMissing
+          ? `Còn thiếu cho bản ${evidenceMissingTargets.map(t => (t.code === 'en' ? 'tiếng Anh' : 'tiếng Việt')).join(', ')}`
+          : 'Đã đính kèm',
+    },
+  ];
+  let nextTip = null;
+  if (!contentHistory.busy && !contentHistory.error && artifact) {
+    if (!hasViText) nextTip = { text: 'Hiện vật chưa có lời giới thiệu tiếng Việt. Bạn có thể tự viết hoặc nhờ AI viết giúp.', task: 'manual', action: 'Bắt đầu viết' };
+    else if (latestVi.status === 'rejected') nextTip = { text: 'Bản tiếng Việt bị Giám tuyển trả lại. Hãy xem lý do và sửa lại.', task: 'view', action: 'Xem lý do' };
+    else if (!hasEnText) nextTip = { text: 'Còn thiếu bản tiếng Anh. AI có thể dịch giúp từ bản tiếng Việt.', task: 'ai', action: 'Nhờ AI làm bản tiếng Anh' };
+    else if (latestEn.status === 'rejected') nextTip = { text: 'Bản tiếng Anh bị Giám tuyển trả lại. Hãy xem lý do và sửa lại.', task: 'view', action: 'Xem lý do' };
+    else if (!viAudio || !enAudio) nextTip = { text: 'Còn thiếu giọng đọc. Mở nội dung đã có, bấm “Sửa bản này” rồi bấm “Tạo giọng đọc”.', task: 'view', action: 'Thêm giọng đọc' };
+    else if (evidenceMissing) nextTip = { text: 'Nội dung chưa có tài liệu nguồn. Hãy gửi kèm tài liệu để Giám tuyển kiểm tra thông tin.', task: 'evidence', action: 'Gửi tài liệu nguồn' };
+    else nextTip = { text: 'Hiện vật đã đầy đủ nội dung. Bạn có thể tạo thêm câu hỏi trắc nghiệm cho khách.', task: 'quiz', action: 'Tạo câu hỏi', done: true };
+  }
+  const activeTaskId = task === 'ai' ? (mode === 'quiz' ? 'quiz' : 'ai') : task;
+  const aiRunning = busy || serverJob?.status === 'running';
+  const aiBadge = targetMode => (mode !== targetMode ? null : aiRunning ? 'Đang làm…' : hasAnyOutput ? 'Có bản nháp' : null);
+  const taskCards = [
+    { id: 'manual', Icon: FileEdit, title: 'Tự viết lời giới thiệu', desc: 'Gõ hoặc sửa nội dung, nghe thử giọng đọc rồi gửi Giám tuyển duyệt.' },
+    { id: 'ai', Icon: Sparkles, title: 'Nhờ AI viết giúp', desc: 'AI soạn sẵn bản tiếng Việt và tiếng Anh. Bạn đọc lại rồi gửi.', badge: aiBadge('narration') },
+    { id: 'evidence', Icon: BookOpen, title: 'Gửi tài liệu nguồn', desc: 'Đính kèm sách, hồ sơ gốc để Giám tuyển kiểm tra thông tin.', badge: evidenceMissing ? 'Nên làm' : null, badgeTone: 'warn' },
+    { id: 'quiz', Icon: HelpCircle, title: 'Tạo câu hỏi trắc nghiệm', desc: 'AI gợi ý câu hỏi để khách tham quan trả lời.', badge: aiBadge('quiz') },
+    { id: 'view', Icon: History, title: 'Xem nội dung đã có', desc: 'Đọc lại, nghe giọng đọc và sửa các bản đã lưu.' },
+  ];
+  const taskGuides = {
+    manual: { title: 'Tự viết lời giới thiệu', steps: ['Gõ tiêu đề và nội dung (tiếng Việt, tiếng Anh nếu có).', 'Bấm “Tạo giọng đọc” để nghe thử.', 'Bấm nút “Gửi …” để Giám tuyển duyệt.'] },
+    ai: { title: 'Nhờ AI viết giúp', steps: ['Đính kèm tài liệu nguồn (bắt buộc với nội dung do AI viết).', 'Bấm nút màu vàng để AI viết.', 'Đọc lại, sửa nếu cần rồi bấm “Gửi … cho Giám tuyển”.'] },
+    quiz: { title: 'Tạo câu hỏi trắc nghiệm', steps: ['Chọn số câu và độ khó.', 'Bấm nút màu vàng để AI tạo câu hỏi.', 'Kiểm tra rồi lưu vào Ngân hàng câu hỏi.'] },
+    evidence: { title: 'Gửi tài liệu nguồn', steps: ['Chọn tệp tài liệu hoặc chép đoạn văn gốc.', 'Chọn bản tiếng Việt / tiếng Anh cần gửi kèm.', 'Bấm “Gửi tài liệu cho Giám tuyển”.'] },
+    view: { title: 'Nội dung đã có', steps: ['Chọn phiên bản muốn xem và nghe lại giọng đọc.', 'Bấm “Sửa bản này” nếu cần chỉnh lại hoặc thêm giọng đọc.'] },
+  };
+  const guide = activeTaskId ? taskGuides[activeTaskId] : null;
+  const showEvidencePanel = task === 'evidence' || task === 'manual' || (task === 'ai' && mode === 'narration');
+
+  function openTask(id) {
+    if (id === 'ai' || id === 'quiz') {
+      const nextMode = id === 'quiz' ? 'quiz' : 'narration';
+      if (mode !== nextMode && !busy && !saving) { setMode(nextMode); invalidate(); }
+      setTask('ai');
+    } else {
+      setTask(id);
+    }
+    setTimeout(() => step3Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
+
+  function backToTasks() {
+    setTask(null);
+    setTimeout(() => step2Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
+
+  const statusIcon = state => (
+    state === 'ok' ? <CheckCircle2 size={18} />
+      : state === 'warn' ? <AlertTriangle size={18} />
+        : state === 'missing' ? <X size={18} />
+          : <Circle size={18} />
+  );
+
+  return <div className={studioLayout ? 'admin-studio studio-simple' : undefined}>
+    {studioLayout && <small className="studio-eyebrow">NỘI DUNG &amp; TRẢI NGHIỆM</small>}
     <h1 style={{ fontFamily: 'var(--font-heading)', color: 'var(--color-burgundy-900)', fontSize: '1.75rem' }}>{!studioLayout && <Sparkles size={25} />} Xưởng nội dung AI</h1>
-    <p>{studioLayout ? 'Soạn thuyết minh và bộ câu hỏi từ tư liệu bảo tàng. Kết quả luôn là bản nháp cần thẩm định.' : 'Soạn thuyết minh và bộ câu hỏi tiếng Việt hoặc tiếng Anh từ tư liệu bảo tàng. Bộ câu hỏi mặc định gồm 5 câu; kết quả luôn là bản nháp cần thẩm định.'}</p>
+    <p>Viết lời giới thiệu và giọng đọc cho hiện vật. Mọi nội dung đều được Giám tuyển kiểm tra trước khi khách xem.</p>
     {currentRole === 'administrator' && <div className="studio-museum"><Landmark size={14} /><span>{currentMuseum?.name || 'Chọn bảo tàng'}</span><ChevronDown size={12} /><select id="studio-museum" aria-label="Bảo tàng" className="form-select" value={currentMuseum?.id || ''} disabled={busy || saving || supplementSaving} onChange={e => setSelectedMuseumId(Number(e.target.value))}>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
     {!available.length ? <div className="card business-card">Bảo tàng chưa có hiện vật đã lưu. Hãy tạo hiện vật và bổ sung tư liệu trước.</div> : <>
-        <div className="form-group"><label className="form-label" htmlFor="studio-artifact">Hiện vật</label>{studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
-          <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving || supplementSaving} onChange={e => { setArtifactId(e.target.value); setSourceOverride({ key: '', value: '' }); setManualPrefills({ vi: null, en: null }); resetEvidence(); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-        <ExistingArtifactContent
-          key={`existing:${artifactId}`}
-          artifact={artifact}
-          versions={contentHistory.data}
-          loading={contentHistory.busy}
-          error={contentHistory.error}
-          busy={busy || saving || supplementSaving}
-          onReload={contentHistory.reload}
-          onLoadToManual={loadVersionToManual}
-          onFocusManual={focusManualField}
-          onGenerateEnglish={(version, force = false) => { setWorkspace('ai'); generate('en', version, force); }}
-        />
-        <EvidenceAttachmentPanel
-          key={`evidence:${artifactId}`}
-          value={evidenceState}
-          savedDocuments={savedDocuments.data}
-          aiQuotes={evidence}
-          existingTargets={existingEvidenceTargets}
-          disabled={busy || saving || supplementSaving}
-          required={workspace === 'ai' && mode === 'narration'}
-          supplementBusy={supplementSaving}
-          supplementError={supplementError}
-          supplementSuccess={supplementSuccess}
-          onChange={next => {
-            setEvidenceState(next);
-            setSupplementError('');
-            setSupplementSuccess('');
-          }}
-          onApplyTextToAiSource={txt => {
-            setWorkspace('ai');
-            setSourceOverride({ key: sourceKey, value: txt });
-            showToast('Đã nạp nội dung tệp TXT vào tư liệu nguồn AI.');
-          }}
-          onSubmitSupplemental={submitSupplementalEvidence}
-        />
-    <section className="card business-card studio-workspace">
-      <div className="studio-workspace-head">
-        <div className="studio-workspace-tabs" role="group" aria-label="Chọn cách tạo nội dung">
-          {[
-            { id: 'manual', label: 'Soạn thủ công', optional: false, Icon: FileEdit },
-            { id: 'ai', label: 'Tạo bằng AI', optional: true, Icon: Sparkles },
-          ].map(({ id, label, optional, Icon }) => (
-            <button key={id} type="button" className={`studio-workspace-tab ${workspace === id ? 'is-active' : ''}`} aria-pressed={workspace === id} onClick={() => setWorkspace(id)}>
-              <Icon size={15} />
-              <span>{label}</span>
-              {optional && serverJob?.status === 'running' && (
-                <span className="studio-opt-tag is-running" aria-hidden="true">Đang chạy…</span>
-              )}
-              {optional && serverJob?.status !== 'running' && hasAnyOutput && (
-                <span className="studio-opt-tag is-ready" aria-hidden="true">Có bản nháp</span>
-              )}
-              {optional && serverJob?.status !== 'running' && !hasAnyOutput && (
-                <span className="studio-opt-tag" aria-hidden="true">Tùy chọn</span>
-              )}
-            </button>
-          ))}
-        </div>
-        <p className="studio-workspace-hint">
-          {workspace === 'manual'
-            ? 'Nhập thuyết minh hoặc nạp bản cũ ở trên, tạo giọng đọc TTS rồi gửi riêng từng bản hoặc gửi gộp cả 2 bản (VI & EN) cùng lúc.'
-            : 'Tùy chọn hỗ trợ AI soạn nhanh bản nháp song ngữ, tạo audio còn thiếu hoặc sinh bộ câu hỏi trắc nghiệm.'}
-        </p>
-      </div>
+        {/* BƯỚC 1: CHỌN HIỆN VẬT & XEM TÌNH TRẠNG */}
+        <section className="card business-card studio-step-card" aria-labelledby="studio-step1-title">
+          <div className="studio-step-head">
+            <span className="studio-step-num" aria-hidden="true">1</span>
+            <div className="studio-step-heading">
+              <h2 id="studio-step1-title">Chọn hiện vật</h2>
+              <p>Chọn hiện vật bạn muốn làm nội dung. Bên dưới sẽ cho biết hiện vật đã có gì và còn thiếu gì.</p>
+            </div>
+          </div>
+          <div className="studio-pick">
+            <div className="studio-pick-thumb">
+              {(artifact?.image || artifact?.imageUrl)
+                ? <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh ${artifact.name}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : <Landmark size={30} />}
+            </div>
+            <div className="studio-pick-main">
+              <label className="form-label" htmlFor="studio-artifact">Hiện vật</label>
+              <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving || supplementSaving} onChange={e => { setArtifactId(e.target.value); setSourceOverride({ key: '', value: '' }); setManualPrefills({ vi: null, en: null }); resetEvidence(); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+              {artifact?.code && <small className="studio-pick-code">Mã hiện vật: {artifact.code}</small>}
+            </div>
+          </div>
 
-      <div className="studio-panel" hidden={workspace !== 'manual'}>
+          <div className="studio-status">
+            <h3 className="studio-status-title">Hiện vật này đã có gì?</h3>
+            {contentHistory.busy ? (
+              <p role="status" className="studio-status-loading"><Loader2 size={16} className="spin-animation" /> Đang kiểm tra nội dung của hiện vật…</p>
+            ) : contentHistory.error ? (
+              <p role="alert" className="studio-manual-error">{contentHistory.error}</p>
+            ) : (
+              <ul className="studio-status-list">
+                {checklist.map(item => (
+                  <li key={item.key} className={`studio-status-item is-${item.state}`}>
+                    <span className="studio-status-icon" aria-hidden="true">{statusIcon(item.state)}</span>
+                    <span className="studio-status-text">
+                      <strong>{item.label}</strong>
+                      <small>{item.detail}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {nextTip && (
+            <div className={`studio-tip ${nextTip.done ? 'is-done' : ''}`}>
+              <span className="studio-tip-icon" aria-hidden="true"><Lightbulb size={20} /></span>
+              <p><strong>Gợi ý việc nên làm: </strong>{nextTip.text}</p>
+              <button type="button" className="btn btn-primary" onClick={() => openTask(nextTip.task)}>
+                {nextTip.action} <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* BƯỚC 2: CHỌN VIỆC CẦN LÀM */}
+        <section ref={step2Ref} className="card business-card studio-step-card" aria-labelledby="studio-step2-title">
+          <div className="studio-step-head">
+            <span className="studio-step-num" aria-hidden="true">2</span>
+            <div className="studio-step-heading">
+              <h2 id="studio-step2-title">Bạn muốn làm gì?</h2>
+              <p>Bấm vào một ô bên dưới. Mỗi lần chỉ làm một việc cho đơn giản.</p>
+            </div>
+          </div>
+          <div className="studio-task-grid" role="group" aria-label="Chọn việc cần làm">
+            {taskCards.map(card => {
+              const Icon = card.Icon;
+              const active = activeTaskId === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  className={`studio-task-card ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => openTask(card.id)}
+                >
+                  <span className="studio-task-icon" aria-hidden="true"><Icon size={22} /></span>
+                  <span className="studio-task-body">
+                    <strong>{card.title}</strong>
+                    <span>{card.desc}</span>
+                  </span>
+                  {card.badge && <span className={`studio-task-badge ${card.badgeTone === 'warn' ? 'is-warn' : ''}`}>{card.badge}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* BƯỚC 3: LÀM VIỆC ĐÃ CHỌN */}
+        {guide ? (
+          <section ref={step3Ref} className="card business-card studio-step-card studio-step3" aria-labelledby="studio-step3-title">
+            <div className="studio-step-head">
+              <span className="studio-step-num" aria-hidden="true">3</span>
+              <div className="studio-step-heading">
+                <h2 id="studio-step3-title">{guide.title}</h2>
+                <p>Làm lần lượt theo các bước sau:</p>
+              </div>
+              <button type="button" className="btn btn-secondary studio-step-back" onClick={backToTasks}>
+                <ArrowLeft size={16} /> Chọn việc khác
+              </button>
+            </div>
+            <ol className="studio-howto">
+              {guide.steps.map((stepText, index) => <li key={index}>{stepText}</li>)}
+            </ol>
+          </section>
+        ) : (
+          <div className="studio-step3-empty">
+            <span className="studio-step-num is-muted" aria-hidden="true">3</span>
+            <p>Hãy chọn một việc ở <strong>Bước 2</strong> để bắt đầu.</p>
+          </div>
+        )}
+
+        {(task === 'view' || task === 'manual') && (
+          <ExistingArtifactContent
+            key={`existing:${artifactId}:${task}`}
+            artifact={artifact}
+            versions={contentHistory.data}
+            loading={contentHistory.busy}
+            error={contentHistory.error}
+            busy={busy || saving || supplementSaving}
+            defaultCollapsed={task === 'manual'}
+            title={task === 'manual' ? 'Lấy bản đã lưu ra sửa (không bắt buộc)' : 'Nội dung đã lưu của hiện vật'}
+            onReload={contentHistory.reload}
+            onLoadToManual={loadVersionToManual}
+            onFocusManual={focusManualField}
+            onGenerateEnglish={(version, force = false) => { openTask('ai'); generate('en', version, force); }}
+          />
+        )}
+        {showEvidencePanel && (
+          <EvidenceAttachmentPanel
+            key={`evidence:${artifactId}:${activeTaskId}`}
+            value={evidenceState}
+            savedDocuments={savedDocuments.data}
+            aiQuotes={evidence}
+            existingTargets={task === 'evidence' ? existingEvidenceTargets : []}
+            standalone={task === 'evidence'}
+            disabled={busy || saving || supplementSaving}
+            required={task === 'ai' && mode === 'narration'}
+            defaultCollapsed={task === 'manual'}
+            supplementBusy={supplementSaving}
+            supplementError={supplementError}
+            supplementSuccess={supplementSuccess}
+            onChange={next => {
+              setEvidenceState(next);
+              setSupplementError('');
+              setSupplementSuccess('');
+            }}
+            onApplyTextToAiSource={task === 'ai' ? (txt => {
+              setSourceOverride({ key: sourceKey, value: txt });
+              showToast('Đã đưa nội dung tệp TXT vào ô thông tin cho AI.');
+            }) : undefined}
+            onSubmitSupplemental={submitSupplementalEvidence}
+          />
+        )}
+    <section className="card business-card studio-workspace" hidden={task !== 'manual' && task !== 'ai'}>
+      <div className="studio-panel" hidden={task !== 'manual'}>
         <ManualNarrationWorkspace
           key={artifactId}
           artifact={artifact}
@@ -1300,37 +1478,15 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         />
       </div>
 
-      <div className="studio-panel" hidden={workspace !== 'ai'}>
+      <div className="studio-panel" hidden={task !== 'ai'}>
       <div className="studio-ai-layout">
         <div className="studio-ai-config">
           <div className="studio-ai-config-head">
-            <h3 className="studio-ai-config-title">Cấu hình bản nháp AI</h3>
-            <span className="studio-chip studio-chip-muted">Tùy chọn</span>
-          </div>
-          <div className="studio-field">
-            <span className="studio-mode-label">Loại nội dung</span>
-            <div className="studio-modes">
-              {[
-                { id: 'narration', label: 'Thuyết minh âm thanh', Icon: Volume2 },
-                { id: 'quiz', label: 'Bộ câu hỏi trắc nghiệm', Icon: HelpCircle },
-              ].map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`studio-mode-btn ${mode === id ? 'is-active' : ''}`}
-                  aria-pressed={mode === id}
-                  disabled={busy || saving}
-                  onClick={() => { setMode(id); invalidate(); }}
-                >
-                  <Icon size={15} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
+            <h3 className="studio-ai-config-title">{mode === 'quiz' ? 'Thiết lập câu hỏi' : 'Thông tin cho AI'}</h3>
           </div>
         {mode === 'quiz' && <>
           <div className="form-group">
-            <label className="form-label" htmlFor="studio-quiz-lang">Ngôn ngữ bộ câu hỏi</label>
+            <label className="form-label" htmlFor="studio-quiz-lang">Ngôn ngữ câu hỏi</label>
             <select
               id="studio-quiz-lang"
               className="form-select"
@@ -1343,18 +1499,18 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
                 invalidate();
               }}
             >
-              <option value="both">Song ngữ (Tiếng Việt + English — dịch nhanh từ VI)</option>
-              <option value="vi">Chỉ Tiếng Việt (nhanh nhất)</option>
-              <option value="en">Chỉ English</option>
+              <option value="both">Cả tiếng Việt và tiếng Anh</option>
+              <option value="vi">Chỉ tiếng Việt (nhanh hơn)</option>
+              <option value="en">Chỉ tiếng Anh</option>
             </select>
           </div>
-          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số câu hỏi mỗi ngôn ngữ</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>{quizLanguageScope === 'both' ? 'AI tạo bản tiếng Việt trước rồi dịch gộp sang English để rút ngắn thời gian chờ. Nếu tạo thiếu, hệ thống giữ câu đã có và cho phép tạo tiếp.' : 'Nếu tạo thiếu, hệ thống giữ câu đã có và cho phép tạo tiếp phần còn thiếu.'}</small></div>
-          <div className="form-group"><label className="form-label" htmlFor="studio-difficulty">Độ khó</label><select id="studio-difficulty" className="form-select" value={difficulty} disabled={busy || saving} onChange={e => { setDifficulty(e.target.value); invalidate(); }}><option value="easy">Dễ</option><option value="medium">Trung bình</option><option value="hard">Thử thách</option></select></div>
+          <div className="form-group"><label className="form-label" htmlFor="studio-count">Số câu hỏi mỗi ngôn ngữ</label><select id="studio-count" className="form-select" value={count} disabled={busy || saving} onChange={e => { setCount(Number(e.target.value)); invalidate(); }}><option value={1}>1 câu hỏi</option><option value={3}>3 câu hỏi</option><option value={5}>5 câu hỏi</option></select><small>Nếu AI tạo thiếu câu, hệ thống vẫn giữ các câu đã có để bạn bấm tạo tiếp.</small></div>
+          <div className="form-group"><label className="form-label" htmlFor="studio-difficulty">Độ khó</label><select id="studio-difficulty" className="form-select" value={difficulty} disabled={busy || saving} onChange={e => { setDifficulty(e.target.value); invalidate(); }}><option value="easy">Dễ</option><option value="medium">Trung bình</option><option value="hard">Khó</option></select></div>
         </>}
         <div className="form-group">
           <div className="studio-field-head">
             <label className="form-label" htmlFor="studio-source">
-              {mode === 'quiz' ? 'Tư liệu nguồn tạo câu hỏi' : 'Tư liệu nguồn bổ sung'}
+              {mode === 'quiz' ? 'Nội dung dùng để tạo câu hỏi' : 'Thông tin bổ sung cho AI (nếu có)'}
             </label>
             {mode === 'quiz' && isSourceCustomized && quizDbText && sourceText !== quizDbText && (
               <button
@@ -1363,21 +1519,21 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
                 disabled={busy || saving}
                 onClick={() => { setSourceOverride({ key: '', value: '' }); invalidate(); }}
               >
-                Khôi phục từ DB
+                Lấy lại nội dung gốc
               </button>
             )}
           </div>
           {mode === 'quiz' && (
             <div className="studio-db-source-bar">
               {contentHistory.busy ? (
-                <span className="studio-chip studio-chip-muted">Đang tải dữ liệu hiện vật từ DB…</span>
+                <span className="studio-chip studio-chip-muted">Đang lấy nội dung hiện vật đang lưu…</span>
               ) : quizDbVersion && quizDbText ? (
                 <span className="studio-chip studio-chip-ok">
-                  <CheckCircle2 size={12} /> Đã lấy từ DB · {quizDbVersion.languageCode === 'en' ? 'EN' : 'VI'} v{quizDbVersion.versionNo} ({DB_STATUS_LABELS[quizDbVersion.status] || quizDbVersion.status})
+                  <CheckCircle2 size={13} /> Đã lấy sẵn từ {quizDbVersion.languageCode === 'en' ? 'bản tiếng Anh' : 'bản tiếng Việt'} (Bản {quizDbVersion.versionNo})
                 </span>
               ) : (
                 <span className="studio-chip studio-chip-warn">
-                  Hiện vật chưa có nội dung trong DB — hãy nhập tư liệu bên dưới
+                  Hiện vật chưa có lời giới thiệu — hãy dán thông tin vào ô bên dưới
                 </span>
               )}
             </div>
@@ -1386,20 +1542,20 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             id="studio-source"
             className="form-input"
             aria-describedby="studio-source-limit studio-source-help"
-            rows={mode === 'quiz' ? 5 : (studioLayout ? 3 : 6)}
+            rows={mode === 'quiz' ? 5 : (studioLayout ? 4 : 6)}
             maxLength={6000}
             disabled={busy || saving}
             value={sourceText}
             onChange={e => { setSourceOverride({ key: sourceKey, value: e.target.value }); invalidate(); }}
             placeholder={mode === 'quiz'
-              ? 'Dữ liệu hiện vật từ database sẽ tự động nạp vào đây. Bạn có thể bổ sung thêm tư liệu nếu cần…'
-              : 'Chép nội dung bảng tên, tài liệu hoặc thông tin đã kiểm chứng về hiện vật…'}
+              ? 'Nội dung hiện vật sẽ tự hiện ở đây. Bạn có thể gõ thêm thông tin nếu muốn…'
+              : 'Dán hoặc gõ thông tin từ bảng giới thiệu, sách bảo tàng về hiện vật…'}
           />
-          <small id="studio-source-limit">{sourceText.length.toLocaleString('vi-VN')}/6.000 ký tự{mode === 'quiz' ? '' : ' bổ sung'}</small>
+          <small id="studio-source-limit">{sourceText.length.toLocaleString('vi-VN')}/6.000 ký tự</small>
           <small id="studio-source-help">
             {mode === 'quiz'
-              ? 'Tự động lấy từ nội dung hiện vật đang lưu trong database. Bạn có thể giữ nguyên hoặc chỉnh sửa, bổ sung thêm trước khi tạo câu hỏi.'
-              : 'Hệ thống ghép phần này với nội dung tiếng Việt đã xuất bản. Tổng tư liệu cần từ 20 đến 12.000 ký tự. AI xử lý tối đa 4.096 token mỗi lượt, tính cả chỉ dẫn và dữ liệu đi kèm. Ảnh chỉ dùng để đối chiếu.'}
+              ? 'Hệ thống tự lấy lời giới thiệu hiện có của hiện vật. Bạn có thể giữ nguyên hoặc viết thêm rồi bấm nút tạo câu hỏi.'
+              : 'Hệ thống sẽ kết hợp thông tin này với bản tiếng Việt đang có (nếu có) để viết đúng sự thật nhất.'}
           </small>
         </div>
         <div className="studio-ai-actions">
@@ -1409,11 +1565,11 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             onClick={() => generate()}
           >
             {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
-            {busy ? (progress.includes('audio') ? progress : canContinue ? 'Đang tạo tiếp phần còn thiếu…' : requestedLanguages.length === 1 ? `Đang tạo bản ${requestedLanguages[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'}…` : 'Đang tạo bản song ngữ…') : mode === 'quiz'
-              ? (canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel} ${count - currentQuizDraftsByLanguage[code].length} câu`).join(' + ')}` : hasAnyOutput ? (quizLanguageScope === 'both' ? 'Tạo lại cả hai bản' : 'Tạo lại bộ câu hỏi') : quizLanguageScope === 'both' ? 'Sinh nội dung song ngữ bằng AI' : quizLanguageScope === 'vi' ? 'Sinh câu hỏi Tiếng Việt bằng AI' : 'Sinh câu hỏi English bằng AI')
-              : canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel}${outputs[code].trim() ? ' audio' : ' nội dung + audio'}`).join(' + ')}`
-                : missingNarrationLanguages.length ? `Tạo phần còn thiếu: ${missingNarrationLanguages.map(({ shortLabel, code }) => `${shortLabel}${languageHasText(code) ? ' audio' : ' nội dung + audio'}`).join(' + ')}`
-                  : 'Đã có đủ nội dung và audio song ngữ'}
+            {busy ? (progress.includes('audio') ? progress : canContinue ? 'AI đang làm phần còn thiếu…' : requestedLanguages.length === 1 ? `AI đang viết bản ${requestedLanguages[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'}…` : 'AI đang viết…') : mode === 'quiz'
+              ? (canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel} (${count - currentQuizDraftsByLanguage[code].length} câu)`).join(' + ')}` : hasAnyOutput ? 'Tạo lại câu hỏi bằng AI' : quizLanguageScope === 'both' ? 'Nhờ AI tạo câu hỏi (Việt + Anh)' : quizLanguageScope === 'vi' ? 'Nhờ AI tạo câu hỏi tiếng Việt' : 'Nhờ AI tạo câu hỏi tiếng Anh')
+              : canContinue ? `Làm tiếp phần còn thiếu`
+                : missingNarrationLanguages.length ? `Nhờ AI tạo phần còn thiếu (${missingNarrationLanguages.map(({ code }) => code === 'en' ? 'Tiếng Anh' : 'Tiếng Việt').join(' + ')})`
+                  : 'Hiện vật đã có đủ lời giới thiệu và giọng đọc'}
           </button>
           {!busy && mode === 'narration' && needsEnglishOrAudio && (
             <button
@@ -1421,9 +1577,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               className="btn btn-secondary"
               disabled={saving || !artifact || contentHistory.busy}
               onClick={() => generate('en', latestEn)}
-              title={languageHasText('en') ? 'Giữ nguyên bản tiếng Anh hiện có, chỉ tạo audio nếu đang thiếu' : 'Tạo bản tiếng Anh và audio nếu đang thiếu'}
+              title={languageHasText('en') ? 'Giữ nguyên chữ tiếng Anh hiện có, chỉ tạo giọng đọc' : 'Nhờ AI viết bản tiếng Anh và giọng đọc'}
             >
-              <Languages size={15} /> {languageHasText('en') ? 'Chỉ tạo audio tiếng Anh' : 'Tạo tiếng Anh + audio'}
+              <Languages size={15} /> {languageHasText('en') ? 'Chỉ tạo giọng đọc tiếng Anh' : 'Nhờ AI viết bản tiếng Anh'}
             </button>
           )}
           {busy && (
@@ -1433,45 +1589,44 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               style={{ color: 'var(--color-burgundy-800, #6B2E2E)', borderColor: '#e2d7c9' }}
               onClick={stopActiveJob}
             >
-              <X size={15} style={{ marginRight: 4 }} /> Hủy
+              <X size={15} style={{ marginRight: 4 }} /> Dừng lại
             </button>
           )}
         </div>
-        {busy && <p role="status" style={{ fontSize: '0.85rem', color: 'var(--color-burgundy-900)', marginTop: 8 }}>{progress}</p>}
+        {busy && <p role="status" style={{ fontSize: '0.9rem', color: 'var(--color-burgundy-900)', marginTop: 8 }}>{progress}</p>}
         </div>
         <div className="studio-ai-result">
-        {error && <p role="alert" style={{ color: 'var(--color-burgundy-700)' }}>{error}</p>}
+        {error && <p role="alert" className="studio-manual-error">{error}</p>}
         {!busy && !hasAnyOutput && !error && (
           <div className="studio-ai-empty">
-            <span className="studio-ai-empty-icon" aria-hidden="true"><Sparkles size={24} /></span>
-            <strong>Kết quả bản nháp AI sẽ hiển thị ở đây</strong>
-            <p>Chọn loại nội dung và bổ sung tư liệu ở cột trái nếu cần. Bạn luôn có thể chỉnh sửa nội dung, nghe lại TTS trước khi gửi kiểm duyệt.</p>
-            <div className="studio-ai-steps" aria-hidden="true">
-              <span>1. Chọn loại nội dung</span>
-              <span>2. Tạo bản nháp &amp; TTS</span>
-              <span>3. Kiểm tra &amp; gửi duyệt</span>
-            </div>
+            <span className="studio-ai-empty-icon" aria-hidden="true"><Sparkles size={26} /></span>
+            <strong>{mode === 'quiz' ? 'Câu hỏi AI tạo sẽ hiện ở đây' : 'Nội dung AI viết sẽ hiện ở đây'}</strong>
+            <p>
+              {mode === 'quiz'
+                ? 'Chọn số câu hỏi ở bên trái rồi bấm nút màu vàng. Sau đó bạn kiểm tra lại và lưu vào Ngân hàng câu hỏi.'
+                : 'Bấm nút màu vàng ở bên trái để AI viết giúp. Sau đó bạn đọc lại, sửa chữ nếu cần rồi gửi cho Giám tuyển duyệt.'}
+            </p>
           </div>
         )}
         {!busy && serverJob && hasAnyOutput && (
           <div className="studio-job-banner">
             <span>
-              <strong>Bản nháp đã lưu trên máy chủ</strong>
-              {serverJob.updatedAt ? ` · Cập nhật lúc ${new Date(serverJob.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : ''}
+              <strong>Bản nháp đã tự lưu lại</strong>
+              {serverJob.updatedAt ? ` · lúc ${new Date(serverJob.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : ''}
             </span>
             <button type="button" className="studio-link-btn" onClick={clearServerDraft}>
-              Xóa bản nháp
+              Xóa bản nháp này
             </button>
           </div>
         )}
         {!busy && hasAnyOutput && <div className="business-actions studio-language-options" role="group" aria-label="Chọn bản ngôn ngữ để xem và chỉnh sửa">
-          {DRAFT_LANGUAGES.map(({ code, label, shortLabel }) => {
+          {DRAFT_LANGUAGES.map(({ code, label }) => {
             const ready = mode === 'quiz' ? currentQuizDraftsByLanguage[code].length > 0 : Boolean(outputs[code].trim());
             const sent = submittedLanguages.includes(code);
             const audioReady = Boolean(narrationAudioByLanguage[code]);
-            const statusText = `${ready ? mode === 'quiz' ? `${currentQuizDraftsByLanguage[code].length}/${count} câu` : `Đã tạo${audioReady ? ' · Có audio' : ' · Chưa có audio'}` : 'Chưa tạo'}${sent ? ' · Đã gửi' : ''}`;
+            const statusText = `${ready ? mode === 'quiz' ? `${currentQuizDraftsByLanguage[code].length}/${count} câu` : `Đã viết xong${audioReady ? ' · Có giọng đọc' : ' · Chưa có giọng đọc'}` : 'Chưa tạo'}${sent ? ' · Đã gửi' : ''}`;
             return <button key={code} type="button" className={`btn ${activeLanguage === code ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={activeLanguage === code} onClick={() => setActiveLanguage(code)}>
-              <span>{shortLabel} · {label}</span><small>{statusText}</small>
+              <span>{code === 'en' ? 'Tiếng Anh' : label}</span><small>{statusText}</small>
             </button>;
           })}
         </div>}
@@ -1581,11 +1736,11 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             {mode === 'narration' && <div className="form-group"><label className="form-label" htmlFor="studio-title">Tiêu đề bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><input id="studio-title" className="form-input" maxLength={200} value={title} disabled={busy || saving} onChange={e => { setTitles(previous => ({ ...previous, [activeLanguage]: e.target.value })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} /></div>}
             <label className="form-label" htmlFor="studio-output">Nội dung bản nháp · {activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}</label><textarea id="studio-output" className="form-input" rows={studioLayout ? 7 : 17} value={output} disabled={busy || saving} onChange={e => { setOutputs(previous => ({ ...previous, [activeLanguage]: e.target.value })); setNarrationAudioByLanguage(previous => ({ ...previous, [activeLanguage]: null })); setSubmittedLanguages(previous => previous.filter(code => code !== activeLanguage)); }} style={{ fontFamily: mode === 'quiz' ? 'monospace' : 'inherit', lineHeight: 1.65 }} />
             {contentWarnings.length > 0 && <div role="alert" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: '1px solid #F0B44D', background: '#FFF8E8', color: '#7A3E00', fontSize: '.84rem' }}><strong>Phát hiện nội dung cần chỉnh sửa:</strong><ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{contentWarnings.map(warning => <li key={warning}>{warning}</li>)}</ul><div style={{ marginTop: 6 }}>{inappropriateContentWarning}</div></div>}
-            <p className="studio-warning">{studioLayout && <ShieldCheck size={16} />} AI có thể diễn giải sai. Hãy đối chiếu tên, niên đại, chất liệu và đáp án trước khi gửi.</p>
+            <p className="studio-warning">{studioLayout && <ShieldCheck size={17} />} Lưu ý: AI có thể viết sai chi tiết lịch sử. Hãy đọc kiểm tra lại tên, niên đại và chất liệu trước khi gửi.</p>
             {missingAiEvidence && (
-              <div role="alert" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#991B1B', fontSize: '.84rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div role="alert" style={{ marginTop: 10, padding: '12px 14px', borderRadius: 10, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#991B1B', fontSize: '.9rem', lineHeight: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <span>
-                  <strong>Cần bổ sung tài liệu chứng minh nguồn gốc (Evidence)</strong> — hãy tải tệp nguồn, ghi vị trí tài liệu hoặc nhập đoạn trích gốc ở khung phía trên trước khi gửi nội dung AI sang Giám tuyển.
+                  <strong>Cần đính kèm tài liệu nguồn</strong> — hãy chọn tệp tài liệu, ghi số trang hoặc dán đoạn văn gốc ở khung phía trên rồi mới gửi cho Giám tuyển được.
                 </span>
                 {evidence.length > 0 && (
                   <button
@@ -1594,20 +1749,20 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
                     disabled={busy || saving}
                     onClick={applyAiQuotesToEvidence}
                   >
-                    Dùng trích dẫn từ AI ({evidence.length})
+                    Lấy đoạn trích AI tìm được ({evidence.length})
                   </button>
                 )}
               </div>
             )}
             {mode === 'narration' && DRAFT_LANGUAGES.map(({ code }) => <div key={`preview-${code}`} hidden={activeLanguage !== code}><NarrationPreview key={`${artifactId}:${code}:${outputs[code]}`} languageCode={code} artifactId={artifact.id} text={outputs[code]} audioBlob={narrationAudioByLanguage[code]} externalError={speechErrorsByLanguage[code]} disabled={busy || saving} active={activeLanguage === code} onAudioGenerated={blob => { setNarrationAudioByLanguage(previous => ({ ...previous, [code]: blob })); setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' })); }} /></div>)}
-            {(!studioLayout || source?.text || evidence.length > 0) && <details><summary>Tư liệu và đoạn trích AI tham khảo</summary>{source?.contentVersionId && <p>Nội dung đã xuất bản · Phiên bản {source.versionNo}</p>}<p style={{ whiteSpace: 'pre-wrap' }}>{source?.text}</p>{[...new Set(evidence)].map((q, i) => <blockquote key={i}>{q}</blockquote>)}</details>}
+            {(!studioLayout || source?.text || evidence.length > 0) && <details><summary>Xem nguồn thông tin AI đã dùng</summary>{source?.contentVersionId && <p>Lấy từ bản đang hiển thị · Bản {source.versionNo}</p>}<p style={{ whiteSpace: 'pre-wrap' }}>{source?.text}</p>{[...new Set(evidence)].map((q, i) => <blockquote key={i}>{q}</blockquote>)}</details>}
             <div className="business-actions" style={{ marginTop: 16 }}>
-              <button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép bản này</button>
-              <button className={`btn ${mode === 'narration' && readyAiNarrationCodes.length === 2 ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim() || missingAiEvidence)) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Chỉnh sửa & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu vào Ngân hàng` : `Gửi bản ${activeLanguage === 'vi' ? 'Tiếng Việt' : 'English'} sang Kiểm duyệt`}</button>
+              <button className="btn btn-secondary" disabled={!output.trim()} onClick={() => navigator.clipboard?.writeText(output)}><Copy size={16} />Sao chép chữ</button>
+              <button className={`btn ${mode === 'narration' && readyAiNarrationCodes.length === 2 ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || saving || submitted || (mode === 'narration' && (!output.trim() || !title.trim() || missingAiEvidence)) || (mode === 'quiz' && (!hasAnyOutput || contentWarnings.length > 0))} onClick={submit}><Send size={16} />{submitted ? `Đã gửi bản ${activeLanguage === 'vi' ? 'tiếng Việt' : 'tiếng Anh'}` : saving ? 'Đang gửi…' : mode === 'quiz' ? `Xem & lưu ${DRAFT_LANGUAGES.reduce((sum, { code }) => sum + currentQuizDraftsByLanguage[code].length, 0)} câu hỏi` : `Gửi bản ${activeLanguage === 'vi' ? 'tiếng Việt' : 'tiếng Anh'} cho Giám tuyển`}</button>
               {mode === 'narration' && readyAiNarrationCodes.length === 2 && (
                 <button type="button" className="btn btn-primary" disabled={busy || saving || missingAiEvidence} onClick={submitBothAiNarrations}>
                   {saving ? <Loader2 size={16} className="spin-animation" /> : <Send size={16} />}
-                  {saving ? 'Đang gửi cả 2 bản…' : 'Gửi cả 2 bản (VI + EN) sang Kiểm duyệt'}
+                  {saving ? 'Đang gửi cả 2 bản…' : 'Gửi cả tiếng Việt & tiếng Anh cho Giám tuyển'}
                 </button>
               )}
             </div>

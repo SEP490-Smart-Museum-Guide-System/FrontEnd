@@ -21,10 +21,10 @@ const LANGUAGES = [
 ];
 
 const STATUS_META = {
-  published: { label: 'Đang xuất bản', tone: 'ok' },
-  pending_review: { label: 'Chờ duyệt', tone: 'warn' },
-  rejected: { label: 'Đã từ chối', tone: 'danger' },
-  archived: { label: 'Đã lưu trữ', tone: 'muted' },
+  published: { label: 'Khách đang xem', tone: 'ok' },
+  pending_review: { label: 'Chờ Giám tuyển duyệt', tone: 'warn' },
+  rejected: { label: 'Bị trả lại', tone: 'danger' },
+  archived: { label: 'Bản cũ', tone: 'muted' },
 };
 
 function formatDateTime(value) {
@@ -80,8 +80,8 @@ function StoredAudioPlayer({ audioUrl, languageLabel }) {
   return (
     <div className="studio-existing-audio">
       <div className="studio-existing-audio-head">
-        <Volume2 size={14} />
-        <span>Audio thuyết minh đang lưu ({languageLabel})</span>
+        <Volume2 size={15} />
+        <span>Nghe lại giọng đọc ({languageLabel})</span>
       </div>
       {resolvedUrl ? (
         <audio
@@ -121,13 +121,15 @@ export default function ExistingArtifactContent({
   loading = false,
   error = '',
   busy = false,
+  defaultCollapsed = false,
+  title = 'Nội dung đã lưu của hiện vật',
   onReload,
   onLoadToManual,
   onFocusManual,
   onGenerateEnglish,
 }) {
   const [selectedIds, setSelectedIds] = useState({});
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   const byLanguage = Object.fromEntries(
     LANGUAGES.map(({ code }) => {
@@ -142,10 +144,10 @@ export default function ExistingArtifactContent({
   const primaryEn = pickDefaultVersion(byLanguage.en);
 
   const gaps = [];
-  if (!primaryVi) gaps.push('Chưa có bản tiếng Việt');
-  else if (!primaryVi.audioUrl) gaps.push('Thiếu audio tiếng Việt');
-  if (!primaryEn) gaps.push('Chưa có bản tiếng Anh');
-  else if (!primaryEn.audioUrl) gaps.push('Thiếu audio tiếng Anh');
+  if (!primaryVi) gaps.push('Chưa có tiếng Việt');
+  else if (!primaryVi.audioUrl) gaps.push('Thiếu giọng đọc tiếng Việt');
+  if (!primaryEn) gaps.push('Chưa có tiếng Anh');
+  else if (!primaryEn.audioUrl) gaps.push('Thiếu giọng đọc tiếng Anh');
 
   const viNeedsEvidence = Boolean(
     primaryVi && !hasVersionEvidence(primaryVi) && !byLanguage.vi.some(v => v.status === 'pending_review' && hasVersionEvidence(v))
@@ -153,20 +155,20 @@ export default function ExistingArtifactContent({
   const enNeedsEvidence = Boolean(
     primaryEn && !hasVersionEvidence(primaryEn) && !byLanguage.en.some(v => v.status === 'pending_review' && hasVersionEvidence(v))
   );
-  const missingEvidenceLangs = [viNeedsEvidence ? 'VI' : null, enNeedsEvidence ? 'EN' : null].filter(Boolean);
+  const missingEvidenceLangs = [viNeedsEvidence ? 'Tiếng Việt' : null, enNeedsEvidence ? 'Tiếng Anh' : null].filter(Boolean);
 
   return (
-    <section className="card business-card studio-existing-card" aria-label="Nội dung và audio hiện có của hiện vật">
+    <section className="card business-card studio-existing-card" aria-label="Nội dung và giọng đọc hiện có của hiện vật">
       <div className="studio-existing-header">
         <div className="studio-existing-title-wrap">
           <div className="studio-existing-title-row">
-            <History size={18} color="var(--color-burgundy-900)" />
-            <h2>Bản hiện có &amp; lịch sử nội dung</h2>
+            <History size={19} color="var(--color-burgundy-900)" />
+            <h2>{title}</h2>
             {!loading && !error && (
               <>
                 {gaps.length === 0 ? (
                   <span className="studio-chip studio-chip-ok">
-                    <CheckCircle2 size={13} /> Đủ song ngữ &amp; audio
+                    <CheckCircle2 size={13} /> Đủ chữ &amp; giọng đọc
                   </span>
                 ) : (
                   gaps.map(gap => (
@@ -178,16 +180,16 @@ export default function ExistingArtifactContent({
                 {missingEvidenceLangs.length > 0 && (
                   <span
                     className="studio-chip studio-chip-warn"
-                    title="Nội dung hiện có chưa đính kèm tài liệu chứng minh nguồn. Bạn có thể gửi duyệt bổ sung trực tiếp ở khung Tài liệu chứng minh nguồn (Evidence) bên dưới."
+                    title="Nội dung hiện có chưa đính kèm tài liệu nguồn. Hãy chọn mục Gửi tài liệu nguồn ở Bước 2 để bổ sung."
                   >
-                    <AlertTriangle size={13} /> Chưa có nguồn ({missingEvidenceLangs.join(' & ')})
+                    <AlertTriangle size={13} /> Thiếu tài liệu nguồn ({missingEvidenceLangs.join(', ')})
                   </span>
                 )}
               </>
             )}
           </div>
           <p className="studio-existing-subtitle">
-            Xem lại các phiên bản cũ của <strong>{artifact?.name}</strong>, nạp bản cũ vào khung soạn để cập nhật hoặc bổ sung bản tiếng Anh và audio thuyết minh.
+            Xem lại và nghe thử nội dung của <strong>{artifact?.name}</strong>. Bấm <strong>Sửa bản này</strong> nếu muốn chỉnh lại chữ hoặc thêm giọng đọc.
           </p>
         </div>
         <div className="studio-existing-header-actions">
@@ -196,7 +198,7 @@ export default function ExistingArtifactContent({
             className="btn btn-secondary btn-sm"
             disabled={loading}
             onClick={onReload}
-            title="Tải lại các phiên bản nội dung"
+            title="Cập nhật lại danh sách"
           >
             <RefreshCw size={14} className={loading ? 'spin-animation' : ''} /> Tải lại
           </button>
@@ -207,7 +209,7 @@ export default function ExistingArtifactContent({
             onClick={() => setCollapsed(v => !v)}
           >
             {collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-            {collapsed ? 'Mở xem bản cũ' : 'Thu gọn'}
+            {collapsed ? 'Mở xem' : 'Ẩn bớt'}
           </button>
         </div>
       </div>
@@ -239,19 +241,19 @@ export default function ExistingArtifactContent({
                       <div className="studio-existing-badges">
                         {statusMeta ? (
                           <span className={`studio-chip studio-chip-${statusMeta.tone}`}>
-                            {statusMeta.label} · v{selectedVersion.versionNo}
+                            {statusMeta.label} · Bản {selectedVersion.versionNo}
                           </span>
                         ) : (
-                          <span className="studio-chip studio-chip-danger">Chưa có bản này</span>
+                          <span className="studio-chip studio-chip-danger">Chưa có</span>
                         )}
                         {selectedVersion && (
                           hasAudio ? (
                             <span className="studio-chip studio-chip-ok">
-                              <Volume2 size={12} /> Có audio
+                              <Volume2 size={12} /> Có giọng đọc
                             </span>
                           ) : (
                             <span className="studio-chip studio-chip-warn">
-                              <VolumeX size={12} /> Chưa có audio
+                              <VolumeX size={12} /> Chưa có giọng đọc
                             </span>
                           )
                         )}
@@ -259,16 +261,16 @@ export default function ExistingArtifactContent({
                           hasVersionEvidence(selectedVersion) ? (
                             <span
                               className="studio-chip studio-chip-ok"
-                              title={[selectedVersion.evidenceFileName, selectedVersion.evidenceLocation].filter(Boolean).join(' · ') || 'Có tài liệu chứng minh nguồn'}
+                              title={[selectedVersion.evidenceFileName, selectedVersion.evidenceLocation].filter(Boolean).join(' · ') || 'Đã đính kèm tài liệu nguồn'}
                             >
                               <Paperclip size={12} /> Có tài liệu nguồn
                             </span>
                           ) : (
                             <span
                               className="studio-chip studio-chip-warn"
-                              title="Phiên bản này chưa có tài liệu chứng minh nguồn. Bạn có thể gửi duyệt bổ sung ở khung Evidence bên dưới."
+                              title="Bản này chưa có tài liệu nguồn. Chọn “Gửi tài liệu nguồn” ở Bước 2 để bổ sung."
                             >
-                              <AlertTriangle size={12} /> Chưa có nguồn
+                              <AlertTriangle size={12} /> Chưa có tài liệu nguồn
                             </span>
                           )
                         )}
@@ -288,10 +290,10 @@ export default function ExistingArtifactContent({
                             >
                               {list.map(row => {
                                 const meta = STATUS_META[row.status]?.label || row.status || 'Chưa rõ';
-                                const audioTag = row.audioUrl ? 'Có audio' : 'Chưa có audio';
+                                const audioTag = row.audioUrl ? 'Có giọng đọc' : 'Chưa có giọng đọc';
                                 return (
                                   <option key={row.id} value={row.id}>
-                                    Phiên bản {row.versionNo} · {meta} · {audioTag}
+                                    Bản {row.versionNo} · {meta} · {audioTag}
                                   </option>
                                 );
                               })}
@@ -326,9 +328,9 @@ export default function ExistingArtifactContent({
                           />
                         ) : (
                           <div className="studio-missing-audio-callout">
-                            <VolumeX size={14} />
+                            <VolumeX size={15} />
                             <span>
-                              Phiên bản này chưa có audio thuyết minh. Bấm <strong>Nạp &amp; thêm audio</strong> để tạo giọng đọc rồi gửi cập nhật.
+                              Bản này chưa có giọng đọc. Hãy bấm <strong>Sửa &amp; thêm giọng đọc</strong> bên dưới.
                             </span>
                           </div>
                         )}
@@ -341,7 +343,7 @@ export default function ExistingArtifactContent({
                             onClick={() => onLoadToManual?.(code, selectedVersion)}
                           >
                             <FileEdit size={14} />
-                            {hasAudio ? 'Nạp vào khung soạn để sửa' : 'Nạp & thêm audio'}
+                            {hasAudio ? 'Sửa bản này' : 'Sửa & thêm giọng đọc'}
                           </button>
                           {code === 'en' && (
                             <button
@@ -351,8 +353,8 @@ export default function ExistingArtifactContent({
                               onClick={() => onGenerateEnglish?.(selectedVersion, hasAudio)}
                             >
                               <Sparkles size={14} /> {hasAudio
-                                ? 'Tạo lại tiếng Anh + audio bằng AI'
-                                : bodyText ? 'Chỉ tạo audio tiếng Anh bằng AI' : 'Tạo tiếng Anh + audio bằng AI'}
+                                ? 'Nhờ AI dịch lại tiếng Anh'
+                                : bodyText ? 'Nhờ AI tạo giọng đọc tiếng Anh' : 'Nhờ AI viết bản tiếng Anh'}
                             </button>
                           )}
                         </div>
@@ -361,8 +363,8 @@ export default function ExistingArtifactContent({
                       <div className="studio-existing-empty">
                         <p>
                           {code === 'en'
-                            ? 'Hiện vật này chưa có bản thuyết minh và audio tiếng Anh. Bạn có thể tạo tự động bằng AI từ bản tiếng Việt hoặc soạn thủ công.'
-                            : 'Hiện vật này chưa có bản thuyết minh tiếng Việt nào được lưu.'}
+                            ? 'Hiện vật này chưa có bản tiếng Anh. Bạn có thể tự viết hoặc nhờ AI dịch từ bản tiếng Việt.'
+                            : 'Hiện vật này chưa có lời giới thiệu tiếng Việt.'}
                         </p>
                         <div className="studio-existing-actions">
                           {code === 'en' && (
@@ -372,7 +374,7 @@ export default function ExistingArtifactContent({
                               disabled={busy || loading}
                               onClick={() => onGenerateEnglish?.(null, false)}
                             >
-                              <Sparkles size={14} /> Tạo bản tiếng Anh + audio bằng AI
+                              <Sparkles size={14} /> Nhờ AI viết bản tiếng Anh
                             </button>
                           )}
                           <button
@@ -381,7 +383,7 @@ export default function ExistingArtifactContent({
                             disabled={busy}
                             onClick={() => onFocusManual?.(code)}
                           >
-                            <FileEdit size={14} /> {code === 'en' ? 'Soạn tiếng Anh thủ công' : 'Soạn tiếng Việt thủ công'}
+                            <FileEdit size={14} /> {code === 'en' ? 'Tự viết tiếng Anh' : 'Tự viết tiếng Việt'}
                           </button>
                         </div>
                       </div>

@@ -33,8 +33,10 @@ export default function EvidenceAttachmentPanel({
   savedDocuments = [],
   aiQuotes = [],
   existingTargets = [],
+  standalone = false,
   disabled = false,
   required = false,
+  defaultCollapsed = false,
   supplementBusy = false,
   supplementError = '',
   supplementSuccess = '',
@@ -44,7 +46,7 @@ export default function EvidenceAttachmentPanel({
 }) {
   const fileInputRef = useRef(null);
   const [txtBuffer, setTxtBuffer] = useState('');
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [userSelectedCodes, setUserSelectedCodes] = useState(null);
 
   const hasFile = Boolean(value.localFile || value.fileUrl);
@@ -125,42 +127,44 @@ export default function EvidenceAttachmentPanel({
     : '';
 
   return (
-    <section className="card business-card studio-evidence-card" aria-label="Hồ sơ tài liệu chứng minh nguồn gốc">
+    <section className="card business-card studio-evidence-card" aria-label="Tài liệu nguồn gốc">
       <div className="studio-evidence-head">
         <div className="studio-evidence-title-group">
           <div className="studio-evidence-title-row">
-            <BookOpen size={18} color="var(--color-burgundy-900)" />
-            <h2>Tài liệu chứng minh nguồn (Evidence)</h2>
+            <BookOpen size={19} color="var(--color-burgundy-900)" />
+            <h2>Tài liệu nguồn gốc</h2>
             {hasDetails ? (
               <span className="studio-chip studio-chip-ok">
-                <CheckCircle2 size={12} />
+                <CheckCircle2 size={13} />
                 {hasFile
-                  ? `Đã gắn tệp${value.location.trim() ? ' · Có vị trí' : ''}`
-                  : 'Đã ghi trích dẫn nguồn'}
+                  ? `Đã chọn tệp${value.location.trim() ? ' · Đã ghi số trang' : ''}`
+                  : 'Đã nhập đoạn trích gốc'}
               </span>
             ) : required ? (
-              <span className="studio-chip studio-chip-danger">Bắt buộc với nội dung AI</span>
+              <span className="studio-chip studio-chip-danger">Bắt buộc khi nhờ AI viết</span>
             ) : (
-              <span className="studio-chip studio-chip-warn">Khuyến nghị đính kèm cho Giám tuyển đối chiếu</span>
+              <span className="studio-chip studio-chip-warn">Không bắt buộc (nên có)</span>
             )}
           </div>
           <p className="studio-evidence-sub">
             {required
-              ? 'Nội dung do AI tạo bắt buộc phải có ít nhất một bằng chứng nguồn gốc (tệp nguồn PDF/DOCX/TXT/ảnh, vị trí trong tài liệu hoặc đoạn trích gốc) trước khi gửi Giám tuyển phê duyệt. Áp dụng chung cho cả bản VI & EN.'
-              : 'Đính kèm tài liệu gốc (hồ sơ khoa học, sách, PDF, DOCX, TXT hoặc ảnh chụp bảng tư liệu) và chỉ rõ vị trí đoạn trích để Giám tuyển kiểm chứng tính xác thực. Áp dụng chung cho cả bản VI & EN khi gửi duyệt.'}
+              ? 'Vì dùng AI viết, bạn cần gửi kèm ít nhất 1 bằng chứng nguồn (chọn tệp sách/ảnh chụp bảng giới thiệu, ghi số trang hoặc dán đoạn văn gốc) để Giám tuyển đối chiếu.'
+              : 'Chọn tệp tài liệu (PDF, Word, ảnh chụp bảng giới thiệu…) hoặc chép đoạn văn gốc để Giám tuyển dễ kiểm tra thông tin. Dùng chung cho cả tiếng Việt và tiếng Anh.'}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed(v => !v)}
-        >
-          {collapsed ? 'Mở khung tài liệu' : 'Thu gọn'}
-        </button>
+        {!standalone && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(v => !v)}
+          >
+            {collapsed ? 'Mở đính kèm tài liệu' : 'Ẩn bớt'}
+          </button>
+        )}
       </div>
 
-      {!collapsed && (
+      {(!collapsed || standalone) && (
         <div className="studio-evidence-body">
           <div className="studio-evidence-upload-row">
             <input
@@ -177,19 +181,19 @@ export default function EvidenceAttachmentPanel({
               disabled={disabled}
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload size={15} /> {hasFile ? 'Đổi tệp tài liệu nguồn' : 'Tải lên tệp nguồn (PDF, DOCX, TXT, Ảnh)'}
+              <Upload size={15} /> {hasFile ? 'Chọn tệp khác' : 'Chọn tệp tài liệu (PDF, Word, ảnh chụp…)'}
             </button>
 
             {savedDocuments.length > 0 && (
               <label className="studio-evidence-saved-select">
-                <span>Hoặc dùng tệp đã lưu:</span>
+                <span>Hoặc dùng tệp đã tải lên trước đó:</span>
                 <select
                   className="form-select"
                   disabled={disabled}
                   value={selectedSavedDocId}
                   onChange={e => selectExistingDocument(e.target.value)}
                 >
-                  <option value="">-- Chọn tài liệu hiện có ({savedDocuments.length}) --</option>
+                  <option value="">-- Chọn tệp đã lưu ({savedDocuments.length}) --</option>
                   {savedDocuments.map(doc => (
                     <option key={doc.id} value={doc.id}>
                       {doc.fileName || doc.title || `Tài liệu #${doc.id}`}
@@ -206,7 +210,7 @@ export default function EvidenceAttachmentPanel({
                 <button
                   type="button"
                   className="studio-evidence-clear"
-                  aria-label="Gỡ tệp tài liệu chứng minh"
+                  aria-label="Gỡ tệp tài liệu"
                   disabled={disabled}
                   onClick={clearFile}
                 >
@@ -222,7 +226,7 @@ export default function EvidenceAttachmentPanel({
                 disabled={disabled}
                 onClick={() => onApplyTextToAiSource(txtBuffer)}
               >
-                <Sparkles size={14} /> Nạp nội dung TXT vào tư liệu nguồn AI
+                <Sparkles size={14} /> Dùng nội dung tệp này cho AI viết
               </button>
             )}
           </div>
@@ -233,8 +237,8 @@ export default function EvidenceAttachmentPanel({
             <div className="studio-field">
               <div className="studio-field-head">
                 <label className="form-label" htmlFor="evidence-location-input">
-                  <MapPin size={13} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} />
-                  Vị trí đoạn thông tin trong tài liệu
+                  <MapPin size={14} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} />
+                  Ghi rõ số trang / mục trong tài liệu (nếu có)
                 </label>
                 <span className="studio-field-count">{value.location.length}/500</span>
               </div>
@@ -244,7 +248,7 @@ export default function EvidenceAttachmentPanel({
                 maxLength={500}
                 disabled={disabled}
                 value={value.location}
-                placeholder="VD: Trang 12, mục II.3, đoạn 2 – Hồ sơ di vật Bảo tàng Lịch sử…"
+                placeholder="Ví dụ: Trang 12, mục 2 – Hồ sơ hiện vật bảo tàng…"
                 onChange={e => onChange({ ...value, location: e.target.value })}
               />
             </div>
@@ -252,8 +256,8 @@ export default function EvidenceAttachmentPanel({
             <div className="studio-field">
               <div className="studio-field-head">
                 <label className="form-label" htmlFor="evidence-excerpt-input">
-                  <Quote size={13} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} />
-                  Đoạn trích gốc từ tài liệu nguồn
+                  <Quote size={14} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} />
+                  Chép đoạn văn gốc để Giám tuyển đối chiếu (nếu có)
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   {aiQuotes.length > 0 && (
@@ -263,8 +267,8 @@ export default function EvidenceAttachmentPanel({
                       disabled={disabled}
                       onClick={applyAiQuotes}
                     >
-                      <FileText size={12} style={{ verticalAlign: 'text-bottom', marginRight: 3 }} />
-                      Lấy trích dẫn từ AI ({aiQuotes.length})
+                      <FileText size={13} style={{ verticalAlign: 'text-bottom', marginRight: 3 }} />
+                      Lấy đoạn trích AI tìm được ({aiQuotes.length})
                     </button>
                   )}
                   <span className="studio-field-count">{value.excerpt.length}/10.000</span>
@@ -277,7 +281,7 @@ export default function EvidenceAttachmentPanel({
                 maxLength={10000}
                 disabled={disabled}
                 value={value.excerpt}
-                placeholder="Dán nguyên văn đoạn nội dung gốc nằm tại vị trí trên trong tài liệu để Giám tuyển đối chiếu trực tiếp…"
+                placeholder="Dán hoặc gõ lại đoạn thông tin gốc từ sách, bảng tên hiện vật…"
                 onChange={e => onChange({ ...value, excerpt: e.target.value })}
               />
             </div>
@@ -291,33 +295,41 @@ export default function EvidenceAttachmentPanel({
               location={value.location}
               excerpt={value.excerpt}
               defaultOpen={false}
-              title="Xem trước tệp chứng minh sẽ gửi kèm cho Giám tuyển"
+              title="Xem trước tệp tài liệu sẽ gửi kèm cho Giám tuyển"
             />
           )}
 
+          {standalone && existingTargets.length === 0 && (
+            <div className="studio-evidence-supplement">
+              <p className="studio-evidence-supplement-hint" style={{ margin: 0 }}>
+                Hiện vật này chưa có lời giới thiệu nào được lưu. Hãy quay lại <strong>Bước 2</strong> để tự viết hoặc nhờ AI viết lời giới thiệu trước, rồi đính kèm tài liệu này.
+              </p>
+            </div>
+          )}
+
           {existingTargets.length > 0 && typeof onSubmitSupplemental === 'function' && (
-            <div className="studio-evidence-supplement" aria-label="Gửi duyệt bổ sung tài liệu chứng minh nguồn">
+            <div className="studio-evidence-supplement" aria-label="Gửi tài liệu nguồn cho nội dung đang có">
               <div className="studio-evidence-supplement-row">
                 <div className="studio-evidence-supplement-info">
                   <div className="studio-evidence-supplement-title">
                     <span>
                       {missingTargets.length > 0
-                        ? 'Gửi duyệt bổ sung nguồn (Evidence) cho nội dung hiện có'
-                        : 'Cập nhật nguồn (Evidence) & gửi duyệt lại cho nội dung hiện có'}
+                        ? 'Chọn bản muốn gửi kèm tài liệu nguồn'
+                        : 'Cập nhật tài liệu nguồn cho nội dung đang có'}
                     </span>
                     {pendingEvidenceTargets.length > 0 && (
                       <span className="studio-chip studio-chip-ok">
-                        <Clock size={11} />
-                        Đang chờ duyệt bản có nguồn: {pendingEvidenceTargets.map(t => `${t.shortLabel} v${t.pendingWithEvidence.versionNo}`).join(', ')}
+                        <Clock size={12} />
+                        Đang chờ duyệt: {pendingEvidenceTargets.map(t => `${t.label} (Bản ${t.pendingWithEvidence.versionNo})`).join(', ')}
                       </span>
                     )}
                   </div>
                   <p className="studio-evidence-supplement-hint">
                     {hasDetails
-                      ? 'Giữ nguyên toàn bộ nội dung thuyết minh và audio đã lưu, tạo phiên bản bổ sung tài liệu nguồn để Giám tuyển đối chiếu phê duyệt.'
-                      : 'Tải lên tệp nguồn, nhập vị trí hoặc đoạn trích gốc ở trên để gửi duyệt bổ sung trực tiếp mà không cần soạn lại nội dung.'}
+                      ? 'Chữ và giọng đọc cũ được giữ nguyên 100%, chỉ gửi thêm tài liệu nguồn ở trên để Giám tuyển duyệt.'
+                      : 'Hãy chọn tệp tài liệu, ghi số trang hoặc dán đoạn văn gốc ở trên rồi bấm nút gửi bên phải.'}
                   </p>
-                  <div className="studio-evidence-targets" role="group" aria-label="Chọn phiên bản ngôn ngữ áp dụng bổ sung nguồn">
+                  <div className="studio-evidence-targets" role="group" aria-label="Chọn ngôn ngữ cần gửi kèm tài liệu">
                     {existingTargets.map(target => {
                       const checked = selectedCodes.includes(target.code);
                       return (
@@ -331,9 +343,9 @@ export default function EvidenceAttachmentPanel({
                             disabled={disabled || supplementBusy}
                             onChange={() => toggleTargetCode(target.code)}
                           />
-                          <span>{target.shortLabel} · v{target.version.versionNo}</span>
+                          <span>{target.code === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'} (Bản {target.version.versionNo})</span>
                           <span className={`studio-evidence-target-tag ${target.hasEvidence ? 'is-ok' : ''}`}>
-                            {target.hasEvidence ? 'Đã có nguồn' : 'Chưa có nguồn'}
+                            {target.hasEvidence ? 'Đã có tài liệu' : 'Chưa có tài liệu'}
                           </span>
                         </label>
                       );
@@ -344,16 +356,16 @@ export default function EvidenceAttachmentPanel({
                 <div className="studio-evidence-supplement-actions">
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary"
                     disabled={disabled || supplementBusy || !hasDetails || activeTargets.length === 0}
                     onClick={() => onSubmitSupplemental(activeTargets.map(t => t.code))}
                   >
-                    {supplementBusy ? <Loader2 size={14} className="spin-animation" /> : <Send size={14} />}
+                    {supplementBusy ? <Loader2 size={16} className="spin-animation" /> : <Send size={16} />}
                     {supplementBusy
-                      ? 'Đang gửi duyệt bổ sung…'
+                      ? 'Đang gửi cho Giám tuyển…'
                       : activeTargets.length > 0
-                        ? `Gửi duyệt bổ sung nguồn (${activeTargets.map(t => `${t.shortLabel} v${t.version.versionNo}`).join(' + ')})`
-                        : 'Gửi duyệt bổ sung nguồn'}
+                        ? `Gửi tài liệu cho Giám tuyển (${activeTargets.map(t => (t.code === 'en' ? 'Tiếng Anh' : 'Tiếng Việt')).join(' + ')})`
+                        : 'Gửi tài liệu cho Giám tuyển'}
                   </button>
                 </div>
               </div>
@@ -361,7 +373,7 @@ export default function EvidenceAttachmentPanel({
               {supplementError && <p role="alert" className="studio-manual-error" style={{ margin: 0 }}>{supplementError}</p>}
               {supplementSuccess && (
                 <p role="status" className="studio-evidence-success">
-                  <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                  <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
                   <span>{supplementSuccess}</span>
                 </p>
               )}
