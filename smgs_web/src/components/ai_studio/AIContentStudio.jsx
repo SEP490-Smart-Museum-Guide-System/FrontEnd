@@ -881,8 +881,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         }
       } catch (jobStartError) {
         if (controller.signal.aborted) { setBusy(false); return; }
-        // Fallback smoothly to legacy direct mode only when the server does not yet expose /draft-jobs (404).
-        if (jobStartError?.status !== 404) {
+        // Fallback smoothly to direct /ai/drafts when /draft-jobs is unavailable (404) or its job table is not bootstrapped yet (500).
+        if (![404, 500].includes(jobStartError?.status)) {
           setBusy(false);
           setProgress('');
           setError(jobStartError.message || 'Không khởi chạy được tác vụ AI trên máy chủ.');
