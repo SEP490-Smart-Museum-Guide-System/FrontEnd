@@ -9,6 +9,9 @@ import {
   CheckCircle2,
   Paperclip,
   BookOpen,
+  Send,
+  Loader2,
+  Clock,
 } from 'lucide-react';
 import EvidenceViewer from '../common/EvidenceViewer';
 
@@ -29,17 +32,38 @@ export default function EvidenceAttachmentPanel({
   value,
   savedDocuments = [],
   aiQuotes = [],
+  existingTargets = [],
   disabled = false,
   required = false,
+  supplementBusy = false,
+  supplementError = '',
+  supplementSuccess = '',
   onChange,
   onApplyTextToAiSource,
+  onSubmitSupplemental,
 }) {
   const fileInputRef = useRef(null);
   const [txtBuffer, setTxtBuffer] = useState('');
   const [collapsed, setCollapsed] = useState(false);
+  const [userSelectedCodes, setUserSelectedCodes] = useState(null);
 
   const hasFile = Boolean(value.localFile || value.fileUrl);
   const hasDetails = Boolean(hasFile || value.location.trim() || value.excerpt.trim());
+  const missingTargets = existingTargets.filter(t => !t.hasEvidence);
+  const pendingEvidenceTargets = existingTargets.filter(t => t.pendingWithEvidence);
+  const defaultCodes = (missingTargets.length > 0 ? missingTargets : existingTargets).map(t => t.code);
+  const availableCodeSet = new Set(existingTargets.map(t => t.code));
+  const selectedCodes = userSelectedCodes !== null
+    ? userSelectedCodes.filter(code => availableCodeSet.has(code))
+    : defaultCodes;
+  const activeTargets = existingTargets.filter(t => selectedCodes.includes(t.code));
+
+  function toggleTargetCode(code) {
+    const current = new Set(selectedCodes);
+    if (current.has(code)) current.delete(code);
+    else current.add(code);
+    setUserSelectedCodes(existingTargets.map(t => t.code).filter(c => current.has(c)));
+  }
 
   async function handleFileSelect(event) {
     const file = event.target.files?.[0];
@@ -269,6 +293,79 @@ export default function EvidenceAttachmentPanel({
               defaultOpen={false}
               title="Xem trước tệp chứng minh sẽ gửi kèm cho Giám tuyển"
             />
+          )}
+
+          {existingTargets.length > 0 && typeof onSubmitSupplemental === 'function' && (
+            <div className="studio-evidence-supplement" aria-label="Gửi duyệt bổ sung tài liệu chứng minh nguồn">
+              <div className="studio-evidence-supplement-row">
+                <div className="studio-evidence-supplement-info">
+                  <div className="studio-evidence-supplement-title">
+                    <span>
+                      {missingTargets.length > 0
+                        ? 'Gửi duyệt bổ sung nguồn (Evidence) cho nội dung hiện có'
+                        : 'Cập nhật nguồn (Evidence) & gửi duyệt lại cho nội dung hiện có'}
+                    </span>
+                    {pendingEvidenceTargets.length > 0 && (
+                      <span className="studio-chip studio-chip-ok">
+                        <Clock size={11} />
+                        Đang chờ duyệt bản có nguồn: {pendingEvidenceTargets.map(t => `${t.shortLabel} v${t.pendingWithEvidence.versionNo}`).join(', ')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="studio-evidence-supplement-hint">
+                    {hasDetails
+                      ? 'Giữ nguyên toàn bộ nội dung thuyết minh và audio đã lưu, tạo phiên bản bổ sung tài liệu nguồn để Giám tuyển đối chiếu phê duyệt.'
+                      : 'Tải lên tệp nguồn, nhập vị trí hoặc đoạn trích gốc ở trên để gửi duyệt bổ sung trực tiếp mà không cần soạn lại nội dung.'}
+                  </p>
+                  <div className="studio-evidence-targets" role="group" aria-label="Chọn phiên bản ngôn ngữ áp dụng bổ sung nguồn">
+                    {existingTargets.map(target => {
+                      const checked = selectedCodes.includes(target.code);
+                      return (
+                        <label
+                          key={target.code}
+                          className={`studio-evidence-target-chip ${checked ? 'is-selected' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={disabled || supplementBusy}
+                            onChange={() => toggleTargetCode(target.code)}
+                          />
+                          <span>{target.shortLabel} · v{target.version.versionNo}</span>
+                          <span className={`studio-evidence-target-tag ${target.hasEvidence ? 'is-ok' : ''}`}>
+                            {target.hasEvidence ? 'Đã có nguồn' : 'Chưa có nguồn'}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="studio-evidence-supplement-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={disabled || supplementBusy || !hasDetails || activeTargets.length === 0}
+                    onClick={() => onSubmitSupplemental(activeTargets.map(t => t.code))}
+                  >
+                    {supplementBusy ? <Loader2 size={14} className="spin-animation" /> : <Send size={14} />}
+                    {supplementBusy
+                      ? 'Đang gửi duyệt bổ sung…'
+                      : activeTargets.length > 0
+                        ? `Gửi duyệt bổ sung nguồn (${activeTargets.map(t => `${t.shortLabel} v${t.version.versionNo}`).join(' + ')})`
+                        : 'Gửi duyệt bổ sung nguồn'}
+                  </button>
+                </div>
+              </div>
+
+              {supplementError && <p role="alert" className="studio-manual-error" style={{ margin: 0 }}>{supplementError}</p>}
+              {supplementSuccess && (
+                <p role="status" className="studio-evidence-success">
+                  <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                  <span>{supplementSuccess}</span>
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}

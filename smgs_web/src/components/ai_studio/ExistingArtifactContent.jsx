@@ -101,6 +101,10 @@ function StoredAudioPlayer({ audioUrl, languageLabel }) {
   );
 }
 
+function hasVersionEvidence(version) {
+  return Boolean(version && (version.evidenceFileUrl || version.evidenceLocation || version.evidenceExcerpt));
+}
+
 function pickDefaultVersion(versions) {
   return (
     versions.find(v => v.isCurrent && v.status === 'published')
@@ -143,6 +147,14 @@ export default function ExistingArtifactContent({
   if (!primaryEn) gaps.push('Chưa có bản tiếng Anh');
   else if (!primaryEn.audioUrl) gaps.push('Thiếu audio tiếng Anh');
 
+  const viNeedsEvidence = Boolean(
+    primaryVi && !hasVersionEvidence(primaryVi) && !byLanguage.vi.some(v => v.status === 'pending_review' && hasVersionEvidence(v))
+  );
+  const enNeedsEvidence = Boolean(
+    primaryEn && !hasVersionEvidence(primaryEn) && !byLanguage.en.some(v => v.status === 'pending_review' && hasVersionEvidence(v))
+  );
+  const missingEvidenceLangs = [viNeedsEvidence ? 'VI' : null, enNeedsEvidence ? 'EN' : null].filter(Boolean);
+
   return (
     <section className="card business-card studio-existing-card" aria-label="Nội dung và audio hiện có của hiện vật">
       <div className="studio-existing-header">
@@ -151,17 +163,27 @@ export default function ExistingArtifactContent({
             <History size={18} color="var(--color-burgundy-900)" />
             <h2>Bản hiện có &amp; lịch sử nội dung</h2>
             {!loading && !error && (
-              gaps.length === 0 ? (
-                <span className="studio-chip studio-chip-ok">
-                  <CheckCircle2 size={13} /> Đủ song ngữ &amp; audio
-                </span>
-              ) : (
-                gaps.map(gap => (
-                  <span key={gap} className="studio-chip studio-chip-warn">
-                    <AlertTriangle size={13} /> {gap}
+              <>
+                {gaps.length === 0 ? (
+                  <span className="studio-chip studio-chip-ok">
+                    <CheckCircle2 size={13} /> Đủ song ngữ &amp; audio
                   </span>
-                ))
-              )
+                ) : (
+                  gaps.map(gap => (
+                    <span key={gap} className="studio-chip studio-chip-warn">
+                      <AlertTriangle size={13} /> {gap}
+                    </span>
+                  ))
+                )}
+                {missingEvidenceLangs.length > 0 && (
+                  <span
+                    className="studio-chip studio-chip-warn"
+                    title="Nội dung hiện có chưa đính kèm tài liệu chứng minh nguồn. Bạn có thể gửi duyệt bổ sung trực tiếp ở khung Tài liệu chứng minh nguồn (Evidence) bên dưới."
+                  >
+                    <AlertTriangle size={13} /> Chưa có nguồn ({missingEvidenceLangs.join(' & ')})
+                  </span>
+                )}
+              </>
             )}
           </div>
           <p className="studio-existing-subtitle">
@@ -233,13 +255,22 @@ export default function ExistingArtifactContent({
                             </span>
                           )
                         )}
-                        {selectedVersion && (selectedVersion.evidenceFileUrl || selectedVersion.evidenceLocation || selectedVersion.evidenceExcerpt) && (
-                          <span
-                            className="studio-chip studio-chip-ok"
-                            title={[selectedVersion.evidenceFileName, selectedVersion.evidenceLocation].filter(Boolean).join(' · ') || 'Có tài liệu chứng minh nguồn'}
-                          >
-                            <Paperclip size={12} /> Có tài liệu nguồn
-                          </span>
+                        {selectedVersion && (
+                          hasVersionEvidence(selectedVersion) ? (
+                            <span
+                              className="studio-chip studio-chip-ok"
+                              title={[selectedVersion.evidenceFileName, selectedVersion.evidenceLocation].filter(Boolean).join(' · ') || 'Có tài liệu chứng minh nguồn'}
+                            >
+                              <Paperclip size={12} /> Có tài liệu nguồn
+                            </span>
+                          ) : (
+                            <span
+                              className="studio-chip studio-chip-warn"
+                              title="Phiên bản này chưa có tài liệu chứng minh nguồn. Bạn có thể gửi duyệt bổ sung ở khung Evidence bên dưới."
+                            >
+                              <AlertTriangle size={12} /> Chưa có nguồn
+                            </span>
+                          )
                         )}
                       </div>
                     </div>

@@ -39,6 +39,10 @@ function narrationTextOf(version) {
   return (version?.narrationText || version?.description || '').trim();
 }
 
+function hasVersionEvidence(version) {
+  return Boolean(version && (version.evidenceFileUrl || version.evidenceLocation || version.evidenceExcerpt));
+}
+
 function buildDatabaseSourceText(version) {
   if (!version) return '';
   const desc = (version.description || '').trim();
@@ -453,10 +457,14 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     excerpt: '',
     fileError: '',
   });
+  const [supplementSaving, setSupplementSaving] = useState(false);
+  const [supplementError, setSupplementError] = useState('');
+  const [supplementSuccess, setSupplementSuccess] = useState('');
   const [workspace, setWorkspace] = useState(initialMode === 'quiz' ? 'ai' : 'manual');
   const [serverJob, setServerJob] = useState(null);
   const activeRequest = useRef(null);
   const submissionAttempt = useRef({});
+  const supplementAttempt = useRef({});
   const evidenceUploadCache = useRef(new WeakMap());
   const submitLock = useRef(false);
   const applyJobRef = useRef(null);
@@ -476,6 +484,19 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const hasViPublished = Boolean(publishedVi);
   const latestVi = preferredContentVersion(viVersions);
   const latestEn = preferredContentVersion(enVersions);
+  const existingEvidenceTargets = [
+    { code: 'vi', shortLabel: 'VI', label: 'Tiếng Việt', version: latestVi, list: viVersions },
+    { code: 'en', shortLabel: 'EN', label: 'English', version: latestEn, list: enVersions },
+  ]
+    .filter(({ version }) => Boolean(version && (version.title || '').trim() && narrationTextOf(version)))
+    .map(({ code, shortLabel, label, version, list }) => ({
+      code,
+      shortLabel,
+      label,
+      version,
+      hasEvidence: hasVersionEvidence(version),
+      pendingWithEvidence: list.find(v => v.status === 'pending_review' && hasVersionEvidence(v)) || null,
+    }));
   const quizDbVersion = publishedVi || latestVi || latestEn || null;
   const quizDbText = buildDatabaseSourceText(quizDbVersion);
   const quizDbIsPublishedVi = Boolean(publishedVi && quizDbVersion?.id === publishedVi.id);
@@ -658,6 +679,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       excerpt: '',
       fileError: '',
     });
+    setSupplementError('');
+    setSupplementSuccess('');
+    supplementAttempt.current = {};
   }
 
   async function ensureEvidencePayload() {
@@ -1112,40 +1136,128 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     }
   }
 
+  async function submitSupplementalEvidence(targetCodes) {
+    if (!artifact || busy || saving || supplementSaving || submitLock.current) return;
+    if (!hasEvidence) {
+      setSupplementError('Vui lòng tải lên tệp tài liệu nguồn, ghi vị trí hoặc nhập đoạn trích gốc trước khi gửi duyệt bổ sung.');
+      return;
+    }
+    const targets = existingEvidenceTargets.filter(t => targetCodes.includes(t.code));
+    if (!targets.length) return;
+    submitLock.current = true;
+    setSupplementSaving(true);
+    setSupplementError('');
+    setSupplementSuccess('');
+    const succeeded = [];
+    const failed = [];
+    try {
+      const resolvedEvidence = await ensureEvidencePayload();
+      for (const target of targets) {
+        const { code, shortLabel, version } = target;
+        const existingDescription = (version.description || version.narrationText || '').trim();
+        const existingNarration = (version.narrationText || version.description || '').trim();
+        const versionTitle = (version.title || artifact.name || '').trim();
+        const fingerprint = JSON.stringify([
+          artifact.id,
+          code,
+          version.id,
+          versionTitle,
+          existingDescription,
+          existingNarration,
+          version.audioUrl || '',
+          resolvedEvidence?.evidenceFileUrl || '',
+          resolvedEvidence?.evidenceLocation || '',
+          resolvedEvidence?.evidenceExcerpt || '',
+        ]);
+        if (supplementAttempt.current[code]?.fingerprint !== fingerprint) {
+          supplementAttempt.current[code] = { fingerprint, id: crypto.randomUUID() };
+        }
+        const result = await submitToCuration({
+          targetArtifactId: artifact.id,
+          title: versionTitle,
+          proposedContent: existingDescription,
+          narrationText: existingNarration,
+          audioUrl: version.audioUrl || undefined,
+          evidenceFileUrl: resolvedEvidence?.evidenceFileUrl || undefined,
+          evidenceFileName: resolvedEvidence?.evidenceFileName || undefined,
+          evidenceLocation: resolvedEvidence?.evidenceLocation || undefined,
+          evidenceExcerpt: resolvedEvidence?.evidenceExcerpt || undefined,
+          languageCode: code,
+          submissionId: supplementAttempt.current[code].id,
+          isAiGenerated: Boolean(version.isAiGenerated),
+        }, { notify: false, notifyError: false });
+        if (result.success) {
+          succeeded.push(`${shortLabel} (từ v${version.versionNo})`);
+        } else {
+          failed.push(`${shortLabel}: ${result.error || 'Không gửi được.'}`);
+        }
+      }
+      if (succeeded.length > 0) {
+        contentHistory.reload();
+      }
+      if (failed.length === 0 && succeeded.length > 0) {
+        const msg = `Đã gửi duyệt bổ sung tài liệu nguồn cho ${succeeded.join(' & ')} (giữ nguyên nội dung và audio hiện có).`;
+        setSupplementSuccess(msg);
+        showToast(msg);
+      } else if (failed.length > 0) {
+        setSupplementError(
+          succeeded.length > 0
+            ? `Đã gửi thành công ${succeeded.join(' & ')}, nhưng gặp lỗi ở ${failed.join(' ')}`
+            : failed.join(' ')
+        );
+      }
+    } catch (evErr) {
+      setSupplementError(evErr.message || 'Không tải lên được tệp tài liệu chứng minh.');
+    } finally {
+      submitLock.current = false;
+      setSupplementSaving(false);
+    }
+  }
+
   if (!allowed) return <p role="alert">Chức năng tạo bản nháp dành cho Quản trị viên và Nhân viên bảo tàng.</p>;
   const studioLayout = allowed;
   return <div className={studioLayout ? 'admin-studio' : undefined}>
     {studioLayout && <small className="studio-eyebrow">NỘI DUNG & TRẢI NGHIỆM</small>}
     <h1 style={{ fontFamily: 'var(--font-heading)', color: 'var(--color-burgundy-900)', fontSize: '1.75rem' }}>{!studioLayout && <Sparkles size={25} />} Xưởng nội dung AI</h1>
     <p>{studioLayout ? 'Soạn thuyết minh và bộ câu hỏi từ tư liệu bảo tàng. Kết quả luôn là bản nháp cần thẩm định.' : 'Soạn thuyết minh và bộ câu hỏi tiếng Việt hoặc tiếng Anh từ tư liệu bảo tàng. Bộ câu hỏi mặc định gồm 5 câu; kết quả luôn là bản nháp cần thẩm định.'}</p>
-    {currentRole === 'administrator' && <div className="studio-museum"><Landmark size={14} /><span>{currentMuseum?.name || 'Chọn bảo tàng'}</span><ChevronDown size={12} /><select id="studio-museum" aria-label="Bảo tàng" className="form-select" value={currentMuseum?.id || ''} disabled={busy || saving} onChange={e => setSelectedMuseumId(Number(e.target.value))}>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
+    {currentRole === 'administrator' && <div className="studio-museum"><Landmark size={14} /><span>{currentMuseum?.name || 'Chọn bảo tàng'}</span><ChevronDown size={12} /><select id="studio-museum" aria-label="Bảo tàng" className="form-select" value={currentMuseum?.id || ''} disabled={busy || saving || supplementSaving} onChange={e => setSelectedMuseumId(Number(e.target.value))}>{museums.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
     {!available.length ? <div className="card business-card">Bảo tàng chưa có hiện vật đã lưu. Hãy tạo hiện vật và bổ sung tư liệu trước.</div> : <>
         <div className="form-group"><label className="form-label" htmlFor="studio-artifact">Hiện vật</label>{studioLayout && (artifact?.image || artifact?.imageUrl) && <ArtifactThumbnail src={artifact.image || artifact.imageUrl} alt={`Ảnh đối chiếu ${artifact.name}`} style={{ maxWidth: '100%', height: 170, objectFit: 'contain', borderRadius: 10, marginBottom: 12 }} />}
-          <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving} onChange={e => { setArtifactId(e.target.value); setSourceOverride({ key: '', value: '' }); setManualPrefills({ vi: null, en: null }); resetEvidence(); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <select id="studio-artifact" className="form-select" value={artifactId} disabled={busy || saving || supplementSaving} onChange={e => { setArtifactId(e.target.value); setSourceOverride({ key: '', value: '' }); setManualPrefills({ vi: null, en: null }); resetEvidence(); invalidate(); }}>{available.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
         <ExistingArtifactContent
           key={`existing:${artifactId}`}
           artifact={artifact}
           versions={contentHistory.data}
           loading={contentHistory.busy}
           error={contentHistory.error}
-          busy={busy || saving}
+          busy={busy || saving || supplementSaving}
           onReload={contentHistory.reload}
           onLoadToManual={loadVersionToManual}
           onFocusManual={focusManualField}
           onGenerateEnglish={(version, force = false) => { setWorkspace('ai'); generate('en', version, force); }}
         />
         <EvidenceAttachmentPanel
+          key={`evidence:${artifactId}`}
           value={evidenceState}
           savedDocuments={savedDocuments.data}
           aiQuotes={evidence}
-          disabled={busy || saving}
+          existingTargets={existingEvidenceTargets}
+          disabled={busy || saving || supplementSaving}
           required={workspace === 'ai' && mode === 'narration'}
-          onChange={setEvidenceState}
+          supplementBusy={supplementSaving}
+          supplementError={supplementError}
+          supplementSuccess={supplementSuccess}
+          onChange={next => {
+            setEvidenceState(next);
+            setSupplementError('');
+            setSupplementSuccess('');
+          }}
           onApplyTextToAiSource={txt => {
             setWorkspace('ai');
             setSourceOverride({ key: sourceKey, value: txt });
             showToast('Đã nạp nội dung tệp TXT vào tư liệu nguồn AI.');
           }}
+          onSubmitSupplemental={submitSupplementalEvidence}
         />
     <section className="card business-card studio-workspace">
       <div className="studio-workspace-head">
