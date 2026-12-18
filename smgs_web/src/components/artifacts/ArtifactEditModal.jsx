@@ -8,7 +8,7 @@ import { uploadMedia, validateMediaFile } from '../../services/mediaApi';
 import { UploadCloud, X, AlertCircle } from 'lucide-react';
 
 export default function ArtifactEditModal({ artifact, onClose, onSave }) {
-  const { currentMuseum, museums, currentRole, showToast, loadArtifacts } = useApp();
+  const { artifacts, currentMuseum, museums, currentRole, showToast, loadArtifacts } = useApp();
   const [form, setForm] = useState({
     id: artifact?.id, name: artifact?.name || '', code: artifact?.code || '',
     museumId: artifact?.museumId ?? currentMuseum?.id ?? '', galleryId: artifact?.galleryId ?? '',
@@ -78,6 +78,16 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
 
   const change = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
   const close = () => { if (!busy) onClose(); };
+  const normalizeArtifactName = value => String(value || '').trim().normalize('NFC').toLowerCase();
+  const normalizedName = normalizeArtifactName(form.name);
+  const currentArtifactId = form.id || '';
+  const duplicateArtifact = normalizedName && form.museumId
+    ? (artifacts || []).find(a =>
+      String(a.museumId) === String(form.museumId)
+      && String(a.id) !== String(currentArtifactId)
+      && normalizeArtifactName(a.name) === normalizedName
+    )
+    : null;
 
   function addImages(newFiles) {
     if (!newFiles.length) return;
@@ -111,6 +121,10 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
   async function save(event) {
     event.preventDefault();
     if (saveLock.current) return;
+    if (duplicateArtifact) {
+      setError(`Tên hiện vật "${form.name.trim()}" đã tồn tại trong bảo tàng này${duplicateArtifact.code ? ` (Mã: ${duplicateArtifact.code})` : ''}. Vui lòng dùng tên khác hoặc chỉnh sửa hiện vật hiện có.`);
+      return;
+    }
     saveLock.current = true; setBusy(true); setError(''); setUploadStatus('');
     try {
       const result = await onSave({ ...form, id: savedId.current });
@@ -184,6 +198,12 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
           <label className="form-group">
             <span>Tên hiện vật {creating && <span aria-hidden="true">*</span>}</span>
             <input className="form-input" aria-label="Tên hiện vật" placeholder={creating ? 'Ví dụ: Khối tiền đồng thế kỷ 18' : undefined} required maxLength={200} value={form.name} onChange={e => change('name', e.target.value)} />
+            {duplicateArtifact && (
+              <small role="alert" style={{ color: '#b91c1c', display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: '0.82rem' }}>
+                <AlertCircle style={{ width: 14, height: 14, flexShrink: 0 }} />
+                Tên hiện vật &ldquo;{form.name.trim()}&rdquo; đã tồn tại trong bảo tàng này{duplicateArtifact.code ? ` (Mã: ${duplicateArtifact.code})` : ''}.
+              </small>
+            )}
           </label>
           {artifact?.id && (
             <label className="form-group">
@@ -383,7 +403,7 @@ export default function ArtifactEditModal({ artifact, onClose, onSave }) {
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn btn-secondary" type="button" disabled={busy} onClick={close}>Hủy</button>
-            <button className="btn btn-primary" disabled={busy || !form.museumId || !form.name.trim()}>
+            <button className="btn btn-primary" disabled={busy || !form.museumId || !form.name.trim() || Boolean(duplicateArtifact)}>
               {busy ? (uploadStatus || 'Đang lưu…') : 'Lưu hiện vật'}
             </button>
           </div>
