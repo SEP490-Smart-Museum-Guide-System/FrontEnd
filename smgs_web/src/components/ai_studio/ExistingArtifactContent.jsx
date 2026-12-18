@@ -345,12 +345,12 @@ export default function ExistingArtifactContent({
                             <FileEdit size={14} />
                             {hasAudio ? 'Sửa bản này' : 'Sửa & thêm giọng đọc'}
                           </button>
-                          {code === 'en' && (
+                          {code === 'en' && typeof onGenerateEnglish === 'function' && (
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
                               disabled={busy || loading}
-                              onClick={() => onGenerateEnglish?.(selectedVersion, hasAudio)}
+                              onClick={() => onGenerateEnglish(selectedVersion, hasAudio)}
                             >
                               <Sparkles size={14} /> {hasAudio
                                 ? 'Nhờ AI dịch lại tiếng Anh'
@@ -363,16 +363,16 @@ export default function ExistingArtifactContent({
                       <div className="studio-existing-empty">
                         <p>
                           {code === 'en'
-                            ? 'Hiện vật này chưa có bản tiếng Anh. Bạn có thể tự viết hoặc nhờ AI dịch từ bản tiếng Việt.'
+                            ? 'Hiện vật này chưa có bản tiếng Anh. Bạn có thể tự viết lời giới thiệu tiếng Anh ở khung soạn thảo.'
                             : 'Hiện vật này chưa có lời giới thiệu tiếng Việt.'}
                         </p>
                         <div className="studio-existing-actions">
-                          {code === 'en' && (
+                          {code === 'en' && typeof onGenerateEnglish === 'function' && (
                             <button
                               type="button"
                               className="btn btn-gold btn-sm"
                               disabled={busy || loading}
-                              onClick={() => onGenerateEnglish?.(null, false)}
+                              onClick={() => onGenerateEnglish(null, false)}
                             >
                               <Sparkles size={14} /> Nhờ AI viết bản tiếng Anh
                             </button>

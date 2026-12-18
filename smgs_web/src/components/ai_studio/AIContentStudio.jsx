@@ -428,7 +428,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [mode, setMode] = useState(initialMode);
   const [sourceOverride, setSourceOverride] = useState({ key: '', value: '' });
   const [count, setCount] = useState(5), [difficulty, setDifficulty] = useState('medium');
-  const [quizLanguageScope, setQuizLanguageScope] = useState('both');
+  const [quizLanguageScope, setQuizLanguageScope] = useState('vi');
   const [viQuizSources, setViQuizSources] = useState([]);
   const [outputs, setOutputs] = useState({ vi: '', en: '' });
   const [titles, setTitles] = useState({ vi: '', en: '' });
@@ -440,7 +440,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState('');
   const [currentStep, setCurrentStep] = useState(1);
-  const [requestedLanguages, setRequestedLanguages] = useState(['vi', 'en']);
+  const [requestedLanguages, setRequestedLanguages] = useState(['vi']);
   const [manualPrefills, setManualPrefills] = useState({ vi: null, en: null });
   const [evidenceState, setEvidenceState] = useState({
     localFile: null,
@@ -478,7 +478,6 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const viVersions = contentHistory.data.filter(row => (row.languageCode || '').toLowerCase() === 'vi').sort((a, b) => b.versionNo - a.versionNo);
   const enVersions = contentHistory.data.filter(row => (row.languageCode || '').toLowerCase() === 'en').sort((a, b) => b.versionNo - a.versionNo);
   const publishedVi = viVersions.find(v => v.isCurrent && v.status === 'published') || viVersions.find(v => v.status === 'published') || null;
-  const hasViPublished = Boolean(publishedVi);
   const latestVi = preferredContentVersion(viVersions);
   const latestEn = preferredContentVersion(enVersions);
   const existingEvidenceTargets = [
@@ -514,8 +513,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     const draftText = outputs[code].trim();
     return !draftText || draftText === narrationTextOf(saved);
   };
-  const missingNarrationLanguages = DRAFT_LANGUAGES.filter(({ code }) => !languageHasText(code) || !languageHasAudio(code));
-  const needsEnglishOrAudio = missingNarrationLanguages.some(({ code }) => code === 'en');
+  const viOnlyLanguages = DRAFT_LANGUAGES.filter(({ code }) => code === 'vi');
+  const missingNarrationLanguages = viOnlyLanguages.filter(({ code }) => !languageHasText(code) || !languageHasAudio(code));
   const currentQuizDraftsByLanguage = Object.fromEntries(DRAFT_LANGUAGES.map(({ code }) => {
     try {
       const parsed = JSON.parse(outputs[code] || '');
@@ -636,7 +635,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     setEvidenceByLanguage({ vi: [], en: [] }); setNarrationAudioByLanguage({ vi: null, en: null });
     setSpeechErrorsByLanguage({ vi: '', en: '' });
     setViQuizSources([]);
-    setRequestedLanguages(['vi', 'en']);
+    setRequestedLanguages(['vi']);
     if (!keepServerJob) setServerJob(null);
     setError(''); setSubmittedLanguages([]); setProgress(''); setCurrentStep(1);
   }
@@ -791,10 +790,10 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       setError('Đang kiểm tra nội dung và audio đã có. Đợi kiểm tra xong rồi hãy tạo tiếp.');
       return;
     }
-    const isSingleLanguage = onlyLanguage === 'en' || onlyLanguage === 'vi';
+    const isSingleLanguage = onlyLanguage === 'vi';
     const effectiveMode = isSingleLanguage ? 'narration' : mode;
     if (isSingleLanguage && mode !== 'narration') setMode('narration');
-    if (isSingleLanguage) setActiveLanguage(onlyLanguage);
+    if (effectiveMode === 'narration') setActiveLanguage('vi');
     const savedVersionFor = code => (isSingleLanguage && code === onlyLanguage && selectedVersion)
       ? selectedVersion
       : savedVersions[code];
@@ -813,22 +812,16 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       ? DRAFT_LANGUAGES
       : DRAFT_LANGUAGES.filter(({ code }) => code === quizLanguageScope);
     const plannedLanguages = effectiveMode === 'narration'
-      ? (force ? DRAFT_LANGUAGES : DRAFT_LANGUAGES.filter(({ code }) => languageNeedsWork(code)))
+      ? (force ? viOnlyLanguages : viOnlyLanguages.filter(({ code }) => languageNeedsWork(code)))
       : quizSelectedLanguages;
-    const languagesToRun = isSingleLanguage
-      ? (force
-          ? DRAFT_LANGUAGES.filter(({ code }) => code === onlyLanguage)
-          : plannedLanguages.filter(({ code }) => code === onlyLanguage))
-      : effectiveMode === 'quiz'
-        ? (resume ? targetDraftLanguages : quizSelectedLanguages)
-        : (resume ? targetDraftLanguages : plannedLanguages);
+    const languagesToRun = effectiveMode === 'quiz'
+      ? (resume ? targetDraftLanguages : quizSelectedLanguages)
+      : (resume ? targetDraftLanguages.filter(({ code }) => code === 'vi') : plannedLanguages);
     if (effectiveMode === 'quiz' && languagesToRun.length === 1) {
       setActiveLanguage(languagesToRun[0].code);
     }
     if (!languagesToRun.length) {
-      showToast(isSingleLanguage
-        ? `Bản ${onlyLanguage === 'en' ? 'English' : 'tiếng Việt'} đã có nội dung và giọng đọc.`
-        : 'Hiện vật đã có đủ nội dung và giọng đọc tiếng Việt, tiếng Anh.');
+      showToast('Bản tiếng Việt đã có đủ nội dung và giọng đọc.');
       return;
     }
     const controller = new AbortController(); activeRequest.current = controller;
@@ -837,15 +830,10 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
     const startingAudio = resume ? narrationAudioByLanguage : { vi: null, en: null };
     const startingQuizDrafts = resume ? currentQuizDraftsByLanguage : { vi: [], en: [] };
     let viSourcePool = resume ? [...viQuizSources] : [];
-    // When generating English for an artifact that only has a pending/non-published Vietnamese version,
-    // pass that Vietnamese text as supplemental source so the AI has ground truth to translate from.
     const trimmedSource = sourceText.trim();
-    const fallbackViText = isSingleLanguage && onlyLanguage === 'en' && !trimmedSource && !hasViPublished && latestVi
-      ? `${latestVi.title ? `${latestVi.title}\n` : ''}${latestVi.narrationText || latestVi.description || ''}`.trim().slice(0, 6000)
-      : '';
     // For quiz mode, the box is pre-populated from DB content; avoid duplicating published VI content
     // that the backend StaffAiSourceReader already loads automatically.
-    let effectiveSourceText = trimmedSource || fallbackViText;
+    let effectiveSourceText = trimmedSource;
     if (effectiveMode === 'quiz' && quizDbIsPublishedVi && quizDbText) {
       if (trimmedSource === quizDbText) {
         effectiveSourceText = '';
@@ -1265,12 +1253,13 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   ];
   let nextTip = null;
   if (!contentHistory.busy && !contentHistory.error && artifact) {
-    if (!hasViText) nextTip = { text: 'Hiện vật chưa có lời giới thiệu tiếng Việt. Bạn có thể tự viết hoặc nhờ AI viết giúp.', task: 'manual', action: 'Bắt đầu viết' };
+    if (!hasViText) nextTip = { text: 'Hiện vật chưa có lời giới thiệu tiếng Việt. Bạn có thể tự viết hoặc nhờ AI viết giúp.', task: 'ai', action: 'Nhờ AI viết tiếng Việt' };
     else if (latestVi.status === 'rejected') nextTip = { text: 'Bản tiếng Việt bị Giám tuyển trả lại. Hãy xem lý do và sửa lại.', task: 'view', action: 'Xem lý do' };
-    else if (!hasEnText) nextTip = { text: 'Còn thiếu bản tiếng Anh. AI có thể dịch giúp từ bản tiếng Việt.', task: 'ai', action: 'Nhờ AI làm bản tiếng Anh' };
-    else if (latestEn.status === 'rejected') nextTip = { text: 'Bản tiếng Anh bị Giám tuyển trả lại. Hãy xem lý do và sửa lại.', task: 'view', action: 'Xem lý do' };
-    else if (!viAudio || !enAudio) nextTip = { text: 'Còn thiếu giọng đọc. Mở nội dung đã có, bấm “Sửa bản này” rồi bấm “Tạo giọng đọc”.', task: 'view', action: 'Thêm giọng đọc' };
+    else if (!viAudio) nextTip = { text: 'Bản tiếng Việt chưa có giọng đọc. Mở nội dung đã có, bấm “Sửa bản này” rồi bấm “Tạo giọng đọc”.', task: 'view', action: 'Thêm giọng đọc' };
     else if (evidenceMissing) nextTip = { text: 'Nội dung chưa có tài liệu nguồn. Hãy gửi kèm tài liệu để Giám tuyển kiểm tra thông tin.', task: 'evidence', action: 'Gửi tài liệu nguồn' };
+    else if (!hasEnText) nextTip = { text: 'Bản tiếng Việt đã ổn. Nếu cần bản tiếng Anh cho khách quốc tế, bạn có thể nhập ở mục Tự viết.', task: 'manual', action: 'Viết bản tiếng Anh' };
+    else if (latestEn.status === 'rejected') nextTip = { text: 'Bản tiếng Anh bị Giám tuyển trả lại. Hãy xem lý do và sửa lại.', task: 'view', action: 'Xem lý do' };
+    else if (!enAudio) nextTip = { text: 'Bản tiếng Anh chưa có giọng đọc. Mở nội dung đã có để thêm giọng đọc.', task: 'view', action: 'Thêm giọng đọc' };
     else nextTip = { text: 'Hiện vật đã đầy đủ nội dung. Bạn có thể tạo thêm câu hỏi trắc nghiệm cho khách.', task: 'quiz', action: 'Tạo câu hỏi', done: true };
   }
   const activeTaskId = task === 'ai' ? (mode === 'quiz' ? 'quiz' : 'ai') : task;
@@ -1278,14 +1267,14 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   const aiBadge = targetMode => (mode !== targetMode ? null : aiRunning ? 'Đang làm…' : hasAnyOutput ? 'Có bản nháp' : null);
   const taskCards = [
     { id: 'manual', Icon: FileEdit, title: 'Tự viết lời giới thiệu', desc: 'Gõ hoặc sửa nội dung, nghe thử giọng đọc rồi gửi Giám tuyển duyệt.' },
-    { id: 'ai', Icon: Sparkles, title: 'Nhờ AI viết giúp', desc: 'AI soạn sẵn bản tiếng Việt và tiếng Anh. Bạn đọc lại rồi gửi.', badge: aiBadge('narration') },
+    { id: 'ai', Icon: Sparkles, title: 'Nhờ AI viết giúp', desc: 'AI soạn sẵn bản tiếng Việt. Bạn đọc lại rồi gửi.', badge: aiBadge('narration') },
     { id: 'evidence', Icon: BookOpen, title: 'Gửi tài liệu nguồn', desc: 'Đính kèm sách, hồ sơ gốc để Giám tuyển kiểm tra thông tin.', badge: evidenceMissing ? 'Nên làm' : null, badgeTone: 'warn' },
     { id: 'quiz', Icon: HelpCircle, title: 'Tạo câu hỏi trắc nghiệm', desc: 'AI gợi ý câu hỏi để khách tham quan trả lời.', badge: aiBadge('quiz') },
     { id: 'view', Icon: History, title: 'Xem nội dung đã có', desc: 'Đọc lại, nghe giọng đọc và sửa các bản đã lưu.' },
   ];
   const taskGuides = {
     manual: { title: 'Tự viết lời giới thiệu', steps: ['Gõ tiêu đề và nội dung (tiếng Việt, tiếng Anh nếu có).', 'Bấm “Tạo giọng đọc” để nghe thử.', 'Bấm nút “Gửi …” để Giám tuyển duyệt.'] },
-    ai: { title: 'Nhờ AI viết giúp', steps: ['Đính kèm tài liệu nguồn (bắt buộc với nội dung do AI viết).', 'Bấm nút “Tạo…” bên trái để AI viết.', 'Đọc lại, sửa nếu cần rồi bấm “Gửi … cho Giám tuyển”.'] },
+    ai: { title: 'Nhờ AI viết giúp (Tiếng Việt)', steps: ['Đính kèm tài liệu nguồn (bắt buộc với nội dung do AI viết).', 'Bấm nút “Nhờ AI viết bản tiếng Việt” bên trái.', 'Đọc lại, sửa nếu cần rồi bấm “Gửi bản tiếng Việt cho Giám tuyển”.'] },
     quiz: { title: 'Tạo câu hỏi trắc nghiệm', steps: ['Chọn số câu và độ khó.', 'Bấm nút “Nhờ AI tạo câu hỏi…” bên trái.', 'Kiểm tra rồi lưu vào Ngân hàng câu hỏi.'] },
     evidence: { title: 'Gửi tài liệu nguồn', steps: ['Chọn tệp tài liệu hoặc chép đoạn văn gốc.', 'Chọn bản tiếng Việt / tiếng Anh cần gửi kèm.', 'Bấm “Gửi tài liệu cho Giám tuyển”.'] },
     view: { title: 'Nội dung đã có', steps: ['Chọn phiên bản muốn xem và nghe lại giọng đọc.', 'Bấm “Sửa bản này” nếu cần chỉnh lại hoặc thêm giọng đọc.'] },
@@ -1446,7 +1435,6 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             onReload={contentHistory.reload}
             onLoadToManual={loadVersionToManual}
             onFocusManual={focusManualField}
-            onGenerateEnglish={(version, force = false) => { openTask('ai'); generate('en', version, force); }}
           />
         )}
         {showEvidencePanel && (
@@ -1572,46 +1560,24 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           {(() => {
             const hasCustomNarrationSource = mode === 'narration' && Boolean(sourceText.trim());
             const forceNarrationRewrite = mode === 'narration' && !canContinue && (hasCustomNarrationSource || missingNarrationLanguages.length === 0);
+            const hasViDraft = Boolean(outputs.vi.trim());
             return (
-              <>
-                <button
-                  className="btn btn-gold"
-                  disabled={busy || saving || !artifact || (mode === 'narration' && contentHistory.busy)}
-                  onClick={() => generate(null, null, forceNarrationRewrite)}
-                >
-                  {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
-                  {busy
-                    ? (progress.includes('audio') ? progress : canContinue ? 'AI đang làm phần còn thiếu…' : requestedLanguages.length === 1 ? `AI đang viết bản ${requestedLanguages[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'}…` : 'AI đang viết…')
-                    : mode === 'quiz'
-                      ? (canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel} (${count - currentQuizDraftsByLanguage[code].length} câu)`).join(' + ')}` : hasAnyOutput ? 'Tạo lại câu hỏi bằng AI' : quizLanguageScope === 'both' ? 'Nhờ AI tạo câu hỏi (Việt + Anh)' : quizLanguageScope === 'vi' ? 'Nhờ AI tạo câu hỏi tiếng Việt' : 'Nhờ AI tạo câu hỏi tiếng Anh')
-                      : canContinue
-                        ? 'Làm tiếp phần còn thiếu'
-                        : forceNarrationRewrite
-                          ? (hasAnyOutput ? 'Nhờ AI viết lại (Việt + Anh)' : 'Nhờ AI viết mới (Việt + Anh)')
-                          : `Tạo phần còn thiếu (${missingNarrationLanguages.map(({ code }) => code === 'en' ? 'Anh' : 'Việt').join(' + ')})`}
-                </button>
-                {!busy && mode === 'narration' && !forceNarrationRewrite && (hasViText || hasEnText) && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={saving || !artifact || contentHistory.busy}
-                    onClick={() => generate(null, null, true)}
-                  >
-                    <Sparkles size={15} /> Nhờ AI viết mới cả 2 bản
-                  </button>
-                )}
-                {!busy && mode === 'narration' && !hasCustomNarrationSource && needsEnglishOrAudio && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={saving || !artifact || contentHistory.busy}
-                    onClick={() => generate('en', latestEn)}
-                    title={languageHasText('en') ? 'Giữ nguyên chữ tiếng Anh hiện có, chỉ tạo giọng đọc' : 'Nhờ AI viết bản tiếng Anh và giọng đọc'}
-                  >
-                    <Languages size={15} /> {languageHasText('en') ? 'Chỉ tạo giọng đọc tiếng Anh' : 'Nhờ AI viết bản tiếng Anh'}
-                  </button>
-                )}
-              </>
+              <button
+                className="btn btn-gold"
+                disabled={busy || saving || !artifact || (mode === 'narration' && contentHistory.busy)}
+                onClick={() => generate(mode === 'narration' ? 'vi' : null, null, forceNarrationRewrite)}
+              >
+                {busy ? <Loader2 size={16} className="spin-animation" /> : <Sparkles size={16} />}
+                {busy
+                  ? (progress.includes('audio') ? progress : canContinue ? 'AI đang làm phần còn thiếu…' : mode === 'narration' ? 'AI đang viết bản tiếng Việt…' : requestedLanguages.length === 1 ? `AI đang viết bản ${requestedLanguages[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'}…` : 'AI đang viết…')
+                  : mode === 'quiz'
+                    ? (canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel} (${count - currentQuizDraftsByLanguage[code].length} câu)`).join(' + ')}` : hasAnyOutput ? 'Tạo lại câu hỏi bằng AI' : quizLanguageScope === 'both' ? 'Nhờ AI tạo câu hỏi (Việt + Anh)' : quizLanguageScope === 'vi' ? 'Nhờ AI tạo câu hỏi tiếng Việt' : 'Nhờ AI tạo câu hỏi tiếng Anh')
+                    : canContinue
+                      ? 'Làm tiếp phần còn thiếu'
+                      : hasViDraft || hasViText
+                        ? 'Nhờ AI viết lại bản tiếng Việt'
+                        : 'Nhờ AI viết bản tiếng Việt'}
+              </button>
             );
           })()}
           {busy && (
@@ -1651,7 +1617,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             </button>
           </div>
         )}
-        {!busy && hasAnyOutput && <div className="business-actions studio-language-options" role="group" aria-label="Chọn bản ngôn ngữ để xem và chỉnh sửa">
+        {!busy && hasAnyOutput && mode === 'quiz' && (quizLanguageScope === 'both' || (outputs.vi.trim() && outputs.en.trim())) && <div className="business-actions studio-language-options" role="group" aria-label="Chọn bản ngôn ngữ để xem và chỉnh sửa">
           {DRAFT_LANGUAGES.map(({ code, label }) => {
             const ready = mode === 'quiz' ? currentQuizDraftsByLanguage[code].length > 0 : Boolean(outputs[code].trim());
             const sent = submittedLanguages.includes(code);
