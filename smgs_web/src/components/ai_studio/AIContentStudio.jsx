@@ -1275,8 +1275,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
   ];
   const taskGuides = {
     manual: { title: 'Tự viết lời giới thiệu', steps: ['Gõ tiêu đề và nội dung (tiếng Việt, tiếng Anh nếu có).', 'Bấm “Tạo giọng đọc” để nghe thử.', 'Bấm nút “Gửi …” để Giám tuyển duyệt.'] },
-    ai: { title: 'Nhờ AI viết giúp', steps: ['Đính kèm tài liệu nguồn (bắt buộc với nội dung do AI viết).', 'Bấm nút màu vàng để AI viết.', 'Đọc lại, sửa nếu cần rồi bấm “Gửi … cho Giám tuyển”.'] },
-    quiz: { title: 'Tạo câu hỏi trắc nghiệm', steps: ['Chọn số câu và độ khó.', 'Bấm nút màu vàng để AI tạo câu hỏi.', 'Kiểm tra rồi lưu vào Ngân hàng câu hỏi.'] },
+    ai: { title: 'Nhờ AI viết giúp', steps: ['Đính kèm tài liệu nguồn (bắt buộc với nội dung do AI viết).', 'Bấm nút “Tạo…” bên trái để AI viết.', 'Đọc lại, sửa nếu cần rồi bấm “Gửi … cho Giám tuyển”.'] },
+    quiz: { title: 'Tạo câu hỏi trắc nghiệm', steps: ['Chọn số câu và độ khó.', 'Bấm nút “Nhờ AI tạo câu hỏi…” bên trái.', 'Kiểm tra rồi lưu vào Ngân hàng câu hỏi.'] },
     evidence: { title: 'Gửi tài liệu nguồn', steps: ['Chọn tệp tài liệu hoặc chép đoạn văn gốc.', 'Chọn bản tiếng Việt / tiếng Anh cần gửi kèm.', 'Bấm “Gửi tài liệu cho Giám tuyển”.'] },
     view: { title: 'Nội dung đã có', steps: ['Chọn phiên bản muốn xem và nghe lại giọng đọc.', 'Bấm “Sửa bản này” nếu cần chỉnh lại hoặc thêm giọng đọc.'] },
   };
@@ -1568,8 +1568,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             {busy ? (progress.includes('audio') ? progress : canContinue ? 'AI đang làm phần còn thiếu…' : requestedLanguages.length === 1 ? `AI đang viết bản ${requestedLanguages[0] === 'en' ? 'tiếng Anh' : 'tiếng Việt'}…` : 'AI đang viết…') : mode === 'quiz'
               ? (canContinue ? `Tạo tiếp ${incompleteLanguages.map(({ code, shortLabel }) => `${shortLabel} (${count - currentQuizDraftsByLanguage[code].length} câu)`).join(' + ')}` : hasAnyOutput ? 'Tạo lại câu hỏi bằng AI' : quizLanguageScope === 'both' ? 'Nhờ AI tạo câu hỏi (Việt + Anh)' : quizLanguageScope === 'vi' ? 'Nhờ AI tạo câu hỏi tiếng Việt' : 'Nhờ AI tạo câu hỏi tiếng Anh')
               : canContinue ? `Làm tiếp phần còn thiếu`
-                : missingNarrationLanguages.length ? `Nhờ AI tạo phần còn thiếu (${missingNarrationLanguages.map(({ code }) => code === 'en' ? 'Tiếng Anh' : 'Tiếng Việt').join(' + ')})`
-                  : 'Hiện vật đã có đủ lời giới thiệu và giọng đọc'}
+                : missingNarrationLanguages.length ? `Tạo phần còn thiếu (${missingNarrationLanguages.map(({ code }) => code === 'en' ? 'Anh' : 'Việt').join(' + ')})`
+                  : 'Đã đủ lời giới thiệu và giọng đọc'}
           </button>
           {!busy && mode === 'narration' && needsEnglishOrAudio && (
             <button
@@ -1603,8 +1603,8 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             <strong>{mode === 'quiz' ? 'Câu hỏi AI tạo sẽ hiện ở đây' : 'Nội dung AI viết sẽ hiện ở đây'}</strong>
             <p>
               {mode === 'quiz'
-                ? 'Chọn số câu hỏi ở bên trái rồi bấm nút màu vàng. Sau đó bạn kiểm tra lại và lưu vào Ngân hàng câu hỏi.'
-                : 'Bấm nút màu vàng ở bên trái để AI viết giúp. Sau đó bạn đọc lại, sửa chữ nếu cần rồi gửi cho Giám tuyển duyệt.'}
+                ? 'Chọn số câu hỏi ở bên trái rồi bấm nút tạo câu hỏi. Sau đó bạn kiểm tra lại và lưu vào Ngân hàng câu hỏi.'
+                : 'Bấm nút tạo ở bên trái để AI viết giúp. Sau đó bạn đọc lại, sửa chữ nếu cần rồi gửi cho Giám tuyển duyệt.'}
             </p>
           </div>
         )}
