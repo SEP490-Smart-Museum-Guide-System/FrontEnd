@@ -1083,7 +1083,11 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Live Status Header
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
@@ -1106,19 +1110,21 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          l10n.isEn ? 'TRIP IN PROGRESS' : 'TOUR ĐANG DIỄN RA',
-                          style: const TextStyle(
-                            color: Color(0xFF1B5E20),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
+                        Flexible(
+                          child: Text(
+                            l10n.isEn ? 'TRIP IN PROGRESS' : 'TOUR ĐANG DIỄN RA',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF1B5E20),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const Spacer(),
                   if (visit['startedAt'] != null)
                     Text(
                       _formatTime(visit['startedAt']),

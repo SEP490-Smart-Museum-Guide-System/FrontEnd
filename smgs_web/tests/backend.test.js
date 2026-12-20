@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allPages, backend, artifactView, latestArtifactReviews, museumView, reviewView, complaintView } from '../src/services/backend.js';
+import { allPages, backend, artifactView, latestArtifactReviews, museumView, reviewView, complaintView, tourView } from '../src/services/backend.js';
 
 globalThis.localStorage = { getItem: () => null };
 const response = data => new Response(JSON.stringify({ data }));
@@ -130,4 +130,58 @@ test('authenticated 401 responses notify session handler without crashing when w
     globalThis.localStorage = prevStorage;
     globalThis.window = prevWindow;
   }
+});
+
+test('tourView displays live approved version instead of future-scheduled version', () => {
+  const pastIso = new Date(Date.now() - 86_400_000).toISOString();
+  const futureIso = new Date(Date.now() + 86_400_000 * 3).toISOString();
+  const tour = {
+    id: 12,
+    title: 'Tuyến v1',
+    description: 'Mô tả v1',
+    estimatedMinutes: 30,
+    status: 'published',
+    items: [{ artifactId: 1, orderNo: 1 }],
+    versions: [
+      {
+        id: 101,
+        versionNo: 1,
+        title: 'Tuyến đang mở v1',
+        description: 'Mô tả v1',
+        estimatedMinutes: 30,
+        status: 'approved',
+        publicAt: pastIso,
+        items: [{ artifactId: 1, orderNo: 1 }, { artifactId: 2, orderNo: 2 }]
+      },
+      {
+        id: 102,
+        versionNo: 2,
+        title: 'Tuyến hẹn giờ tuần sau v2',
+        description: 'Mô tả v2',
+        estimatedMinutes: 45,
+        status: 'approved',
+        publicAt: futureIso,
+        items: [{ artifactId: 1, orderNo: 1 }, { artifactId: 2, orderNo: 2 }, { artifactId: 3, orderNo: 3 }]
+      }
+    ]
+  };
+  const view = tourView(tour);
+  assert.equal(view.title, 'Tuyến đang mở v1');
+  assert.equal(view.estimatedMinutes, 30);
+  assert.equal(view.latestVersionNo, 1);
+  assert.deepEqual(view.artifacts, [1, 2]);
+
+  const scheduledOnly = tourView({ ...tour, status: 'draft', versions: [tour.versions[1]] });
+  assert.equal(scheduledOnly.title, 'Tuyến hẹn giờ tuần sau v2');
+  assert.equal(scheduledOnly.latestVersionNo, 2);
+
+  const withDraft = tourView({
+    ...tour,
+    versions: [
+      ...tour.versions,
+      { id: 103, versionNo: 3, title: 'Bản nháp v3', description: 'Draft', estimatedMinutes: 50, status: 'draft', items: [{ artifactId: 9, orderNo: 1 }] }
+    ]
+  });
+  assert.equal(withDraft.title, 'Bản nháp v3');
+  assert.equal(withDraft.latestVersionNo, 3);
 });

@@ -7,6 +7,7 @@ import 'package:smgs_mobile/models/museum.dart';
 import 'package:smgs_mobile/services/app_services.dart';
 import 'package:smgs_mobile/services/visitor_experience_api.dart';
 import 'package:smgs_mobile/screens/tours/personalized_tour_screen.dart';
+import 'package:smgs_mobile/screens/tours/published_tours_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_services.dart';
 import 'widget_test.dart' show host, screenSize, tapText;
@@ -185,6 +186,158 @@ void main() {
             'personalizedTourId': 'saved-id',
           });
           return response({'id': 23, 'personalizedTourId': 'saved-id'});
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'Active trip hub shows pinned version title and handles all-maintenance stops without #0 bug',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(host(const PersonalizedTourBuilder()));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Hành trình Di sản v1'), findsOneWidget);
+          expect(find.text('v1'), findsOneWidget);
+          expect(find.textContaining('TRẠM TIẾP THEO #0'), findsNothing);
+          expect(
+            find.textContaining('Hiện không còn trạm dừng khả dụng'),
+            findsOneWidget,
+          );
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/visits/me')) {
+            return response([
+              {
+                'id': 88,
+                'museumId': 7,
+                'tourId': 12,
+                'tourVersionId': 1201,
+                'status': 'InProgress',
+                'startedAt': '2026-12-20T05:00:00Z',
+              },
+            ]);
+          }
+          if (path.endsWith('/visits/88/progress')) {
+            return response({
+              'visitId': 88,
+              'tourId': 12,
+              'tourVersionId': 1201,
+              'tourVersionNo': 1,
+              'tourTitle': 'Hành trình Di sản v1',
+              'status': 'InProgress',
+              'nextArtifactId': null,
+              'unavailableStopCount': 2,
+              'stops': [
+                {
+                  'artifactId': 1,
+                  'orderNo': 1,
+                  'artifactName': 'Trống đồng',
+                  'isAvailable': false,
+                  'stopStatus': 'unavailable',
+                },
+                {
+                  'artifactId': 2,
+                  'orderNo': 2,
+                  'artifactName': 'Bình gốm',
+                  'isAvailable': false,
+                  'stopStatus': 'unavailable',
+                },
+              ],
+            });
+          }
+          return response([]);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'PersonalizedTourDetailScreen displays backend notice and AI transparency disclaimer',
+    (tester) async {
+      await screenSize(tester, const Size(390, 844));
+      await tester.pumpWidget(
+        host(
+          const PersonalizedTourDetailScreen(
+            isNewlyGenerated: true,
+            plan: {
+              'id': 'ai-notice-1',
+              'museumId': 7,
+              'museumName': 'Bảo tàng Kiểm thử',
+              'interests': ['Gốm sứ'],
+              'availableMinutes': 30,
+              'estimatedMinutes': 10,
+              'isSaved': false,
+              'notice': 'Chỉ chọn các hiện vật phù hợp quỹ thời gian 30 phút.',
+              'stops': [
+                {
+                  'artifactId': 1,
+                  'orderNo': 1,
+                  'name': 'Bình gốm',
+                  'galleryName': 'Phòng 1',
+                  'visitMinutes': 8,
+                  'walkMinutes': 2,
+                  'reason': 'Khớp chủ đề Gốm sứ.',
+                },
+              ],
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Chỉ chọn các hiện vật phù hợp quỹ thời gian 30 phút.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Lộ trình AI được tổng hợp từ tư liệu đã xuất bản'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'PublishedTourDetailScreen handles withdrawn SavedRoute gracefully on 404',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(
+            host(
+              const PublishedTourDetailScreen(
+                tourId: 99,
+                savedRoute: {
+                  'id': 501,
+                  'museumId': 7,
+                  'tourId': 99,
+                  'tourVersionId': 9901,
+                  'versionNo': 1,
+                  'title': 'Tuyến Cổ vật đã thu hồi',
+                  'description': 'Mô tả cũ v1',
+                  'estimatedMinutes': 30,
+                  'artifactIds': [1],
+                  'versionStatus': 'withdrawn',
+                  'tourOperationalStatus': 'active',
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Phiên bản đã lưu đã bị thu hồi'), findsOneWidget);
+          expect(find.text('Tuyến Cổ vật đã thu hồi'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/tours/99')) {
+            return response(null, status: 404);
+          }
+          return response([]);
         }),
       );
     },
