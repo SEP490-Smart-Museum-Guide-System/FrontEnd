@@ -273,7 +273,8 @@ void main() {
               'availableMinutes': 30,
               'estimatedMinutes': 10,
               'isSaved': false,
-              'notice': 'Chỉ chọn các hiện vật phù hợp quỹ thời gian 30 phút.',
+              'usedFallback': false,
+              'notice': 'Thời gian gồm tham quan và di chuyển ước tính.',
               'stops': [
                 {
                   'artifactId': 1,
@@ -292,8 +293,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
-        find.text('Chỉ chọn các hiện vật phù hợp quỹ thời gian 30 phút.'),
-        findsOneWidget,
+        find.text('Thời gian gồm tham quan và di chuyển ước tính.'),
+        findsNothing,
       );
       expect(
         find.textContaining('Lộ trình AI được tổng hợp từ tư liệu đã xuất bản'),

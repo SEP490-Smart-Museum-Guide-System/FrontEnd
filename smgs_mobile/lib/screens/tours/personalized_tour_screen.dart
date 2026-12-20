@@ -3817,39 +3817,6 @@ class _PersonalizedTourDetailScreenState
               const SizedBox(height: 18),
 
               // 3. Section Heading
-              if ((_plan['notice']?.toString().trim() ?? '').isNotEmpty) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
-                    borderRadius: BorderRadius.circular(VisitorRadius.lg),
-                    border: Border.all(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.info_outline_rounded,
-                        size: 18,
-                        color: Color(0xFFB45309),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _plan['notice'].toString().trim(),
-                          style: AppTextStyles.caption.copyWith(
-                            color: const Color(0xFF78350F),
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
               SectionHeading(l10n.isEn ? 'Itinerary Stations' : 'Lộ trình các trạm dừng'),
               const SizedBox(height: 12),
 
@@ -3883,9 +3850,12 @@ class _PersonalizedTourDetailScreenState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        l10n.isEn
-                            ? 'This AI itinerary is generated strictly from published museum content; visit and walking durations are estimates.'
-                            : 'Lộ trình AI được tổng hợp từ tư liệu đã xuất bản của bảo tàng; thời lượng tham quan và di chuyển mang tính tham khảo.',
+                        ((_plan['usedFallback'] == true || stops.isEmpty) &&
+                                (_plan['notice']?.toString().trim() ?? '').isNotEmpty)
+                            ? _plan['notice'].toString().trim()
+                            : (l10n.isEn
+                                ? 'This AI itinerary is generated strictly from published museum content; visit and walking durations are estimates.'
+                                : 'Lộ trình AI được tổng hợp từ tư liệu đã xuất bản của bảo tàng; thời lượng tham quan và di chuyển mang tính tham khảo.'),
                         style: AppTextStyles.caption.copyWith(
                           fontSize: 11.5,
                           color: AppColors.secondaryText,
