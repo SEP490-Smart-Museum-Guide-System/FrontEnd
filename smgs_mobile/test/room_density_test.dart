@@ -70,7 +70,7 @@ void main() {
         expect(layer, findsNothing);
       },
       () => MockClient((req) async {
-        if (req.url.path.endsWith('/published'))
+        if (req.url.path.endsWith('/published')) {
           return data({
             ...mapJson(),
             'imageKey': null,
@@ -86,6 +86,7 @@ void main() {
               },
             ],
           });
+        }
         if (req.url.path.endsWith('/density')) {
           reads++;
           return data({
