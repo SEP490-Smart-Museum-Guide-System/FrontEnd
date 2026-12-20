@@ -14,7 +14,12 @@ class TourDurationSelector extends StatelessWidget {
     this.presets = const [15, 30, 45, 60, 90, 120],
     this.minMinutes = 5,
     this.maxMinutes = 240,
+    this.embedded = false,
   });
+
+  /// When true, the controls render flat (no inner card/shadow) so the
+  /// selector can sit inside a parent card.
+  final bool embedded;
 
   final int minutes;
   final ValueChanged<int> onChanged;
@@ -112,21 +117,25 @@ class TourDurationSelector extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: embedded ? 4 : 10),
         // Clean unified white control: Precision Slider + Quick Segmented Presets
         Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
+          padding: embedded
+              ? EdgeInsets.zero
+              : const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          decoration: embedded
+              ? null
+              : BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -190,7 +199,7 @@ class TourDurationSelector extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF3EEE6),
+                  color: const Color(0xFFF4F1EC),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(

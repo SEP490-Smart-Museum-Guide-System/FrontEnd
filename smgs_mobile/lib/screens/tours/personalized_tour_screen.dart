@@ -2008,17 +2008,21 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                 // LAYER 3: ARCHITECTURAL WARM LIMESTONE PERSONALIZATION SECTION
                 Container(
                   width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF6F2EB),
-                    border: Border(
-                      top: BorderSide(color: Color(0xFFE9E0D3)),
-                      bottom: BorderSide(color: Color(0xFFE9E0D3)),
-                    ),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 26),
+                  color: const Color(0xFFF8F6F3),
+                  padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Text(
+                        l10n.isEn ? 'PERSONALIZE' : 'CÁ NHÂN HÓA',
+                        style: AppTextStyles.caption.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.4,
+                          color: AppColors.deepBurgundy.withValues(alpha: 0.8),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Text(
                         l10n.isEn ? 'Design your route' : 'Thiết kế lộ trình riêng',
                         style: AppTextStyles.sectionTitle.copyWith(
@@ -2040,9 +2044,15 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      _buildTimeSelector(l10n),
-                      const SizedBox(height: 22),
-                      _buildTopicSelector(l10n, chips),
+                      _buildStepCard(
+                        step: 1,
+                        child: _buildTimeSelector(l10n),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildStepCard(
+                        step: 2,
+                        child: _buildTopicSelector(l10n, chips),
+                      ),
 
                       if (_validationError != null) ...[
                         const SizedBox(height: 14),
@@ -2056,7 +2066,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                         const SizedBox(height: 14),
                         Notice(_error!),
                       ],
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 20),
 
                       // TẦNG 3: KẾT QUẢ GỢI Ý HOẶC 2 NÚT HÀNH ĐỘNG
                       if (_curatedRecommendation != null)
@@ -2069,7 +2079,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
 
                 // LAYER 4: SERENE GALLERY FOOTER — SAVED ROUTES
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
                   child: _buildSavedRoutesSection(context, l10n),
                 ),
               ],
@@ -2218,8 +2228,47 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     );
   }
 
+  /// Flat white card with a hairline border and a small step badge, used to
+  /// group each personalization step consistently.
+  Widget _buildStepCard({required int step, required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFECE6DE)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            margin: const EdgeInsets.only(top: 1, right: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.deepBurgundy.withValues(alpha: 0.08),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$step',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.deepBurgundy,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTimeSelector(AppLocalizations l10n) {
     return TourDurationSelector(
+      embedded: true,
       minutes: _minutes,
       enabled: !(_busy || _isRecommendingCurated),
       onChanged: (v) => setState(() {
@@ -2267,31 +2316,19 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: const Cubic(0.23, 1, 0.32, 1),
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.deepBurgundy : Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            color: isSelected
+                ? AppColors.deepBurgundy.withValues(alpha: 0.07)
+                : Colors.white,
+            borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: isSelected
-                  ? AppColors.mutedGold.withValues(alpha: 0.45)
-                  : const Color(0xFFEAE0D3),
-              width: 1,
+                  ? AppColors.deepBurgundy
+                  : const Color(0xFFE4DDD3),
+              width: isSelected ? 1.2 : 1,
             ),
-            boxShadow: [
-              if (isSelected)
-                BoxShadow(
-                  color: AppColors.deepBurgundy.withValues(alpha: 0.2),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                )
-              else
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 5,
-                  offset: const Offset(0, 1.5),
-                ),
-            ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -2299,10 +2336,10 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               if (isSelected) ...[
                 const Icon(
                   Icons.check_rounded,
-                  size: 15,
-                  color: Colors.white,
+                  size: 14,
+                  color: AppColors.deepBurgundy,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
               ],
               Flexible(
                 child: Text(
@@ -2310,7 +2347,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: isSelected ? Colors.white : AppColors.darkBrown,
+                    color: isSelected
+                        ? AppColors.deepBurgundy
+                        : AppColors.darkBrown.withValues(alpha: 0.85),
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                     fontSize: 13,
                     height: 1.2,
@@ -2333,13 +2372,13 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         setState(() => _showCustomInterestInput = true);
       },
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          color: const Color(0xFFF8F6F3),
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: AppColors.deepBurgundy.withValues(alpha: 0.28),
+            color: const Color(0xFFE4DDD3),
             width: 1,
           ),
         ),
@@ -2578,33 +2617,15 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
+        SizedBox(
           height: 52,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: disabled
-                ? null
-                : const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF7B3333), Color(0xFF5D2323)],
-                  ),
-            color: disabled ? AppColors.deepBurgundy.withValues(alpha: 0.4) : null,
-            boxShadow: disabled
-                ? null
-                : [
-                    BoxShadow(
-                      color: AppColors.deepBurgundy.withValues(alpha: 0.25),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-          ),
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              shadowColor: Colors.transparent,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.deepBurgundy,
+              disabledBackgroundColor:
+                  AppColors.deepBurgundy.withValues(alpha: 0.4),
               foregroundColor: Colors.white,
+              disabledForegroundColor: Colors.white.withValues(alpha: 0.85),
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 20),
               shape: RoundedRectangleBorder(
@@ -2617,7 +2638,17 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                     HapticFeedback.mediumImpact();
                     _onRecommendCurated(id, l10n);
                   },
-            child: Text(
+            icon: _isRecommendingCurated
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.route_outlined, size: 19),
+            label: Text(
               _isRecommendingCurated
                   ? (l10n.isEn ? 'Finding best route…' : 'Đang tìm tuyến…')
                   : (l10n.isEn ? 'Match curated tour' : 'Gợi ý tuyến phù hợp'),
@@ -2632,13 +2663,13 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 50,
-          child: OutlinedButton(
+          height: 52,
+          child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               backgroundColor: Colors.white,
               foregroundColor: AppColors.deepBurgundy,
-              side: const BorderSide(
-                color: Color(0xFFDFD5C7),
+              side: BorderSide(
+                color: AppColors.deepBurgundy.withValues(alpha: 0.35),
                 width: 1,
               ),
               elevation: 0,
@@ -2653,7 +2684,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                     HapticFeedback.mediumImpact();
                     _onGenerateAITour(id, l10n);
                   },
-            child: Text(
+            icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+            label: Text(
               _busy
                   ? (l10n.isEn ? 'Generating…' : 'Đang tạo lộ trình…')
                   : (l10n.isEn ? 'Create AI Route' : 'Tạo lộ trình AI'),
@@ -3055,15 +3087,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         return Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE8DFD2)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF211411).withValues(alpha: 0.05),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFECE6DE)),
           ),
           clipBehavior: Clip.antiAlias,
           child: Material(
@@ -3080,11 +3105,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: VisitorColors.surface1,
+                        color: AppColors.deepBurgundy.withValues(alpha: 0.07),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.mutedGold.withValues(alpha: 0.32),
-                        ),
                       ),
                       child: const Icon(
                         Icons.bookmarks_outlined,
@@ -4670,7 +4692,7 @@ class _FeaturedToursSpotlight extends StatefulWidget {
 }
 
 class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
-  late final PageController _pageController = PageController(viewportFraction: 0.72);
+  late final PageController _pageController = PageController(viewportFraction: 0.78);
   int _activeIndex = 0;
 
   @override
@@ -4685,7 +4707,6 @@ class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
     final hasOverflowTile = tours.length > 6;
     final itemCount = hasOverflowTile ? 7 : tours.length;
     final indicatorCount = tours.length.clamp(0, 6);
-    final reduced = reduceHeritageMotion(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4704,34 +4725,16 @@ class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
             },
             itemBuilder: (context, index) {
               return RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _pageController,
-                  builder: (context, child) {
-                    var scale = 1.0;
-                    var opacity = 1.0;
-                    if (!reduced && _pageController.position.hasContentDimensions) {
-                      final page = _pageController.page ?? _activeIndex.toDouble();
-                      final dist = (page - index).abs().clamp(0.0, 1.0);
-                      scale = 1.0 - (dist * 0.055);
-                      opacity = 1.0 - (dist * 0.14);
-                    }
-                    return Transform.scale(
-                      scale: scale,
-                      alignment: Alignment.centerLeft,
-                      child: Opacity(opacity: opacity, child: child),
-                    );
-                  },
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      index == 0 ? 20 : 12,
-                      4,
-                      index == itemCount - 1 ? 20 : 2,
-                      14,
-                    ),
-                    child: (index == 6 && hasOverflowTile)
-                        ? _buildSeeAllPoster(tours.length)
-                        : _buildExhibitionCard(tours[index], index),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    index == 0 ? 20 : 6,
+                    4,
+                    index == itemCount - 1 ? 20 : 6,
+                    16,
                   ),
+                  child: (index == 6 && hasOverflowTile)
+                      ? _buildSeeAllPoster(tours.length)
+                      : _buildExhibitionCard(tours[index], index),
                 ),
               );
             },
@@ -4747,12 +4750,12 @@ class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
                 duration: const Duration(milliseconds: 220),
                 curve: const Cubic(0.23, 1, 0.32, 1),
                 margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: active ? 20 : 5,
-                height: 4,
+                width: active ? 18 : 6,
+                height: 6,
                 decoration: BoxDecoration(
                   color: active
                       ? AppColors.deepBurgundy
-                      : AppColors.mutedGold.withValues(alpha: 0.35),
+                      : const Color(0xFFDCD5CB),
                   borderRadius: BorderRadius.circular(999),
                 ),
               );
@@ -4829,12 +4832,12 @@ class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
       child: Container(
         decoration: BoxDecoration(
           color: const Color(0xFF1F1614),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF211411).withValues(alpha: 0.14),
-              blurRadius: 16,
-              offset: const Offset(0, 7),
+              color: const Color(0xFF211411).withValues(alpha: 0.10),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -4909,18 +4912,6 @@ class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    (index + 1).toString().padLeft(2, '0'),
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.serifFamily,
-                      color: const Color(0xFFE8CA93).withValues(alpha: 0.88),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.8,
-                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -4999,18 +4990,14 @@ class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
                   Container(
                     width: 34,
                     height: 34,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFE8CA93).withValues(alpha: 0.45),
-                        width: 0.85,
-                      ),
                     ),
                     child: const Icon(
                       Icons.arrow_forward_rounded,
-                      size: 16,
-                      color: Color(0xFFF3D69D),
+                      size: 17,
+                      color: AppColors.deepBurgundy,
                     ),
                   ),
                 ],
