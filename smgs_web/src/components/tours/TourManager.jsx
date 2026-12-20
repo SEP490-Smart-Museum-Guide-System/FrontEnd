@@ -63,7 +63,6 @@ export default function TourManager() {
   const [editingTour, setEditingTour] = useState(null);
   const [isSubmittingForm, setIsSubmittingForm] = useState(false);
   const [busyTourId, setBusyTourId] = useState(null);
-  const [hoveredTopicsTourId, setHoveredTopicsTourId] = useState(null);
 
   // Topics for the current museum
   const [topicsList, setTopicsList] = useState([]);
@@ -709,17 +708,13 @@ export default function TourManager() {
                   const unavailableStops = tour.unavailableStopCount || 0;
                   const hasMaintenancePause = !!liveApprovedVersion && unavailableStops > 0;
                   const hasDraftMaintenanceWarning = !liveApprovedVersion && unavailableStops > 0;
-                  const topicNames = getTourTopicNames(tour);
-                  const topicText = topicNames.join(' • ') || 'Tuyến tổng quát';
-                  const showTopicsTooltip = hoveredTopicsTourId === tour.id && topicNames.length > 0;
+                  const topicText = getTourTopicNames(tour).join(' • ') || 'Tuyến tổng quát';
                   return (
                     <div key={tour.id} className="card business-card" style={{ display: 'flex', flexDirection: 'column' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', gap: '12px' }}>
                         <div
-                          style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: '6px', flex: 1, minWidth: 0, cursor: topicNames.length > 1 ? 'help' : 'default' }}
+                          style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', flex: 1, minWidth: 0 }}
                           title={topicText}
-                          onMouseEnter={() => { if (topicNames.length > 0) setHoveredTopicsTourId(tour.id); }}
-                          onMouseLeave={() => setHoveredTopicsTourId(prev => prev === tour.id ? null : prev)}
                         >
                           <Compass size={16} color="var(--color-burgundy-700)" style={{ flexShrink: 0, marginTop: '2px' }} />
                           <span style={{
@@ -736,48 +731,6 @@ export default function TourManager() {
                           }}>
                             {topicText}
                           </span>
-                          {showTopicsTooltip && (
-                            <div
-                              role="tooltip"
-                              style={{
-                                position: 'absolute',
-                                top: 'calc(100% + 6px)',
-                                left: 0,
-                                zIndex: 30,
-                                minWidth: '220px',
-                                maxWidth: '300px',
-                                padding: '10px 12px',
-                                borderRadius: '10px',
-                                background: '#2C1810',
-                                color: '#FAF6F0',
-                                boxShadow: '0 10px 26px rgba(24, 14, 10, 0.26)',
-                                border: '1px solid rgba(232, 202, 147, 0.25)',
-                                pointerEvents: 'none'
-                              }}
-                            >
-                              <div style={{ fontSize: '0.68rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#E8CA93', marginBottom: '6px' }}>
-                                Chủ đề của tuyến ({topicNames.length})
-                              </div>
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                                {topicNames.map(name => (
-                                  <span
-                                    key={name}
-                                    style={{
-                                      fontSize: '0.73rem',
-                                      fontWeight: '600',
-                                      padding: '3px 8px',
-                                      borderRadius: '999px',
-                                      background: 'rgba(255, 255, 255, 0.12)',
-                                      color: '#FFFFFF',
-                                      lineHeight: 1.3
-                                    }}
-                                  >
-                                    {name}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          )}
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
                           {isArchivedTour ? (
