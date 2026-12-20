@@ -15,11 +15,16 @@ class TourDurationSelector extends StatelessWidget {
     this.minMinutes = 5,
     this.maxMinutes = 240,
     this.embedded = false,
+    this.stepNumber,
   });
 
   /// When true, the controls render flat (no inner card/shadow) so the
   /// selector can sit inside a parent card.
   final bool embedded;
+
+  /// Optional inline step number badge shown directly beside the header title
+  /// so controls below still use 100% of the card width.
+  final int? stepNumber;
 
   final int minutes;
   final ValueChanged<int> onChanged;
@@ -40,6 +45,19 @@ class TourDurationSelector extends StatelessWidget {
       return isEn ? '$h hr' : '$h giờ';
     }
     return isEn ? '${h}h ${m}m' : '${h}g ${m}p';
+  }
+
+  String _formatPaceHint(int value, bool isEn) {
+    if (value <= 25) {
+      return isEn ? 'Quick visit · ~2–3 stops' : 'Tham quan nhanh · ~2–3 trạm';
+    }
+    if (value <= 50) {
+      return isEn ? 'Compact route · ~3–5 stops' : 'Lộ trình gọn · ~3–5 trạm';
+    }
+    if (value <= 85) {
+      return isEn ? 'Standard · ~5–7 stops' : 'Tiêu chuẩn · ~5–7 trạm';
+    }
+    return isEn ? 'In-depth · ~8+ stops' : 'Chuyên sâu · ~8+ trạm';
   }
 
   Future<void> _openCustomInputDialog(BuildContext context, AppLocalizations l10n) async {
@@ -75,50 +93,101 @@ class TourDurationSelector extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
-          runSpacing: 4,
+          runSpacing: 6,
           children: [
-            Text(
-              headerTitle,
-              style: AppTextStyles.bodyMedium.copyWith(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.darkBrown,
-              ),
-            ),
-            InkWell(
-              onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
-              borderRadius: BorderRadius.circular(10),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Row(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (stepNumber != null) ...[
+                      Container(
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.deepBurgundy.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '$stepNumber',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBurgundy,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Flexible(
                       child: Text(
-                        _formatDurationLabel(clamped, l10n.isEn),
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          fontSize: 13.5,
+                        headerTitle,
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.deepBurgundy,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: AppColors.darkBrown,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.edit_outlined,
-                      size: 13.5,
-                      color: AppColors.deepBurgundy.withValues(alpha: 0.78),
-                    ),
                   ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _formatPaceHint(clamped, l10n.isEn),
+                  style: AppTextStyles.caption.copyWith(
+                    fontSize: 12,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+            Material(
+              color: const Color(0xFFFAF3F2),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(
+                  color: AppColors.deepBurgundy.withValues(alpha: 0.18),
+                ),
+              ),
+              child: InkWell(
+                onTap: enabled ? () => _openCustomInputDialog(context, l10n) : null,
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _formatDurationLabel(clamped, l10n.isEn),
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBurgundy,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Icon(
+                        Icons.edit_outlined,
+                        size: 13.5,
+                        color: AppColors.deepBurgundy.withValues(alpha: 0.8),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ],
         ),
-        SizedBox(height: embedded ? 4 : 10),
-        // Clean unified white control: Precision Slider + Quick Segmented Presets
+        SizedBox(height: embedded ? 6 : 12),
+        // Clean unified control: Precision Slider + Quick Segmented Presets
         Container(
           padding: embedded
               ? EdgeInsets.zero
@@ -128,6 +197,7 @@ class TourDurationSelector extends StatelessWidget {
               : BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFEAE1D5)),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.04),
@@ -141,12 +211,12 @@ class TourDurationSelector extends StatelessWidget {
             children: [
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
-                  trackHeight: 4,
+                  trackHeight: 5,
                   activeTrackColor: AppColors.deepBurgundy,
-                  inactiveTrackColor: const Color(0xFFEBE4D8),
+                  inactiveTrackColor: const Color(0xFFEAE2D6),
                   thumbColor: Colors.white,
                   thumbShape: const _RingSliderThumbShape(
-                    enabledThumbRadius: 10,
+                    enabledThumbRadius: 10.5,
                     ringColor: AppColors.deepBurgundy,
                   ),
                   overlayColor: AppColors.deepBurgundy.withValues(alpha: 0.12),
@@ -209,13 +279,14 @@ class TourDurationSelector extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               // Recessed Quick Preset Track
               Container(
-                padding: const EdgeInsets.all(3),
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF4F1EC),
+                  color: const Color(0xFFF4EFE8),
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFEAE2D6)),
                 ),
                 child: Row(
                   children: [
@@ -259,14 +330,23 @@ class TourDurationSelector extends StatelessWidget {
               : null,
           borderRadius: BorderRadius.circular(9),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: const Duration(milliseconds: 170),
             curve: const Cubic(0.23, 1, 0.32, 1),
-            height: 34,
+            height: 36,
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
               color: isSelected ? AppColors.deepBurgundy : Colors.transparent,
               borderRadius: BorderRadius.circular(9),
+              boxShadow: isSelected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.deepBurgundy.withValues(alpha: 0.22),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -274,8 +354,8 @@ class TourDurationSelector extends StatelessWidget {
                 isEn ? '${value}m' : '${value}p',
                 style: AppTextStyles.caption.copyWith(
                   fontSize: 12.5,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? Colors.white : AppColors.secondaryText,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? Colors.white : AppColors.darkBrown.withValues(alpha: 0.72),
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
