@@ -241,18 +241,24 @@ class VisitorExperienceApi {
 
   /// Lấy danh sách chủ đề theo bảo tàng (GET /api/museums/{museumId}/topics)
   static Future<List<Map<String, dynamic>>> getMuseumTopics(
-    int museumId,
-  ) async {
+    int museumId, {
+    bool throwOnError = false,
+  }) async {
     try {
       final result = await BackendApi.request(
         'museums/$museumId/topics?isActive=true&pageSize=50',
       );
-      if (result is List) return result.cast<Map<String, dynamic>>();
-      if (result is Map && result['items'] is List) {
-        return (result['items'] as List).cast<Map<String, dynamic>>();
-      }
-      return [];
+      final rawList = result is List
+          ? result
+          : (result is Map && result['items'] is List
+              ? result['items'] as List
+              : const <dynamic>[]);
+      return rawList
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     } catch (_) {
+      if (throwOnError) rethrow;
       return [];
     }
   }

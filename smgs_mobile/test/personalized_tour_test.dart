@@ -342,4 +342,53 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Loads real museum topics from paginated API and displays official museum route subtitle',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(host(const PersonalizedTourBuilder()));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('1 tuyến tham quan chính thức của bảo tàng'), findsOneWidget);
+          expect(find.textContaining('do giám tuyển biên soạn'), findsNothing);
+          expect(find.text('Công cụ lao động'), findsOneWidget);
+          expect(find.text('Đồ gốm'), findsOneWidget);
+          expect(find.text('Khoa học'), findsNothing);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/museums/7/topics')) {
+            return response({
+              'items': [
+                {'id': 2, 'museumId': 7, 'name': 'Công cụ lao động', 'isActive': true},
+                {'id': 3, 'museumId': 7, 'name': 'Đồ gốm', 'isActive': true},
+              ],
+              'page': 1,
+              'pageSize': 50,
+              'totalCount': 2,
+              'totalPages': 1,
+            });
+          }
+          if (path.endsWith('/tours')) {
+            return response([
+              {
+                'id': 27,
+                'museumId': 7,
+                'title': 'Điểm nhấn Nghệ thuật & Tín ngưỡng',
+                'description': 'Hành trình ngắn gọn 15 phút.',
+                'estimatedMinutes': 15,
+                'items': [
+                  {'artifactId': 6, 'orderNo': 1},
+                ],
+              },
+            ]);
+          }
+          return response([]);
+        }),
+      );
+    },
+  );
 }

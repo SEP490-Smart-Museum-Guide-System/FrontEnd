@@ -72,6 +72,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   final Set<int> _selectedTopicIds = {};
   List<Map<String, dynamic>> _topicsMap = [];
   List<String> _topics = [];
+  bool _loadingTopics = false;
+  String? _topicsError;
+  String? _loadedTopicsKey;
   late Future<List<Map<String, dynamic>>?> _saved;
 
   // Curated Recommendation (WF-02) State
@@ -202,7 +205,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   void initState() {
     super.initState();
     _saved = _loadSaved();
-    _loadTopics();
+    _loadTopics(notifyStart: false);
     _scrollController.addListener(_onScrollChanged);
     _notifSub = NotificationController.instance.onNewNotification.listen((item) {
       if (!mounted) return;
@@ -232,15 +235,61 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     super.dispose();
   }
 
-  Future<void> _loadTopics() async {
+  @override
+  void didUpdateWidget(covariant PersonalizedTourBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.museumId != widget.museumId && widget.museumId.isNotEmpty) {
+      setState(() {
+        _museumId = widget.museumId;
+        _topics = [];
+        _topicsMap = [];
+        _topicsError = null;
+        _loadedTopicsKey = null;
+        _selected.clear();
+        _selectedTopicIds.clear();
+        _curatedRecommendation = null;
+        _curatedError = null;
+        _validationError = null;
+        _error = null;
+        _passRefreshToken++;
+      });
+      _loadTopics();
+    }
+  }
+
+  Future<void> _loadTopics({bool notifyStart = true}) async {
     final id = int.tryParse(_museumId);
     if (id == null) return;
+    final requestMuseumId = id.toString();
+    final requestKey = '$requestMuseumId:${AppPreferences.instance.language}';
+
+    if (notifyStart && mounted) {
+      setState(() {
+        _loadingTopics = true;
+        _topicsError = null;
+      });
+    } else {
+      _loadingTopics = true;
+      _topicsError = null;
+    }
+
+    var primarySucceeded = false;
     try {
-      final rows = await VisitorExperienceApi.getMuseumTopics(id);
-      if (mounted && _museumId == id.toString() && rows.isNotEmpty) {
+      final rows = await VisitorExperienceApi.getMuseumTopics(
+        id,
+        throwOnError: true,
+      );
+      primarySucceeded = true;
+      if (mounted && _museumId == requestMuseumId && rows.isNotEmpty) {
         setState(() {
           _topicsMap = rows;
-          _topics = rows.map((r) => (r['name'] ?? '').toString()).where((n) => n.isNotEmpty).toList();
+          _topics = rows
+              .map((r) => (r['name'] ?? '').toString().trim())
+              .where((n) => n.isNotEmpty)
+              .toList();
+          _loadingTopics = false;
+          _topicsError = null;
+          _loadedTopicsKey = requestKey;
         });
         return;
       }
@@ -248,17 +297,31 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
 
     try {
       final rows = await PersonalizedTourApi.interests(id);
-      if (mounted && _museumId == id.toString()) {
+      if (mounted && _museumId == requestMuseumId) {
         setState(() {
           _topicsMap = rows;
-          _topics = rows.map((r) => (r['name'] ?? '').toString()).where((n) => n.isNotEmpty).toList();
+          _topics = rows
+              .map((r) => (r['name'] ?? '').toString().trim())
+              .where((n) => n.isNotEmpty)
+              .toList();
+          _loadingTopics = false;
+          _topicsError = null;
+          _loadedTopicsKey = requestKey;
         });
       }
-    } catch (_) {
-      if (mounted && _museumId == id.toString()) {
+    } catch (e) {
+      if (mounted && _museumId == requestMuseumId) {
         setState(() {
           _topicsMap = [];
           _topics = [];
+          _loadingTopics = false;
+          if (primarySucceeded) {
+            _topicsError = null;
+            _loadedTopicsKey = requestKey;
+          } else {
+            _topicsError = BackendApi.formatErrorMessage(e);
+            _loadedTopicsKey = null;
+          }
         });
       }
     }
@@ -887,7 +950,24 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (_museumId.isEmpty && AppServices.catalog.museums.isNotEmpty) {
+      _museumId = AppServices.catalog.museums.first.id;
+    }
     final id = int.tryParse(_museumId);
+    final expectedTopicsKey = id == null ? null : '$id:${l10n.locale.languageCode}';
+    if (expectedTopicsKey != null &&
+        _loadedTopicsKey != expectedTopicsKey &&
+        !_loadingTopics &&
+        _topicsError == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _loadedTopicsKey != expectedTopicsKey &&
+            !_loadingTopics &&
+            _topicsError == null) {
+          _loadTopics();
+        }
+      });
+    }
 
     final content = AnnotatedRegion<SystemUiOverlayStyle>(
       value: _darkStatusBarIcons
@@ -1503,6 +1583,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                           _museumId = m.id;
                           _topics = [];
                           _topicsMap = [];
+                          _topicsError = null;
+                          _loadedTopicsKey = null;
+                          _loadingTopics = false;
                           _selected.clear();
                           _selectedTopicIds.clear();
                           _curatedRecommendation = null;
@@ -1987,8 +2070,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                           const SizedBox(height: 2),
                           Text(
                             l10n.isEn
-                                ? '${tours.length} official curated journeys'
-                                : '${tours.length} hành trình do giám tuyển biên soạn',
+                                ? '${tours.length} official museum ${tours.length == 1 ? 'route' : 'routes'}'
+                                : '${tours.length} tuyến tham quan chính thức của bảo tàng',
                             style: AppTextStyles.caption.copyWith(
                               color: AppColors.secondaryText,
                               fontSize: 12.5,
@@ -2253,14 +2336,90 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ...chipList.map((topic) => _buildTopicTile(topic, l10n)),
-            if (!_showCustomInterestInput) _buildAddInterestChip(l10n),
-          ],
-        ),
+        if (_loadingTopics)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.deepBurgundy,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  l10n.isEn ? 'Loading museum themes…' : 'Đang tải chủ đề của bảo tàng…',
+                  style: AppTextStyles.caption.copyWith(
+                    color: AppColors.secondaryText,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (_topicsError != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE7DDD0)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.isEn
+                        ? 'Could not load museum themes.'
+                        : 'Chưa tải được chủ đề của bảo tàng.',
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.secondaryText,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _loadTopics,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.deepBurgundy,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    l10n.isEn ? 'Retry' : 'Tải lại',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          if (_topics.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                l10n.isEn
+                    ? 'Suggested keywords (this museum has no custom themes yet):'
+                    : 'Gợi ý từ khóa phổ biến (bảo tàng chưa cấu hình chủ đề riêng):',
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.secondaryText,
+                  fontSize: 11.5,
+                ),
+              ),
+            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ...chipList.map((topic) => _buildTopicTile(topic, l10n)),
+              if (!_showCustomInterestInput) _buildAddInterestChip(l10n),
+            ],
+          ),
+        ],
         if (_showCustomInterestInput) ...[
           const SizedBox(height: 10),
           _buildCustomInterestField(l10n),

@@ -34,12 +34,20 @@ class PersonalizedTourApi {
     } catch (_) {}
   }
 
-  static Future<List<Map<String, dynamic>>> interests(int museumId) async =>
-      (await BackendApi.request(
-                'personalized-tours/interests?museumId=$museumId',
-              )
-              as List)
-          .cast<Map<String, dynamic>>();
+  static Future<List<Map<String, dynamic>>> interests(int museumId) async {
+    final result = await BackendApi.request(
+      'personalized-tours/interests?museumId=$museumId',
+    );
+    final rawList = result is List
+        ? result
+        : (result is Map && result['items'] is List
+            ? result['items'] as List
+            : const <dynamic>[]);
+    return rawList
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
 
   static Future<Map<String, dynamic>> recommend(
     int museumId,
