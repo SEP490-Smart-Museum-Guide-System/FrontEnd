@@ -8,6 +8,7 @@ import 'package:smgs_mobile/services/app_services.dart';
 import 'package:smgs_mobile/services/visitor_experience_api.dart';
 import 'package:smgs_mobile/screens/tours/personalized_tour_screen.dart';
 import 'package:smgs_mobile/screens/tours/published_tours_screen.dart';
+import 'package:smgs_mobile/widgets/curated_tour_recommendation_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_services.dart';
 import 'widget_test.dart' show host, screenSize, tapText;
@@ -389,6 +390,154 @@ void main() {
           return response([]);
         }),
       );
+    },
+  );
+
+  testWidgets(
+    'CuratedTourRecommendationCard renders clean editorial insights without awkward fallback wording',
+    (tester) async {
+      var refreshTapped = false;
+      await screenSize(tester, const Size(320, 740));
+      await tester.pumpWidget(
+        host(
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: CuratedTourRecommendationCard(
+              recommendationResult: {
+                'recommendations': [
+                  {
+                    'tourId': 27,
+                    'tourVersionId': 2701,
+                    'title': 'Điểm nhấn Nghệ thuật & Tín ngưỡng',
+                    'description':
+                        'Hành trình ngắn gọn khám phá các hiện vật tiêu biểu.',
+                    'estimatedMinutes': 15,
+                    'totalScore': 0.75,
+                    'artifactIds': [1, 2, 3],
+                    'matchedTopicIds': [],
+                    'explanation':
+                        'Phù hợp cho khách chưa chọn chủ đề cụ thể. Thời lượng ước tính 15/60 phút (3 điểm dừng).',
+                  },
+                  {
+                    'tourId': 28,
+                    'tourVersionId': 2801,
+                    'title': 'Hành trình Gốm cổ',
+                    'estimatedMinutes': 30,
+                    'totalScore': 0.68,
+                    'artifactIds': [4, 5],
+                    'matchedTopicIds': [],
+                  },
+                ],
+              },
+              availableMinutes: 60,
+              selectedTopicIds: const {},
+              selectedTopicLabels: const {'Gốm sứ', 'Nghệ thuật'},
+              topicsCatalog: const [],
+              resolveCoverUrl: (_) => '',
+              isSelectionDirty: true,
+              onRefresh: () => refreshTapped = true,
+              onStartRoute: (_, _) async {},
+              onOpenDetails: (_) async {},
+              onSaveRoute: (_, _) async {},
+              onReset: () {},
+              onGenerateAi: () {},
+            ),
+          ),
+          scale: 1.3,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Đề xuất hàng đầu'), findsOneWidget);
+      expect(find.text('Khớp 75%'), findsOneWidget);
+      expect(find.text('Điểm nhấn Nghệ thuật & Tín ngưỡng'), findsOneWidget);
+      expect(find.text('15 phút'), findsOneWidget);
+      expect(find.text('3 điểm dừng'), findsOneWidget);
+      expect(find.text('Vừa quỹ 60 phút'), findsOneWidget);
+      expect(find.text('Vì sao tuyến này phù hợp'), findsOneWidget);
+      expect(find.textContaining('chưa chọn chủ đề cụ thể'), findsNothing);
+      expect(find.text('Lựa chọn phù hợp khác (1)'), findsOneWidget);
+      expect(find.text('Cập nhật'), findsOneWidget);
+
+      await tester.tap(find.text('Cập nhật'));
+      await tester.pump();
+      expect(refreshTapped, isTrue);
+    },
+  );
+
+  testWidgets(
+    'CuratedTourRecommendationCard renders matched topic tags and fallback state cleanly in landscape',
+    (tester) async {
+      await screenSize(tester, const Size(844, 390));
+      await tester.pumpWidget(
+        host(
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                CuratedTourRecommendationCard(
+                  recommendationResult: {
+                    'recommendations': [
+                      {
+                        'tourId': 10,
+                        'tourVersionId': 101,
+                        'title': 'Tinh hoa Gốm sứ',
+                        'estimatedMinutes': 45,
+                        'totalScore': 0.92,
+                        'artifactIds': [1, 2, 3, 4],
+                        'matchedTopicIds': [2, 3],
+                      },
+                    ],
+                  },
+                  availableMinutes: 60,
+                  selectedTopicIds: const {2, 3},
+                  selectedTopicLabels: const {'Đồ gốm', 'Nghệ thuật'},
+                  topicsCatalog: const [
+                    {'id': 2, 'name': 'Đồ gốm'},
+                    {'id': 3, 'name': 'Nghệ thuật'},
+                  ],
+                  resolveCoverUrl: (_) => '',
+                  isSaved: (id) => id == 101,
+                  onStartRoute: (_, _) async {},
+                  onOpenDetails: (_) async {},
+                  onSaveRoute: (_, _) async {},
+                ),
+                const SizedBox(height: 16),
+                CuratedTourRecommendationCard(
+                  recommendationResult: {
+                    'recommendations': [],
+                    'fallbackCode': 'TIME_TOO_SHORT',
+                    'fallbackExplanation':
+                        'Không có tour nào vừa với 15 phút. Tour ngắn nhất là "Hành trình Di sản" (30 phút, cần thêm 15 phút).',
+                    'fallbackSuggestion': {
+                      'tourId': 30,
+                      'tourVersionId': 301,
+                      'title': 'Hành trình Di sản',
+                      'estimatedMinutes': 30,
+                      'artifactIds': [7, 8],
+                    },
+                  },
+                  availableMinutes: 15,
+                  selectedTopicIds: const {2},
+                  topicsCatalog: const [
+                    {'id': 2, 'name': 'Đồ gốm'},
+                  ],
+                  resolveCoverUrl: (_) => '',
+                  onStartRoute: (_, _) async {},
+                  onOpenDetails: (_) async {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Đồ gốm'), findsOneWidget);
+      expect(find.text('Nghệ thuật'), findsOneWidget);
+      expect(find.text('Đã lưu'), findsOneWidget);
+      expect(find.text('Quỹ thời gian hiện hơi ngắn'), findsOneWidget);
+      expect(find.text('Hành trình Di sản'), findsOneWidget);
     },
   );
 }

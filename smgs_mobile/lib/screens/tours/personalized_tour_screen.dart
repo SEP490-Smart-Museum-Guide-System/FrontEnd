@@ -14,6 +14,7 @@ import '../../services/notification_controller.dart';
 import '../../services/personalized_tour_api.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../widgets/backend_panel.dart';
+import '../../widgets/curated_tour_recommendation_card.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/tour_duration_selector.dart';
 import '../../widgets/tour_pass_gate.dart';
@@ -81,6 +82,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   bool _isRecommendingCurated = false;
   bool _savingCuratedRoute = false;
   bool _showCustomInterestInput = false;
+  bool _curatedSelectionDirty = false;
   final Set<int> _savedCuratedVersionIds = {};
   Map<String, dynamic>? _curatedRecommendation;
   String? _curatedError;
@@ -248,6 +250,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         _selected.clear();
         _selectedTopicIds.clear();
         _curatedRecommendation = null;
+        _curatedSelectionDirty = false;
         _curatedError = null;
         _validationError = null;
         _error = null;
@@ -353,7 +356,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     setState(() {
       _isRecommendingCurated = true;
       _curatedError = null;
-      _curatedRecommendation = null;
     });
     try {
       final res = await VisitorExperienceApi.recommendCuratedTour(
@@ -361,8 +363,24 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         availableMinutes: _minutes,
         topicIds: _selectedTopicIds.toList(),
       );
+      final recArtifactIds = <dynamic>[
+        for (final rec in ((res['recommendations'] as List?) ?? const []))
+          if (rec is Map && rec['artifactIds'] is List)
+            ...(rec['artifactIds'] as List),
+        if (res['fallbackSuggestion'] is Map &&
+            res['fallbackSuggestion']['artifactIds'] is List)
+          ...(res['fallbackSuggestion']['artifactIds'] as List),
+      ];
+      if (recArtifactIds.isNotEmpty) {
+        try {
+          await AppServices.ensureArtifactsLoaded(recArtifactIds);
+        } catch (_) {}
+      }
       if (mounted) {
-        setState(() => _curatedRecommendation = res);
+        setState(() {
+          _curatedRecommendation = res;
+          _curatedSelectionDirty = false;
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -901,6 +919,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     }
     setState(() {
       _selected.add(value);
+      if (_curatedRecommendation != null) _curatedSelectionDirty = true;
       _error = null;
       _interestInput.clear();
     });
@@ -969,77 +988,110 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       });
     }
 
+    final topInset = MediaQuery.paddingOf(context).top;
     final content = AnnotatedRegion<SystemUiOverlayStyle>(
       value: _darkStatusBarIcons
           ? SystemUiOverlayStyle.dark
           : SystemUiOverlayStyle.light,
       child: ColoredBox(
         color: Colors.white,
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          physics: const BouncingScrollPhysics(),
-          padding: EdgeInsets.only(bottom: widget.standalone ? 36 : 108),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: BackendPanel(
-                resourceKey: 'active-visit-hub:$_activeVisitRefreshKey:$_museumId',
-                load: () async {
-                  try {
-                    final list = (await BackendApi.list('visits/me?status=InProgress')).cast<Map<String, dynamic>>();
-                    if (list.isEmpty) return <Map<String, dynamic>>[];
-                    final v = Map<String, dynamic>.from(list.first);
-                    final visitId = v['id'] as int;
-
-                    Map<String, dynamic>? progress;
-                    try {
-                      progress = await VisitorExperienceApi.progress(visitId);
-                    } catch (e) {
-                      debugPrint('Load progress failed: $e');
-                    }
-
-                    final progressTitle = progress?['tourTitle']?.toString().trim() ?? '';
-                    if (progressTitle.isNotEmpty) {
-                      v['_resolvedTourTitle'] = progressTitle;
-                    }
-                    final tourId = (progress?['tourId'] ?? v['tourId']) as int?;
-                    if (tourId != null && progressTitle.isEmpty) {
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              controller: _scrollController,
+              physics: const BouncingScrollPhysics(),
+              padding: EdgeInsets.only(bottom: widget.standalone ? 40 : 120),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: BackendPanel(
+                    resourceKey: 'active-visit-hub:$_activeVisitRefreshKey:$_museumId',
+                    load: () async {
                       try {
-                        final tour = await BackendApi.request('tours/$tourId');
-                        if (tour is Map && tour['title'] != null) {
-                          v['_resolvedTourTitle'] = tour['title'].toString();
-                          if (tour['description'] != null) {
-                            v['_resolvedTourDesc'] = tour['description'].toString();
+                        final list = (await BackendApi.list('visits/me?status=InProgress')).cast<Map<String, dynamic>>();
+                        if (list.isEmpty) return <Map<String, dynamic>>[];
+                        final v = Map<String, dynamic>.from(list.first);
+                        final visitId = v['id'] as int;
+
+                        Map<String, dynamic>? progress;
+                        try {
+                          progress = await VisitorExperienceApi.progress(visitId);
+                        } catch (e) {
+                          debugPrint('Load progress failed: $e');
+                        }
+
+                        final progressTitle = progress?['tourTitle']?.toString().trim() ?? '';
+                        if (progressTitle.isNotEmpty) {
+                          v['_resolvedTourTitle'] = progressTitle;
+                        }
+                        final tourId = (progress?['tourId'] ?? v['tourId']) as int?;
+                        if (tourId != null && progressTitle.isEmpty) {
+                          try {
+                            final tour = await BackendApi.request('tours/$tourId');
+                            if (tour is Map && tour['title'] != null) {
+                              v['_resolvedTourTitle'] = tour['title'].toString();
+                              if (tour['description'] != null) {
+                                v['_resolvedTourDesc'] = tour['description'].toString();
+                              }
+                            }
+                          } catch (e) {
+                            debugPrint('Load tour title failed: $e');
                           }
                         }
-                      } catch (e) {
-                        debugPrint('Load tour title failed: $e');
-                      }
-                    }
 
-                    return [
-                      {
-                        'visit': v,
-                        'progress': progress,
+                        return [
+                          {
+                            'visit': v,
+                            'progress': progress,
+                          }
+                        ];
+                      } catch (_) {
+                        return <Map<String, dynamic>>[];
                       }
-                    ];
-                  } catch (_) {
-                    return <Map<String, dynamic>>[];
-                  }
-                },
-                builder: (data, reload) {
-                  final activeList = (data as List).cast<Map<String, dynamic>>();
-                  if (activeList.isNotEmpty) {
-                    final item = activeList.first;
-                    final visit = item['visit'] as Map<String, dynamic>;
-                    final progress = item['progress'] as Map<String, dynamic>?;
-                    return _buildTripFocusHub(context, l10n, visit, progress, reload);
-                  }
-                  return _buildTourDiscoveryBuilder(context, l10n, id);
-                },
+                    },
+                    builder: (data, reload) {
+                      final activeList = (data as List).cast<Map<String, dynamic>>();
+                      if (activeList.isNotEmpty) {
+                        final item = activeList.first;
+                        final visit = item['visit'] as Map<String, dynamic>;
+                        final progress = item['progress'] as Map<String, dynamic>?;
+                        return _buildTripFocusHub(context, l10n, visit, progress, reload);
+                      }
+                      return _buildTourDiscoveryBuilder(context, l10n, id);
+                    },
+                  ),
+                ),
               ),
             ),
-          ),
+            if (topInset > 0)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _darkStatusBarIcons ? 1 : 0,
+                    duration: HeritageMotion.fast,
+                    curve: HeritageMotion.curve,
+                    child: Container(
+                      height: topInset + 8,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.96),
+                            Colors.white.withValues(alpha: 0.90),
+                            Colors.white.withValues(alpha: 0.0),
+                          ],
+                          stops: const [0.0, 0.78, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -1589,6 +1641,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                           _selected.clear();
                           _selectedTopicIds.clear();
                           _curatedRecommendation = null;
+                          _curatedSelectionDirty = false;
                           _curatedError = null;
                           _validationError = null;
                           _error = null;
@@ -2161,6 +2214,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       enabled: !(_busy || _isRecommendingCurated),
       onChanged: (v) => setState(() {
         _minutes = v;
+        if (_curatedRecommendation != null) _curatedSelectionDirty = true;
         _validationError = null;
       }),
     );
@@ -2188,9 +2242,11 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
             if (isSelected) {
               _selected.remove(topic);
               if (topicId != null) _selectedTopicIds.remove(topicId);
+              if (_curatedRecommendation != null) _curatedSelectionDirty = true;
             } else if (_selected.length < 8) {
               _selected.add(topic);
               if (topicId != null) _selectedTopicIds.add(topicId);
+              if (_curatedRecommendation != null) _curatedSelectionDirty = true;
             } else {
               _error = l10n.isEn
                   ? 'You can select up to 8 interests.'
@@ -3089,518 +3145,61 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     );
   }
 
-  String _localizedRecExplanation(Map<String, dynamic> rec, AppLocalizations l10n) {
-    final raw = (rec['explanation'] ?? '').toString();
-    if (!l10n.isEn) return raw;
-
-    final matchedIds = (rec['matchedTopicIds'] as List?)
-            ?.map((e) => e is int ? e : int.tryParse('$e'))
-            .whereType<int>()
-            .toList() ??
-        const <int>[];
-    final requestedCount = _selectedTopicIds.length;
-    final estMinutes = rec['estimatedMinutes'] is num ? (rec['estimatedMinutes'] as num).round() : _minutes;
-    final stopCount = (rec['artifactIds'] as List?)?.length ?? 0;
-
-    final matchedNames = <String>[];
-    for (final id in matchedIds) {
-      final t = _topicsMap.firstWhere(
-        (m) => m['id'] == id,
-        orElse: () => <String, dynamic>{},
-      );
-      final name = (t['name'] ?? t['nameEn'] ?? '').toString().trim();
-      if (name.isNotEmpty) matchedNames.add(name);
+  Future<void> _openRecommendedTourDetails(int tourId) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PublishedTourDetailScreen(
+          tourId: tourId,
+          selectedTopicIds: _selectedTopicIds.toList(),
+          availableMinutes: _minutes,
+        ),
+      ),
+    );
+    if (mounted) {
+      final nextSaved = _loadSaved();
+      setState(() {
+        _saved = nextSaved;
+      });
     }
-
-    final topicPart = requestedCount == 0
-        ? 'Suitable for general exploration'
-        : matchedIds.isNotEmpty
-            ? 'Matches ${matchedIds.length}/$requestedCount selected topic${requestedCount > 1 ? 's' : ''}'
-                '${matchedNames.isNotEmpty ? ' (${matchedNames.join(', ')})' : ''}'
-            : 'Does not match selected topics';
-    final timePart = 'Estimated duration $estMinutes/$_minutes mins ($stopCount stops)';
-    return '$topicPart. $timePart.';
   }
 
-  String _localizedFallbackExplanation(
-    Map<String, dynamic> result,
-    Map<String, dynamic>? suggestion,
+  Widget _buildCuratedResultCard(
+    BuildContext context,
     AppLocalizations l10n,
+    int? museumId,
   ) {
-    final raw = result['fallbackExplanation'] as String?;
-    if (!l10n.isEn) {
-      return raw ?? 'Không tìm thấy tour có sẵn phù hợp với yêu cầu.';
-    }
-    final code = result['fallbackCode'] as String?;
-    final sugTitle = (suggestion?['title'] ?? 'Suggested Tour').toString();
-    final sugMins = suggestion?['estimatedMinutes'] is num
-        ? (suggestion!['estimatedMinutes'] as num).round()
-        : 0;
-    if (code == 'NO_PUBLIC_TOUR') {
-      return 'This museum currently has no published tour versions.';
-    }
-    if (code == 'TIME_TOO_SHORT' && suggestion != null) {
-      final extra = (sugMins - _minutes).clamp(1, 1440);
-      return 'No tour fits within $_minutes mins. Shortest tour is "$sugTitle" ($sugMins mins, needs $extra more mins).';
-    }
-    if (code == 'NO_INTEREST_MATCH' && suggestion != null) {
-      return 'No tour within $_minutes mins matches your selected topics. Suggested highlight tour: "$sugTitle" ($sugMins mins).';
-    }
-    return raw ?? 'No matching curated tour found.';
-  }
-
-  Widget _buildCuratedResultCard(BuildContext context, AppLocalizations l10n, int? museumId) {
-    final recs = (_curatedRecommendation!['recommendations'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final fallbackSuggestion = _curatedRecommendation!['fallbackSuggestion'] as Map<String, dynamic>?;
-    final fallbackExplanation = _localizedFallbackExplanation(_curatedRecommendation!, fallbackSuggestion, l10n);
-
-    if (recs.isEmpty) {
-      final fbTourId = fallbackSuggestion?['tourId'] as int?;
-      final fbVersionId = fallbackSuggestion?['tourVersionId'] as int?;
-      final fbStopCount = (fallbackSuggestion?['artifactIds'] as List?)?.length ?? 0;
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: VisitorColors.surface1,
-          borderRadius: BorderRadius.circular(VisitorRadius.xl),
-          border: Border.all(color: AppColors.mutedGold),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.info_outline, color: AppColors.deepBurgundy),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    fallbackExplanation,
-                    style: AppTextStyles.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-            if (fallbackSuggestion != null && fbTourId != null) ...[
-              const SizedBox(height: 14),
-              Text(
-                l10n.isEn ? 'Suggested alternative route:' : 'Lộ trình thay thế phù hợp nhất:',
-                style: AppTextStyles.caption.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.deepBurgundy,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: VisitorColors.surface2,
-                  borderRadius: BorderRadius.circular(VisitorRadius.lg),
-                  border: Border.all(color: AppColors.mutedGold.withValues(alpha: 0.4)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      fallbackSuggestion['title'] ?? '',
-                      style: AppTextStyles.cardTitle.copyWith(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.isEn
-                          ? '${fallbackSuggestion['estimatedMinutes']} mins · $fbStopCount stops'
-                          : '${fallbackSuggestion['estimatedMinutes']} phút · $fbStopCount điểm dừng',
-                      style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PrimaryButton(
-                            label: l10n.isEn ? 'Start Route' : 'Bắt đầu hành trình',
-                            icon: Icons.play_arrow_rounded,
-                            height: 38,
-                            onPressed: museumId == null || _busy
-                                ? null
-                                : () => _startCuratedVisit(
-                                      museumId,
-                                      fbTourId,
-                                      tourVersionId: fbVersionId,
-                                    ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: SecondaryButton(
-                            label: l10n.isEn ? 'Details' : 'Xem chi tiết',
-                            icon: Icons.visibility_outlined,
-                            height: 38,
-                            onPressed: () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => PublishedTourDetailScreen(
-                                    tourId: fbTourId,
-                                    selectedTopicIds: _selectedTopicIds.toList(),
-                                    availableMinutes: _minutes,
-                                  ),
-                                ),
-                              );
-                              if (mounted) {
-                                final nextSaved = _loadSaved();
-                                setState(() {
-                                  _saved = nextSaved;
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.arrow_back),
-              label: Text(l10n.isEn ? 'Back to Selection' : 'Quay lại chọn lại'),
-              onPressed: () => setState(() => _curatedRecommendation = null),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final rec = recs.first;
-    final tourId = rec['tourId'] as int;
-    final tourVersionId = rec['tourVersionId'] as int;
-    final totalScore = rec['totalScore'] is num ? (rec['totalScore'] as num).toDouble() : 1.0;
-    final matchPercent = (totalScore * 100).toInt().clamp(0, 100);
-    final explanation = _localizedRecExplanation(rec, l10n);
-    final recArtifactIds = (rec['artifactIds'] as List?) ?? const [];
-    final artifactCount = recArtifactIds.length;
-    final recCoverUrl = _resolveArtifactImageUrl(recArtifactIds);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: VisitorColors.surface1,
-        borderRadius: BorderRadius.circular(VisitorRadius.xl),
-        border: Border.all(color: AppColors.mutedGold, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.deepBurgundy.withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.deepBurgundy,
-                  borderRadius: BorderRadius.circular(VisitorRadius.sm),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.star_rounded, size: 14, color: AppColors.antiqueIvory),
-                    const SizedBox(width: 4),
-                    Text(
-                      l10n.isEn ? 'Best Match: $matchPercent%' : 'Khớp $matchPercent%',
-                      style: const TextStyle(
-                        color: AppColors.antiqueIvory,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              Text(
-                l10n.isEn ? 'Curated Recommendation' : 'Đề xuất hàng đầu',
-                style: AppTextStyles.caption.copyWith(
-                  color: AppColors.mutedGold,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildTourThumbnail(
-                recCoverUrl,
-                width: 74,
-                height: 74,
-                radius: 12,
-                fallbackArtKind: 'artifact_1',
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      rec['title'] ?? '',
-                      style: AppTextStyles.cardTitle.copyWith(fontSize: 16.5, fontWeight: FontWeight.w700),
-                    ),
-                    if ((rec['description'] ?? '').toString().isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        rec['description'],
-                        style: AppTextStyles.bodySmall.copyWith(color: AppColors.darkBrown.withValues(alpha: 0.8)),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 12,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.schedule_rounded, size: 13.5, color: AppColors.deepBurgundy.withValues(alpha: 0.8)),
-                            const SizedBox(width: 4),
-                            Text(
-                              l10n.isEn ? '${rec['estimatedMinutes']} mins' : '${rec['estimatedMinutes']} phút',
-                              style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.flag_outlined, size: 13.5, color: AppColors.deepBurgundy.withValues(alpha: 0.8)),
-                            const SizedBox(width: 4),
-                            Text(
-                              l10n.isEn ? '$artifactCount stops' : '$artifactCount điểm dừng',
-                              style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (explanation.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: VisitorColors.surface2,
-                borderRadius: BorderRadius.circular(VisitorRadius.md),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.info_outline, size: 16, color: AppColors.deepBurgundy),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      explanation,
-                      style: AppTextStyles.caption.copyWith(color: AppColors.darkBrown),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          PrimaryButton(
-            label: l10n.isEn ? 'Start This Journey' : 'Bắt đầu hành trình',
-            icon: Icons.play_arrow_rounded,
-            onPressed: museumId == null || _busy
-                ? null
-                : () => _startCuratedVisit(
-                      museumId,
-                      tourId,
-                      tourVersionId: tourVersionId,
-                    ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: SecondaryButton(
-                  label: _savedCuratedVersionIds.contains(tourVersionId)
-                      ? (l10n.isEn ? 'Saved' : 'Đã lưu')
-                      : (l10n.isEn ? 'Save Route' : 'Lưu lộ trình'),
-                  icon: _savedCuratedVersionIds.contains(tourVersionId)
-                      ? Icons.bookmark_added_rounded
-                      : Icons.bookmark_add_outlined,
-                  height: 38,
-                  onPressed: _savingCuratedRoute
-                      ? null
-                      : () => _saveRecommendedCuratedRoute(tourId, tourVersionId),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SecondaryButton(
-                  label: l10n.isEn ? 'Tour Details' : 'Xem chi tiết',
-                  icon: Icons.visibility_outlined,
-                  height: 38,
-                  onPressed: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => PublishedTourDetailScreen(
-                          tourId: tourId,
-                          selectedTopicIds: _selectedTopicIds.toList(),
-                          availableMinutes: _minutes,
-                        ),
-                      ),
-                    );
-                    if (mounted) {
-                      final nextSaved = _loadSaved();
-                      setState(() {
-                        _saved = nextSaved;
-                      });
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.darkBrown,
-                side: const BorderSide(color: AppColors.border),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-              icon: const Icon(Icons.arrow_back, size: 16),
-              label: Text(
-                l10n.isEn ? 'Choose Different Topics' : 'Quay lại chọn chủ đề khác',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              onPressed: () => setState(() => _curatedRecommendation = null),
-            ),
-          ),
-          if (recs.length > 1) ...[
-            const SizedBox(height: 14),
-            const Divider(height: 1),
-            const SizedBox(height: 10),
-            Text(
-              l10n.isEn
-                  ? 'Other matching routes (${recs.length - 1}):'
-                  : 'Các lộ trình phù hợp khác (${recs.length - 1}):',
-              style: AppTextStyles.caption.copyWith(
-                fontWeight: FontWeight.w700,
-                color: AppColors.darkBrown,
-              ),
-            ),
-            const SizedBox(height: 8),
-            ...recs.skip(1).map((alt) {
-              final altTourId = alt['tourId'] as int;
-              final altScore = alt['totalScore'] is num ? (alt['totalScore'] as num).toDouble() : 0.8;
-              final altPercent = (altScore * 100).toInt().clamp(0, 100);
-              final altArtifactIds = (alt['artifactIds'] as List?) ?? const [];
-              final altStops = altArtifactIds.length;
-              final altThumb = _resolveArtifactImageUrl(altArtifactIds);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: InkWell(
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => PublishedTourDetailScreen(
-                          tourId: altTourId,
-                          selectedTopicIds: _selectedTopicIds.toList(),
-                          availableMinutes: _minutes,
-                        ),
-                      ),
-                    );
-                    if (mounted) {
-                      final nextSaved = _loadSaved();
-                      setState(() {
-                        _saved = nextSaved;
-                      });
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(VisitorRadius.md),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: VisitorColors.surface2,
-                      borderRadius: BorderRadius.circular(VisitorRadius.md),
-                      border: Border.all(
-                        color: AppColors.mutedGold.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        _buildTourThumbnail(
-                          altThumb,
-                          width: 44,
-                          height: 44,
-                          radius: 8,
-                          fallbackArtKind: 'artifact_2',
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                (alt['title'] ?? '').toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              Text(
-                                l10n.isEn
-                                    ? '${alt['estimatedMinutes']} mins · $altStops stops'
-                                    : '${alt['estimatedMinutes']} phút · $altStops điểm dừng',
-                                style: AppTextStyles.caption,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.deepBurgundy.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(VisitorRadius.xs),
-                          ),
-                          child: Text(
-                            '$altPercent%',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.deepBurgundy,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 13,
-                          color: AppColors.deepBurgundy,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ],
-        ],
-      ),
+    return CuratedTourRecommendationCard(
+      recommendationResult: _curatedRecommendation!,
+      availableMinutes: _minutes,
+      selectedTopicIds: _selectedTopicIds,
+      selectedTopicLabels: _selected,
+      topicsCatalog: _topicsMap,
+      resolveCoverUrl: _resolveArtifactImageUrl,
+      isBusy: _busy || _isRecommendingCurated,
+      isSaving: _savingCuratedRoute,
+      isSaved: (versionId) => _savedCuratedVersionIds.contains(versionId),
+      isSelectionDirty: _curatedSelectionDirty,
+      canStart: museumId != null,
+      onStartRoute: (tourId, tourVersionId) async {
+        if (museumId == null) return;
+        await _startCuratedVisit(
+          museumId,
+          tourId,
+          tourVersionId: tourVersionId,
+        );
+      },
+      onOpenDetails: _openRecommendedTourDetails,
+      onSaveRoute: _saveRecommendedCuratedRoute,
+      onRefresh: museumId == null
+          ? null
+          : () => _onRecommendCurated(museumId, l10n),
+      onReset: () => setState(() {
+        _curatedRecommendation = null;
+        _curatedSelectionDirty = false;
+      }),
+      onGenerateAi: museumId == null
+          ? null
+          : () => _onGenerateAITour(museumId, l10n),
     );
   }
 }

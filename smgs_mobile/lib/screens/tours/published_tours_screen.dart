@@ -6,6 +6,7 @@ import '../../services/app_preferences.dart';
 import '../../services/notification_controller.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
+import '../../widgets/curated_tour_recommendation_card.dart';
 import '../../widgets/tour_duration_selector.dart';
 import '../../widgets/tour_pass_gate.dart';
 import '../../services/backend_api.dart';
@@ -36,6 +37,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
   List<Map<String, dynamic>> _topics = [];
   bool _loadingTopics = false;
   bool _isRecommending = false;
+  bool _selectionDirty = false;
   Map<String, dynamic>? _recommendationResult;
   String? _recommendError;
   int _passRefreshToken = 0;
@@ -116,8 +118,24 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
         availableMinutes: _availableMinutes,
         topicIds: _selectedTopicIds.toList(),
       );
+      final recArtifactIds = <dynamic>[
+        for (final rec in ((res['recommendations'] as List?) ?? const []))
+          if (rec is Map && rec['artifactIds'] is List)
+            ...(rec['artifactIds'] as List),
+        if (res['fallbackSuggestion'] is Map &&
+            res['fallbackSuggestion']['artifactIds'] is List)
+          ...(res['fallbackSuggestion']['artifactIds'] as List),
+      ];
+      if (recArtifactIds.isNotEmpty) {
+        try {
+          await AppServices.ensureArtifactsLoaded(recArtifactIds);
+        } catch (_) {}
+      }
       if (mounted) {
-        setState(() => _recommendationResult = res);
+        setState(() {
+          _recommendationResult = res;
+          _selectionDirty = false;
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -257,7 +275,10 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
           requiredField: false,
           minutes: _availableMinutes,
           enabled: !_isRecommending,
-          onChanged: (v) => setState(() => _availableMinutes = v),
+          onChanged: (v) => setState(() {
+            _availableMinutes = v;
+            if (_recommendationResult != null) _selectionDirty = true;
+          }),
         ),
         if (_loadingTopics) ...[
           const SizedBox(height: 14),
@@ -293,6 +314,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                     } else {
                       _selectedTopicIds.remove(id);
                     }
+                    if (_recommendationResult != null) _selectionDirty = true;
                   });
                 },
               );
@@ -319,348 +341,33 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
     );
   }
 
-  String _localizedRecExplanation(Map<String, dynamic> rec, AppLocalizations l10n) {
-    final raw = (rec['explanation'] ?? '').toString();
-    if (!l10n.isEn) return raw;
-    final matchedIds = (rec['matchedTopicIds'] as List?)
-            ?.map((e) => e is int ? e : int.tryParse('$e'))
-            .whereType<int>()
-            .toList() ??
-        const <int>[];
-    final requestedCount = _selectedTopicIds.length;
-    final estMinutes = rec['estimatedMinutes'] is num ? (rec['estimatedMinutes'] as num).round() : _availableMinutes;
-    final stopCount = (rec['artifactIds'] as List?)?.length ?? 0;
-    final matchedNames = <String>[];
-    for (final id in matchedIds) {
-      final t = _topics.firstWhere(
-        (m) => m['id'] == id,
-        orElse: () => <String, dynamic>{},
-      );
-      final name = (t['name'] ?? t['nameEn'] ?? '').toString().trim();
-      if (name.isNotEmpty) matchedNames.add(name);
-    }
-    final topicPart = requestedCount == 0
-        ? 'Suitable for general exploration'
-        : matchedIds.isNotEmpty
-            ? 'Matches ${matchedIds.length}/$requestedCount selected topic${requestedCount > 1 ? 's' : ''}'
-                '${matchedNames.isNotEmpty ? ' (${matchedNames.join(', ')})' : ''}'
-            : 'Does not match selected topics';
-    return '$topicPart. Estimated duration $estMinutes/$_availableMinutes mins ($stopCount stops).';
-  }
-
   Widget _buildRecommendationResultView(BuildContext context, AppLocalizations l10n) {
-    final recs = (_recommendationResult!['recommendations'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final fallbackCode = _recommendationResult!['fallbackCode'] as String?;
-    final rawFallbackExplanation = _recommendationResult!['fallbackExplanation'] as String?;
-    final fallbackSuggestion = _recommendationResult!['fallbackSuggestion'] as Map<String, dynamic>?;
-    String? fallbackExplanation = rawFallbackExplanation;
-    if (l10n.isEn) {
-      final sugTitle = (fallbackSuggestion?['title'] ?? 'Suggested Tour').toString();
-      final sugMins = fallbackSuggestion?['estimatedMinutes'] is num
-          ? (fallbackSuggestion!['estimatedMinutes'] as num).round()
-          : 0;
-      if (fallbackCode == 'NO_PUBLIC_TOUR') {
-        fallbackExplanation = 'This museum currently has no published tour versions.';
-      } else if (fallbackCode == 'TIME_TOO_SHORT' && fallbackSuggestion != null) {
-        final extra = (sugMins - _availableMinutes).clamp(1, 1440);
-        fallbackExplanation = 'No tour fits within $_availableMinutes mins. Shortest tour is "$sugTitle" ($sugMins mins, needs $extra more mins).';
-      } else if (fallbackCode == 'NO_INTEREST_MATCH' && fallbackSuggestion != null) {
-        fallbackExplanation = 'No tour within $_availableMinutes mins matches your selected topics. Suggested highlight tour: "$sugTitle" ($sugMins mins).';
-      }
-    }
-
-    if (recs.isNotEmpty) {
-      final rec = recs.first;
-      final tourId = rec['tourId'] as int;
-      final tourVersionId = rec['tourVersionId'] as int;
-      final totalScore = rec['totalScore'] is num ? (rec['totalScore'] as num).toDouble() : 1.0;
-      final matchPercent = (totalScore * 100).toInt().clamp(0, 100);
-      final explanation = _localizedRecExplanation(rec, l10n);
-      final artifactCount = (rec['artifactIds'] as List?)?.length ?? 0;
-
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: VisitorColors.surface1,
-          borderRadius: BorderRadius.circular(VisitorRadius.xl),
-          border: Border.all(color: AppColors.mutedGold, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.deepBurgundy.withValues(alpha: 0.06),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.deepBurgundy,
-                    borderRadius: BorderRadius.circular(VisitorRadius.sm),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.star_rounded, size: 14, color: AppColors.antiqueIvory),
-                      const SizedBox(width: 4),
-                      Text(
-                        l10n.isEn ? 'Best Match: $matchPercent%' : 'Khớp $matchPercent%',
-                        style: const TextStyle(
-                          color: AppColors.antiqueIvory,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  l10n.isEn ? 'Recommended Route' : 'Đề xuất hàng đầu',
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.mutedGold,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              rec['title'] ?? '',
-              style: AppTextStyles.cardTitle.copyWith(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            if ((rec['description'] ?? '').toString().isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                rec['description'],
-                style: AppTextStyles.bodySmall.copyWith(color: AppColors.darkBrown.withValues(alpha: 0.8)),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.schedule_rounded, size: 14, color: AppColors.darkBrown.withValues(alpha: 0.6)),
-                    const SizedBox(width: 4),
-                    Text(
-                      l10n.isEn ? '${rec['estimatedMinutes']} mins' : '${rec['estimatedMinutes']} phút',
-                      style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.flag_outlined, size: 14, color: AppColors.darkBrown.withValues(alpha: 0.6)),
-                    const SizedBox(width: 4),
-                    Text(
-                      l10n.isEn ? '$artifactCount stops' : '$artifactCount điểm dừng',
-                      style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            if (explanation.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: VisitorColors.surface2,
-                  borderRadius: BorderRadius.circular(VisitorRadius.md),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.info_outline, size: 16, color: AppColors.deepBurgundy),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        explanation,
-                        style: AppTextStyles.caption.copyWith(color: AppColors.darkBrown),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            PrimaryButton(
-              label: l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan',
-              icon: Icons.play_arrow_rounded,
-              onPressed: _isRecommending
-                  ? null
-                  : () => _startRecommendedVisit(
-                        tourId,
-                        tourVersionId: tourVersionId,
-                      ),
-            ),
-            const SizedBox(height: 8),
-            SecondaryButton(
-              label: l10n.isEn ? 'Tour Details' : 'Xem chi tiết',
-              icon: Icons.visibility_outlined,
-              onPressed: () => openPage(
-                context,
-                PublishedTourDetailScreen(
-                  tourId: tourId,
-                  selectedTopicIds: _selectedTopicIds.toList(),
-                  availableMinutes: _availableMinutes,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Fallback UI
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.deepBurgundy.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(VisitorRadius.xl),
-        border: Border.all(color: AppColors.deepBurgundy.withValues(alpha: 0.2)),
+    return CuratedTourRecommendationCard(
+      recommendationResult: _recommendationResult!,
+      availableMinutes: _availableMinutes,
+      selectedTopicIds: _selectedTopicIds,
+      topicsCatalog: _topics,
+      resolveCoverUrl: _resolveArtifactImageUrl,
+      isBusy: _isRecommending,
+      isSelectionDirty: _selectionDirty,
+      onStartRoute: (tourId, tourVersionId) => _startRecommendedVisit(
+        tourId,
+        tourVersionId: tourVersionId,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.info_outline, color: AppColors.deepBurgundy, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  fallbackExplanation ??
-                      (l10n.isEn
-                          ? 'No curated tour matches this duration.'
-                          : 'Chưa có tour có sẵn nào khớp với thời gian này.'),
-                  style: AppTextStyles.bodySmall.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.deepBurgundy,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (fallbackSuggestion != null) ...[
-            const SizedBox(height: 14),
-            Text(
-              l10n.isEn ? 'Closest museum tour available:' : 'Tour thay thế gần nhất của bảo tàng:',
-              style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: () => openPage(
-                context,
-                PublishedTourDetailScreen(tourId: fallbackSuggestion['tourId'] as int),
-              ),
-              borderRadius: BorderRadius.circular(VisitorRadius.md),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(VisitorRadius.md),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppColors.deepBurgundy,
-                        borderRadius: BorderRadius.circular(VisitorRadius.sm),
-                      ),
-                      child: const Icon(Icons.route_outlined, color: AppColors.antiqueIvory, size: 18),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            fallbackSuggestion['title'] ?? '',
-                            style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            l10n.isEn
-                                ? '${fallbackSuggestion['estimatedMinutes']} mins • ${(fallbackSuggestion['artifactIds'] as List?)?.length ?? 0} stops'
-                                : '${fallbackSuggestion['estimatedMinutes']} phút • ${(fallbackSuggestion['artifactIds'] as List?)?.length ?? 0} điểm dừng',
-                            style: AppTextStyles.caption,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.secondaryText),
-                  ],
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          // Bridge to AI Personalized Route
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.antiqueIvory,
-              borderRadius: BorderRadius.circular(VisitorRadius.md),
-              border: Border.all(color: AppColors.mutedGold),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.auto_awesome, color: AppColors.deepBurgundy, size: 18),
-                    const SizedBox(width: 8),
-                    Text(
-                      l10n.isEn ? 'Need a flexible route?' : 'Bạn cần thời gian linh hoạt hơn?',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.deepBurgundy,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.isEn
-                      ? 'AI can build an itinerary from scratch to match your exact $_availableMinutes minutes schedule.'
-                      : 'AI có thể tự động nhặt các hiện vật lẻ để ghép lộ trình vừa khít với $_availableMinutes phút của bạn.',
-                  style: AppTextStyles.caption.copyWith(color: AppColors.darkBrown),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.auto_awesome_rounded, size: 16, color: AppColors.deepBurgundy),
-                    label: Text(
-                      l10n.isEn ? 'Create Custom AI Route' : 'Chuyển sang AI tạo lộ trình',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.deepBurgundy,
-                      side: const BorderSide(color: AppColors.deepBurgundy),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      onOpenDetails: (tourId) => openPage(
+        context,
+        PublishedTourDetailScreen(
+          tourId: tourId,
+          selectedTopicIds: _selectedTopicIds.toList(),
+          availableMinutes: _availableMinutes,
+        ),
       ),
+      onRefresh: _onRecommend,
+      onReset: () => setState(() {
+        _recommendationResult = null;
+        _selectionDirty = false;
+      }),
+      onGenerateAi: () => Navigator.of(context).pop(),
     );
   }
 
