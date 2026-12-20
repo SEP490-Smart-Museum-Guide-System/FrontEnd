@@ -80,36 +80,27 @@ class CuratedTourRecommendationCard extends StatelessWidget {
             .toList() ??
         const <int>[];
     final requestedCount = selectedTopicIds.length;
-    final estMinutes = rec['estimatedMinutes'] is num
-        ? (rec['estimatedMinutes'] as num).round()
-        : availableMinutes;
-    final spareMinutes = (availableMinutes - estMinutes).clamp(0, 1440);
 
     if (requestedCount > 0 && matchedIds.isNotEmpty) {
       if (matchedIds.length >= requestedCount) {
-        if (spareMinutes >= 20) {
-          return l10n.isEn
-              ? 'Matches all selected themes with plenty of unhurried time inside your $availableMinutes-min visit.'
-              : 'Khớp trọn vẹn chủ đề bạn chọn, vẫn còn dư thời gian thong thả trong quỹ $availableMinutes phút.';
-        }
         return l10n.isEn
-            ? 'Matches all selected themes and fits smoothly within your $availableMinutes-min visit.'
-            : 'Khớp trọn vẹn chủ đề bạn chọn và vừa vặn với quỹ thời gian $availableMinutes phút.';
+            ? 'Matches all selected themes · fits $availableMinutes min'
+            : 'Khớp trọn vẹn chủ đề bạn chọn · Vừa quỹ $availableMinutes phút';
       }
       return l10n.isEn
-          ? 'Matches ${matchedIds.length} of $requestedCount selected themes and fits your $availableMinutes-min schedule.'
-          : 'Khớp ${matchedIds.length}/$requestedCount chủ đề bạn chọn và phù hợp quỹ thời gian $availableMinutes phút.';
+          ? 'Matches ${matchedIds.length}/$requestedCount selected themes · fits $availableMinutes min'
+          : 'Khớp ${matchedIds.length}/$requestedCount chủ đề bạn chọn · Vừa quỹ $availableMinutes phút';
     }
 
     if (selectedTopicLabels.isNotEmpty && selectedTopicIds.isEmpty) {
       return l10n.isEn
-          ? 'Signature museum route paced comfortably within your $availableMinutes-min visit.'
-          : 'Tuyến tham quan tiêu biểu của bảo tàng, gọn gàng trong quỹ thời gian $availableMinutes phút của bạn.';
+          ? 'Signature museum route · fits your $availableMinutes-min visit'
+          : 'Tuyến tiêu biểu của bảo tàng · Gọn trong quỹ $availableMinutes phút';
     }
 
     return l10n.isEn
-        ? 'Curated highlight route paced smoothly for a $availableMinutes-min museum visit.'
-        : 'Tuyến tham quan nổi bật được yêu thích, sắp xếp gọn gàng trong quỹ thời gian $availableMinutes phút.';
+        ? 'Popular highlight route · fits your $availableMinutes-min visit'
+        : 'Tuyến nổi bật được yêu thích · Gọn trong quỹ $availableMinutes phút';
   }
 
   String _localizedFallbackExplanation(
@@ -161,10 +152,10 @@ class CuratedTourRecommendationCard extends StatelessWidget {
         children: [
           _buildSectionEyebrow(l10n, hasMatch: recs.isNotEmpty),
           if (isSelectionDirty && onRefresh != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _buildDirtySelectionBanner(l10n),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           if (recs.isEmpty)
             _buildFallbackCard(context, l10n)
           else ...[
@@ -175,7 +166,7 @@ class CuratedTourRecommendationCard extends StatelessWidget {
             ],
           ],
           if (onGenerateAi != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             _buildAiCompanionFooter(l10n),
           ],
         ],
@@ -188,10 +179,10 @@ class CuratedTourRecommendationCard extends StatelessWidget {
       children: [
         const Icon(
           Icons.auto_awesome_rounded,
-          size: 16,
+          size: 15,
           color: AppColors.mutedGold,
         ),
-        const SizedBox(width: 7),
+        const SizedBox(width: 6),
         Expanded(
           child: Text(
             hasMatch
@@ -200,46 +191,12 @@ class CuratedTourRecommendationCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.bodyMedium.copyWith(
-              fontSize: 14,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
               color: AppColors.darkBrown,
             ),
           ),
         ),
-        if (onReset != null)
-          Semantics(
-            button: true,
-            label: l10n.isEn ? 'Close recommendation' : 'Ẩn gợi ý',
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onReset!();
-              },
-              borderRadius: BorderRadius.circular(10),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10n.isEn ? 'Change' : 'Chọn lại',
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.secondaryText,
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    const Icon(
-                      Icons.close_rounded,
-                      size: 15,
-                      color: AppColors.secondaryText,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -339,13 +296,16 @@ class CuratedTourRecommendationCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE7DDD0)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.mutedGold.withValues(alpha: 0.85),
+          width: 1.4,
+        ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF211411).withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: AppColors.deepBurgundy.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -353,9 +313,9 @@ class CuratedTourRecommendationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Editorial Full-Bleed Cover Header
+          // Compact Editorial Cover Header
           SizedBox(
-            height: 168,
+            height: 118,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -366,12 +326,12 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                         excludeFromSemantics: true,
                         errorBuilder: (_, _, _) => const HeritageArt(
                           kind: 'artifact_1',
-                          height: 168,
+                          height: 118,
                         ),
                       )
                     : const HeritageArt(
                         kind: 'artifact_1',
-                        height: 168,
+                        height: 118,
                       ),
                 // Soft museum scrim so overlaid badges stay crisp on any photo
                 DecoratedBox(
@@ -382,16 +342,16 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                       colors: [
                         const Color(0xFF170F0D).withValues(alpha: 0.44),
                         Colors.transparent,
-                        const Color(0xFF170F0D).withValues(alpha: 0.28),
+                        const Color(0xFF170F0D).withValues(alpha: 0.24),
                       ],
-                      stops: const [0.0, 0.48, 1.0],
+                      stops: const [0.0, 0.5, 1.0],
                     ),
                   ),
                 ),
                 Positioned(
-                  top: 12,
-                  left: 12,
-                  right: 12,
+                  top: 10,
+                  left: 10,
+                  right: 10,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -405,10 +365,10 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                             children: [
                               const Icon(
                                 Icons.star_rounded,
-                                size: 14,
+                                size: 13.5,
                                 color: Color(0xFFF3D69D),
                               ),
-                              const SizedBox(width: 5),
+                              const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
                                   l10n.isEn ? 'Top Pick' : 'Đề xuất hàng đầu',
@@ -416,7 +376,7 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 11.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 0.1,
                                   ),
@@ -440,7 +400,7 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
@@ -453,9 +413,9 @@ class CuratedTourRecommendationCard extends StatelessWidget {
             ),
           ),
 
-          // Refined Editorial Body
+          // Compact Refined Body
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+            padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -464,18 +424,19 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.cardTitle.copyWith(
-                    fontSize: 19,
+                    fontSize: 17.5,
                     fontWeight: FontWeight.w600,
-                    height: 1.26,
-                    letterSpacing: -0.3,
+                    height: 1.24,
+                    letterSpacing: -0.25,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
 
-                // Structured Single-Source Metrics Strip (no duplicate numbers)
+                // Single-line Compact Metrics Row
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _MetricChip(
                       icon: Icons.schedule_rounded,
@@ -491,8 +452,8 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                       _MetricChip(
                         icon: Icons.check_circle_outline_rounded,
                         label: l10n.isEn
-                            ? 'Fits $availableMinutes min'
-                            : 'Vừa quỹ $availableMinutes phút',
+                            ? 'Fits ${availableMinutes}m'
+                            : 'Vừa quỹ ${availableMinutes}p',
                         backgroundColor: const Color(0xFFEDF6F0),
                         foregroundColor: const Color(0xFF215B3C),
                       ),
@@ -500,25 +461,25 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                 ),
 
                 if (description.isNotEmpty) ...[
-                  const SizedBox(height: 11),
+                  const SizedBox(height: 8),
                   Text(
                     description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodySmall.copyWith(
-                      fontSize: 13.5,
-                      height: 1.48,
+                      fontSize: 13,
+                      height: 1.42,
                       color: AppColors.secondaryText,
                     ),
                   ),
                 ],
 
-                // Curated Insight Strip (replaces robotic "(i)" box)
-                const SizedBox(height: 14),
+                // Compact Curated Insight Strip
+                const SizedBox(height: 10),
                 Container(
                   decoration: BoxDecoration(
                     color: VisitorColors.surface1,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFFEBE2D5)),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -527,56 +488,50 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(
-                          width: 3.5,
+                          width: 3,
                           color: AppColors.mutedGold,
                         ),
                         Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Icon(
-                                      Icons.verified_outlined,
-                                      size: 14.5,
-                                      color: AppColors.deepBurgundy,
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 1.5),
+                                      child: Icon(
+                                        Icons.verified_outlined,
+                                        size: 14,
+                                        color: AppColors.deepBurgundy,
+                                      ),
                                     ),
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
-                                        l10n.isEn
-                                            ? 'Why this route fits'
-                                            : 'Vì sao tuyến này phù hợp',
+                                        insightText,
                                         style: AppTextStyles.caption.copyWith(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.deepBurgundy,
+                                          fontSize: 12.2,
+                                          height: 1.38,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.darkBrown,
                                         ),
                                       ),
                                     ),
                                   ],
                                 ),
                                 if (matchedTopicNames.isNotEmpty) ...[
-                                  const SizedBox(height: 7),
+                                  const SizedBox(height: 6),
                                   Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
+                                    spacing: 5,
+                                    runSpacing: 5,
                                     children: matchedTopicNames
                                         .map((name) => _MatchedTopicTag(label: name))
                                         .toList(),
                                   ),
                                 ],
-                                const SizedBox(height: 6),
-                                Text(
-                                  insightText,
-                                  style: AppTextStyles.caption.copyWith(
-                                    fontSize: 12.5,
-                                    height: 1.44,
-                                    color: AppColors.darkBrown,
-                                  ),
-                                ),
                               ],
                             ),
                           ),
@@ -587,9 +542,10 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                 ),
 
                 // Primary CTA
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 _PrimaryRouteCta(
                   label: l10n.isEn ? 'Start This Journey' : 'Bắt đầu hành trình',
+                  height: 46,
                   enabled: canStart && !isBusy,
                   onPressed: () {
                     HapticFeedback.mediumImpact();
@@ -597,8 +553,8 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                   },
                 ),
 
-                // Secondary Actions Row (clean, balanced, 44dp+ targets)
-                const SizedBox(height: 10),
+                // Secondary Actions Row
+                const SizedBox(height: 8),
                 if (onSaveRoute != null && tourVersionId != null)
                   Row(
                     children: [
@@ -612,7 +568,7 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                           },
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _SecondaryRouteAction(
                           icon: saved
@@ -643,6 +599,20 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                       onOpenDetails(tourId);
                     },
                   ),
+
+                // Back / Choose Different Topics Button
+                if (onReset != null) ...[
+                  const SizedBox(height: 8),
+                  _BackSelectionButton(
+                    label: l10n.isEn
+                        ? 'Choose Different Topics'
+                        : 'Quay lại chọn chủ đề khác',
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      onReset!();
+                    },
+                  ),
+                ],
               ],
             ),
           ),
@@ -821,16 +791,19 @@ class CuratedTourRecommendationCard extends StatelessWidget {
             : (l10n.isEn ? 'No exact topic match' : 'Chưa có tuyến khớp chính xác');
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE7DDD0)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.mutedGold.withValues(alpha: 0.85),
+          width: 1.4,
+        ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF211411).withValues(alpha: 0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: AppColors.deepBurgundy.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -996,6 +969,16 @@ class CuratedTourRecommendationCard extends StatelessWidget {
               ),
             ),
           ],
+          if (onReset != null) ...[
+            const SizedBox(height: 10),
+            _BackSelectionButton(
+              label: l10n.isEn ? 'Back to Selection' : 'Quay lại chọn chủ đề khác',
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                onReset!();
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -1121,7 +1104,7 @@ class _MetricChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(8),
@@ -1131,19 +1114,19 @@ class _MetricChip extends StatelessWidget {
         children: [
           Icon(
             icon,
-            size: 13.5,
+            size: 13,
             color: foregroundColor == AppColors.darkBrown
                 ? AppColors.deepBurgundy
                 : foregroundColor,
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.caption.copyWith(
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
                 color: foregroundColor,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -1284,7 +1267,7 @@ class _SecondaryRouteAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(44, 44),
+        minimumSize: const Size(44, 42),
         backgroundColor: highlighted ? VisitorColors.surfaceBrand : Colors.white,
         foregroundColor:
             highlighted ? AppColors.deepBurgundy : AppColors.darkBrown,
@@ -1294,7 +1277,7 @@ class _SecondaryRouteAction extends StatelessWidget {
               : const Color(0xFFE5DACB),
         ),
         elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
@@ -1315,20 +1298,70 @@ class _SecondaryRouteAction extends StatelessWidget {
           else
             Icon(
               icon,
-              size: 17,
+              size: 16.5,
               color: highlighted
                   ? AppColors.deepBurgundy
                   : AppColors.deepBurgundy.withValues(alpha: 0.85),
             ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 13,
                 fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BackSelectionButton extends StatelessWidget {
+  const _BackSelectionButton({
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(double.infinity, 40),
+        backgroundColor: VisitorColors.surface1,
+        foregroundColor: AppColors.darkBrown,
+        side: const BorderSide(color: Color(0xFFE5DACB)),
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+      onPressed: onPressed,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.arrow_back_rounded,
+            size: 15,
+            color: AppColors.secondaryText,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

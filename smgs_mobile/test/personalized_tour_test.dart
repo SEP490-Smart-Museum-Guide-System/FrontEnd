@@ -453,8 +453,8 @@ void main() {
       expect(find.text('Điểm nhấn Nghệ thuật & Tín ngưỡng'), findsOneWidget);
       expect(find.text('15 phút'), findsOneWidget);
       expect(find.text('3 điểm dừng'), findsOneWidget);
-      expect(find.text('Vừa quỹ 60 phút'), findsOneWidget);
-      expect(find.text('Vì sao tuyến này phù hợp'), findsOneWidget);
+      expect(find.text('Vừa quỹ 60p'), findsOneWidget);
+      expect(find.text('Quay lại chọn chủ đề khác'), findsOneWidget);
       expect(find.textContaining('chưa chọn chủ đề cụ thể'), findsNothing);
       expect(find.text('Lựa chọn phù hợp khác (1)'), findsOneWidget);
       expect(find.text('Cập nhật'), findsOneWidget);
