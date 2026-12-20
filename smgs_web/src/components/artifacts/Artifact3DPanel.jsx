@@ -7,6 +7,7 @@ import { flipGlb } from '../../services/rotateGlb';
 import { Modal, Field } from '../common/BusinessUI';
 import {
   prepareScanDataset,
+  readDroppedScanEntries,
   startScanSafely,
   getScanJobs,
   getScanJob,
@@ -34,9 +35,18 @@ import {
   Info,
   ChevronRight,
   ExternalLink,
+  FolderOpen,
   Settings,
-  Link2
+  Link2,
+  X
 } from 'lucide-react';
+
+function formatDatasetBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
 
 const running = s => ['QUEUED', 'PROCESSING', 'FINALIZING'].includes(s);
 const labels = {
@@ -62,6 +72,7 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
   const [processedPhotoCount, setProcessedPhotoCount] = useState(0);
   const [manualShowProcessing, setManualShowProcessing] = useState(false);
   const [uploading, setUploading] = useState(false), [needsJobCheck, setNeedsJobCheck] = useState(false);
+  const [isDragging, setIsDragging] = useState(false), [readingDrop, setReadingDrop] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showSketchfab, setShowSketchfab] = useState(false);
   const [sketchfabUrl, setSketchfabUrl] = useState('');
@@ -76,10 +87,53 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
     posterUrl: ''
   });
   const selectedPhotoCount = files.filter(file => /\.(png|jpe?g)$/i.test(file.name)).length;
-  const hasBenchmarkReference = files.some(file => file.name.toLowerCase() === 'metadata.json')
-    && files.some(file => /\.obj$/i.test(file.name));
-  const hasPartialBenchmarkReference = !hasBenchmarkReference
-    && files.some(file => file.name.toLowerCase() === 'metadata.json' || /\.obj$/i.test(file.name));
+  const selectedObjFile = files.find(file => /\.obj$/i.test(file.name)) || null;
+  const selectedMetadataFile = files.find(file => file.name.toLowerCase() === 'metadata.json') || null;
+  const selectedTotalBytes = files.reduce((sum, file) => sum + (file.size || 0), 0);
+  const hasBenchmarkReference = Boolean(selectedMetadataFile && selectedObjFile);
+  const hasPartialBenchmarkReference = !hasBenchmarkReference && Boolean(selectedMetadataFile || selectedObjFile);
+  const isDatasetLocked = busy || running(job?.status);
+
+  const handleDropDataset = async event => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragging(false);
+    if (isDatasetLocked || readingDrop) return;
+    setReadingDrop(true);
+    setError('');
+    try {
+      const dropped = await readDroppedScanEntries(event.dataTransfer);
+      const supported = dropped.filter(file => /\.(png|jpe?g|obj|json)$/i.test(file.name));
+      if (!supported.length) {
+        setError('Không tìm thấy ảnh JPG/PNG hoặc file OBJ, metadata.json trong mục vừa kéo thả.');
+        return;
+      }
+      setFiles(supported);
+      setMode('auto');
+    } catch {
+      setError('Không đọc được thư mục vừa kéo thả. Hãy thử chọn ảnh trực tiếp bằng nút bên dưới.');
+    } finally {
+      setReadingDrop(false);
+    }
+  };
+
+  const handlePickPhotos = event => {
+    const picked = Array.from(event.target.files || []).filter(file => /\.(png|jpe?g)$/i.test(file.name));
+    event.target.value = '';
+    if (!picked.length) return;
+    setError('');
+    setFiles(prev => [...picked, ...prev.filter(file => !/\.(png|jpe?g)$/i.test(file.name))]);
+    setMode('auto');
+  };
+
+  const handlePickReferences = event => {
+    const picked = Array.from(event.target.files || []).filter(file => /\.(obj|json)$/i.test(file.name));
+    event.target.value = '';
+    if (!picked.length) return;
+    setError('');
+    setFiles(prev => [...prev.filter(file => /\.(png|jpe?g)$/i.test(file.name)), ...picked]);
+    setMode('auto');
+  };
   const action = useRef(null), selection = useRef(0), viewer = useRef(null);
   const [viewerError, setViewerError] = useState('');
 
@@ -840,54 +894,151 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
 
               {canManage && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
-                    <label className="btn btn-secondary btn-sm" style={{ cursor: busy ? 'not-allowed' : 'pointer', justifyContent: 'center' }}>
-                      <Upload size={14} /> Chọn folder ảnh (quy trình thường)
-                      <input
-                        aria-label="Chọn folder ảnh để dựng 3D theo quy trình thường"
-                        type="file"
-                        accept=".jpg,.jpeg,.png"
-                        multiple
-                        webkitdirectory=""
-                        disabled={busy || running(job?.status)}
-                        style={{ display: 'none' }}
-                        onChange={e => {
-                          setFiles(Array.from(e.target.files || []));
-                          setMode('photos');
-                          e.target.value = '';
+                  <div
+                    onDragEnter={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!isDatasetLocked) setIsDragging(true);
+                    }}
+                    onDragOver={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!isDatasetLocked && !isDragging) setIsDragging(true);
+                    }}
+                    onDragLeave={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (e.currentTarget.contains(e.relatedTarget)) return;
+                      setIsDragging(false);
+                    }}
+                    onDrop={handleDropDataset}
+                    style={{
+                      padding: '14px',
+                      borderRadius: '10px',
+                      border: `1.5px dashed ${isDragging ? 'var(--color-burgundy-700, #7B2D26)' : '#D5C9B8'}`,
+                      background: isDragging ? '#FDF4F2' : '#FFFDF9',
+                      transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '9px',
+                          background: isDragging ? 'var(--color-burgundy-900, #6B2E2E)' : '#F5ECE2',
+                          color: isDragging ? '#fff' : 'var(--color-burgundy-800, #6B2E2E)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
                         }}
-                      />
-                    </label>
-                    <label className="btn btn-secondary btn-sm" style={{ cursor: busy ? 'not-allowed' : 'pointer', justifyContent: 'center' }}>
-                      <Upload size={14} /> Chọn folder bộ (ảnh + OBJ + metadata)
-                      <input
-                        aria-label="Chọn folder của một bộ hiện vật có ảnh, OBJ và metadata JSON"
-                        type="file"
-                        accept=".jpg,.jpeg,.png,.obj,.json"
-                        multiple
-                        webkitdirectory=""
-                        disabled={busy || running(job?.status)}
-                        style={{ display: 'none' }}
-                        onChange={e => {
-                          setFiles(Array.from(e.target.files || []));
-                          setMode('auto');
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
-                  <small style={{ color: 'var(--color-charcoal-500)', lineHeight: 1.5 }}>
-                    Nút đầu chọn riêng folder images. Nút thứ hai chọn folder của một bộ (ví dụ ceramic_vases_1), chứa images, OBJ và metadata.json. Benchmark cần đủ OBJ và metadata.json; không cần MTL. Nếu thiếu file tham chiếu, hệ thống tự chạy quy trình ảnh thường.
-                  </small>
+                      >
+                        {readingDrop ? <RefreshCw size={17} className="spin" /> : <FolderOpen size={17} />}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--color-burgundy-900)' }}>
+                          {readingDrop
+                            ? 'Đang đọc danh sách ảnh trong thư mục…'
+                            : isDragging
+                              ? 'Thả thư mục hoặc bộ ảnh vào đây'
+                              : 'Kéo thả thư mục ảnh vào đây hoặc chọn tệp'}
+                        </div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--color-charcoal-500)', lineHeight: 1.45, marginTop: '2px' }}>
+                          Kéo thẳng thư mục <code>images</code> hoặc thư mục bộ (ảnh + OBJ + metadata), hoặc bấm chọn tệp bên dưới.
+                        </div>
+                      </div>
+                    </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.76rem', color: selectedPhotoCount ? 'var(--color-burgundy-700)' : 'var(--color-charcoal-500)', fontWeight: selectedPhotoCount ? '600' : '400' }}>
-                      {selectedPhotoCount ? `✓ Đã chọn ${selectedPhotoCount} ảnh${hasBenchmarkReference ? ' + OBJ + metadata.json' : ''}` : 'Chưa chọn ảnh (tối thiểu 180 ảnh)'}
-                    </span>
-                    <span style={{ fontSize: '0.76rem', color: 'var(--color-charcoal-600)' }}>
-                      {hasBenchmarkReference ? 'Chế độ benchmark' : hasPartialBenchmarkReference ? 'Thiếu file tham chiếu — sẽ chạy quy trình ảnh thường' : 'Chế độ ảnh thường'}
-                    </span>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '8px' }}>
+                      <label className="btn btn-secondary btn-sm" style={{ cursor: isDatasetLocked ? 'not-allowed' : 'pointer', justifyContent: 'center', opacity: isDatasetLocked ? 0.6 : 1 }}>
+                        <Upload size={14} /> Chọn ảnh (JPG/PNG)
+                        <input
+                          aria-label="Chọn nhiều ảnh JPG hoặc PNG để dựng 3D"
+                          type="file"
+                          accept=".jpg,.jpeg,.png"
+                          multiple
+                          disabled={isDatasetLocked}
+                          style={{ display: 'none' }}
+                          onChange={handlePickPhotos}
+                        />
+                      </label>
+                      <label className="btn btn-secondary btn-sm" style={{ cursor: isDatasetLocked ? 'not-allowed' : 'pointer', justifyContent: 'center', opacity: isDatasetLocked ? 0.6 : 1 }}>
+                        <Layers size={14} /> Thêm OBJ &amp; metadata
+                        <input
+                          aria-label="Chọn file OBJ và metadata JSON tham chiếu"
+                          type="file"
+                          accept=".obj,.json"
+                          multiple
+                          disabled={isDatasetLocked}
+                          style={{ display: 'none' }}
+                          onChange={handlePickReferences}
+                        />
+                      </label>
+                    </div>
                   </div>
+
+                  {files.length > 0 ? (
+                    <div
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '9px',
+                        background: '#FFF',
+                        border: '1px solid #E5DACB',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap'
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-burgundy-800)' }}>
+                          <span>✓ Đã chọn {selectedPhotoCount} ảnh ({formatDatasetBytes(selectedTotalBytes)})</span>
+                          {selectedObjFile && (
+                            <span style={{ fontSize: '0.68rem', padding: '1px 7px', borderRadius: '999px', background: '#EEF2FF', color: '#3730A3', border: '1px solid #C7D2FE' }}>
+                              OBJ
+                            </span>
+                          )}
+                          {selectedMetadataFile && (
+                            <span style={{ fontSize: '0.68rem', padding: '1px 7px', borderRadius: '999px', background: '#ECFDF5', color: '#065F46', border: '1px solid #A7F3D0' }}>
+                              metadata.json
+                            </span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: '0.72rem', color: (selectedPhotoCount < 5 || selectedPhotoCount > 200) ? '#B91C1C' : 'var(--color-charcoal-500)' }}>
+                          {selectedPhotoCount < 5 || selectedPhotoCount > 200
+                            ? 'Cần từ 5 đến 200 ảnh JPG/PNG của cùng một hiện vật.'
+                            : hasBenchmarkReference
+                              ? 'Chế độ benchmark (đủ OBJ + metadata.json)'
+                              : hasPartialBenchmarkReference
+                                ? 'Thiếu 1 file tham chiếu — hệ thống sẽ chạy quy trình ảnh thường'
+                                : 'Chế độ ảnh thường'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={isDatasetLocked}
+                        onClick={() => { setFiles([]); setError(''); }}
+                        style={{ padding: '4px 9px', fontSize: '0.73rem', height: 'auto', flexShrink: 0 }}
+                      >
+                        <X size={13} /> Xóa chọn
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)' }}>
+                        Chưa chọn ảnh (tối thiểu 180 ảnh khuyên dùng · hỗ trợ 5–200 ảnh)
+                      </span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)' }}>
+                        Mở thư mục ảnh rồi bấm Ctrl+A để chọn nhanh
+                      </span>
+                    </div>
+                  )}
 
                   <label style={{ fontSize: '0.8rem', display: 'grid', gap: 6 }}>
                     Chất lượng dựng 3D

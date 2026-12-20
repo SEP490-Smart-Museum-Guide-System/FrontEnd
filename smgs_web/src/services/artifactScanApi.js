@@ -41,10 +41,52 @@ export async function startScanSafely(id, dataset, { onProgress, signal, getJobs
   }
 }
 
+async function readAllDirectoryEntries(reader) {
+  const entries = [];
+  while (true) {
+    const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+    if (!batch || batch.length === 0) break;
+    entries.push(...batch);
+  }
+  return entries;
+}
+
+async function collectEntryFiles(entry, prefix = '') {
+  if (!entry) return [];
+  if (entry.name?.startsWith('.') || entry.name === '__MACOSX' || entry.name === 'Thumbs.db') return [];
+  const nextPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+    try {
+      Object.defineProperty(file, 'relativePath', { value: nextPath, configurable: true });
+    } catch { /* Non-extensible mock File objects fall back to name. */ }
+    return [file];
+  }
+  if (entry.isDirectory) {
+    const children = await readAllDirectoryEntries(entry.createReader());
+    const nested = await Promise.all(children.map(child => collectEntryFiles(child, nextPath)));
+    return nested.flat();
+  }
+  return [];
+}
+
+export async function readDroppedScanEntries(dataTransfer) {
+  // Capture FileSystemEntry handles synchronously before awaiting anything (Chromium clears DataTransfer after drop).
+  const items = Array.from(dataTransfer?.items || []);
+  const entries = items
+    .map(item => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+    .filter(Boolean);
+  if (entries.length > 0) {
+    const nested = await Promise.all(entries.map(entry => collectEntryFiles(entry)));
+    return nested.flat();
+  }
+  return Array.from(dataTransfer?.files || []);
+}
+
 export function prepareScanDataset(files, mode = 'auto', { quality = 'balanced', captureOrder = 'unordered' } = {}) {
   if (!['balanced', 'detailed', 'preview'].includes(quality) || !['unordered', 'ordered'].includes(captureOrder)) throw new Error('Chất lượng hoặc thứ tự ảnh không hợp lệ.');
   const entries = Array.from(files || []);
-  const path = f => (f.webkitRelativePath || f.name).replaceAll('\\', '/');
+  const path = f => (f.webkitRelativePath || f.relativePath || f.name).replaceAll('\\', '/');
   const imageFolders = new Set(entries.filter(f => /(^|\/)images\/[^/]+\.(png|jpe?g)$/i.test(path(f))).map(f => path(f).slice(0, path(f).lastIndexOf('/'))));
   if (imageFolders.size > 1) throw new Error('Chọn folder của một hiện vật, không chọn nhiều dataset cùng lúc.');
   const images = entries.filter(f => /\.(png|jpe?g)$/i.test(f.name) && (!imageFolders.size || path(f).startsWith([...imageFolders][0] + '/')));

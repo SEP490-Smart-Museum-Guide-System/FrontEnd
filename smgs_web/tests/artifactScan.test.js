@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareScanDataset, validateGlbPreview, startScanSafely, cancelScanJob, startArtifactScan } from '../src/services/artifactScanApi.js';
+import { prepareScanDataset, readDroppedScanEntries, validateGlbPreview, startScanSafely, cancelScanJob, startArtifactScan } from '../src/services/artifactScanApi.js';
 import { scanProgress, scanActivity } from '../src/components/artifacts/scanProgress.js';
 const file = (name, path = name, size = 100) => ({ name, webkitRelativePath: path, size });
 const photos = Array.from({ length: 5 }, (_, i) => file(`${i}.png`, `dataset/images/${i}.png`));
@@ -136,4 +136,53 @@ test('ambiguous uploads require a job check; validation errors never retry or re
     upload: async () => { throw Object.assign(new Error('invalid images'), { status: 422 }); }
   }), { status: 422 });
   assert.equal(calls, 1);
+});
+
+test('dropped folder reads more than 100 entries across Chromium readEntries batches and preserves relativePath', async () => {
+  const makeFileEntry = (name) => ({
+    isFile: true,
+    isDirectory: false,
+    name,
+    file: (ok) => ok(new File(['img'], name, { type: 'image/jpeg' })),
+  });
+  const photoEntries = Array.from({ length: 180 }, (_, i) => makeFileEntry(`frame_${i + 1}.jpg`));
+  const imagesDir = {
+    isFile: false,
+    isDirectory: true,
+    name: 'images',
+    createReader() {
+      let offset = 0;
+      return {
+        readEntries(ok) {
+          const chunk = photoEntries.slice(offset, offset + 100);
+          offset += chunk.length;
+          ok(chunk);
+        },
+      };
+    },
+  };
+  const rootDir = {
+    isFile: false,
+    isDirectory: true,
+    name: 'ceramic_vases_1',
+    createReader() {
+      let done = false;
+      return {
+        readEntries(ok) {
+          if (done) { ok([]); return; }
+          done = true;
+          ok([imagesDir, makeFileEntry('model.obj'), makeFileEntry('metadata.json'), makeFileEntry('.DS_Store')]);
+        },
+      };
+    },
+  };
+  const dropped = await readDroppedScanEntries({ items: [{ webkitGetAsEntry: () => rootDir }] });
+  assert.equal(dropped.length, 182);
+  const dataset = prepareScanDataset(dropped, 'auto', { quality: 'balanced', captureOrder: 'ordered' });
+  assert.equal(dataset.images.length, 180);
+  assert.equal(dataset.images[0].name, 'frame_1.jpg');
+  assert.equal(dataset.images[179].name, 'frame_180.jpg');
+  assert.equal(dataset.mode, 'benchmark');
+  assert.equal(dataset.referenceObj?.name, 'model.obj');
+  assert.equal(dataset.metadata?.name, 'metadata.json');
 });
