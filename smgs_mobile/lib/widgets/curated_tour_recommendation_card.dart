@@ -393,6 +393,7 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                   left: 12,
                   right: 12,
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Flexible(
                         child: _EditorialFrostedBadge(
@@ -435,6 +436,8 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                           l10n.isEn
                               ? '$matchPercent% match'
                               : 'Khớp $matchPercent%',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11.5,
@@ -1134,13 +1137,17 @@ class _MetricChip extends StatelessWidget {
                 : foregroundColor,
           ),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: AppTextStyles.caption.copyWith(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: foregroundColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.caption.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: foregroundColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -1174,12 +1181,16 @@ class _MatchedTopicTag extends StatelessWidget {
             color: AppColors.deepBurgundy,
           ),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.deepBurgundy,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.deepBurgundy,
+              ),
             ),
           ),
         ],
