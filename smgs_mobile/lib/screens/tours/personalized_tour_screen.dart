@@ -2019,35 +2019,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 20,
-                            height: 1.8,
-                            decoration: BoxDecoration(
-                              color: AppColors.mutedGold,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              l10n.isEn
-                                  ? 'TAILORED ITINERARY'
-                                  : 'CÁ NHÂN HÓA LỘ TRÌNH',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.label.copyWith(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.1,
-                                color: AppColors.mutedGold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
                       Text(
                         l10n.isEn ? 'Design your route' : 'Thiết kế lộ trình riêng',
                         style: AppTextStyles.sectionTitle.copyWith(
@@ -2141,35 +2112,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 20,
-                        height: 1.8,
-                        decoration: BoxDecoration(
-                          color: AppColors.mutedGold,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          isPreviewForNextVisit
-                              ? (l10n.isEn ? 'NEXT EXPLORATION' : 'GỢI Ý TIẾP THEO')
-                              : (l10n.isEn ? 'OFFICIAL COLLECTION' : 'BỘ SƯU TẬP CHÍNH THỨC'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.label.copyWith(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.1,
-                            color: AppColors.mutedGold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
