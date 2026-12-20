@@ -56,3 +56,33 @@ test('preview and deletion use backend authentication without R2 credentials', a
   try { assert.equal(await (await mediaApi('artifacts/1/media/2/file', { blob: true })).text(), 'image'); }
   finally { globalThis.fetch = oldFetch; globalThis.localStorage = oldStorage; }
 });
+
+test('mediaApi reports streaming blob download progress when Content-Length is present', async () => {
+  const oldFetch = globalThis.fetch, oldStorage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => 'token' };
+  const encoder = new TextEncoder();
+  const part1 = encoder.encode('hello ');
+  const part2 = encoder.encode('world!');
+  const total = part1.byteLength + part2.byteLength;
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(part1);
+      controller.enqueue(part2);
+      controller.close();
+    }
+  }), {
+    status: 200,
+    headers: { 'content-type': 'model/gltf-binary', 'content-length': String(total) }
+  });
+  const events = [];
+  try {
+    const blob = await mediaApi('artifacts/1/scans/job/model', {
+      blob: true,
+      direct: true,
+      onProgress: p => events.push(p)
+    });
+    assert.equal(await blob.text(), 'hello world!');
+    assert.equal(events.at(-1)?.loaded, total);
+    assert.equal(events.at(-1)?.percent, 100);
+  } finally { globalThis.fetch = oldFetch; globalThis.localStorage = oldStorage; }
+});

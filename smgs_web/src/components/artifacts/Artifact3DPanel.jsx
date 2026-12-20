@@ -72,6 +72,7 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
   const [processedPhotoCount, setProcessedPhotoCount] = useState(0);
   const [manualShowProcessing, setManualShowProcessing] = useState(false);
   const [uploading, setUploading] = useState(false), [needsJobCheck, setNeedsJobCheck] = useState(false);
+  const [previewLoad, setPreviewLoad] = useState({ active: false, percent: null, loaded: 0, total: 0 });
   const [isDragging, setIsDragging] = useState(false), [readingDrop, setReadingDrop] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showSketchfab, setShowSketchfab] = useState(false);
@@ -134,8 +135,38 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
     setFiles(prev => [...prev.filter(file => /\.(png|jpe?g)$/i.test(file.name)), ...picked]);
     setMode('auto');
   };
-  const action = useRef(null), selection = useRef(0), viewer = useRef(null);
+  const action = useRef(null), previewRequest = useRef(null), prefetchedJobId = useRef(null), selection = useRef(0), viewer = useRef(null);
   const [viewerError, setViewerError] = useState('');
+
+  const loadScanPreview = async (scanJobId, { silent = false } = {}) => {
+    if (!scanJobId) return;
+    previewRequest.current?.abort();
+    const controller = new AbortController();
+    previewRequest.current = controller;
+    prefetchedJobId.current = scanJobId;
+    if (!silent) setError('');
+    setPreviewLoad({ active: true, percent: null, loaded: 0, total: 0 });
+    try {
+      const blob = await getScanModel(artifactId, scanJobId, controller.signal, p => {
+        if (!controller.signal.aborted) setPreviewLoad({ active: true, ...p });
+      });
+      if (controller.signal.aborted) return;
+      setViewerError('');
+      setDraft({ url: URL.createObjectURL(blob), source: 'scan', jobId: scanJobId });
+      setMessage('Bản AI mới dựng đã sẵn sàng ở khung 3D bên trái. Kiểm tra hình dáng và texture trước khi lưu.');
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      prefetchedJobId.current = null;
+      if (!silent) setError(e.message || 'Không tải được bản xem thử 3D.');
+    } finally {
+      if (previewRequest.current === controller) {
+        previewRequest.current = null;
+        setPreviewLoad({ active: false, percent: null, loaded: 0, total: 0 });
+      }
+    }
+  };
+  const loadScanPreviewRef = useRef(loadScanPreview);
+  useEffect(() => { loadScanPreviewRef.current = loadScanPreview; });
 
   useEffect(() => {
     if (model) {
@@ -162,7 +193,7 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
     };
   }, [draft?.url, savedUrl]);
 
-  useEffect(() => () => action.current?.abort(), []);
+  useEffect(() => () => { action.current?.abort(); previewRequest.current?.abort(); }, []);
   useEffect(() => () => { if (draft?.url) URL.revokeObjectURL(draft.url); }, [draft]);
 
   useEffect(() => {
@@ -209,6 +240,9 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
           const first = rows[0] || null;
           setJob(first);
           if (first?.imageCount) setProcessedPhotoCount(first.imageCount);
+          if (first?.status === 'REVIEW_REQUIRED' && first.scanJobId && prefetchedJobId.current !== first.scanJobId) {
+            loadScanPreviewRef.current(first.scanJobId, { silent: true });
+          }
         }
       })
       .catch(e => {
@@ -228,6 +262,9 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
           setJob(next);
           setJobError('');
           if (next?.imageCount) setProcessedPhotoCount(next.imageCount);
+          if (next?.status === 'REVIEW_REQUIRED' && next.scanJobId && prefetchedJobId.current !== next.scanJobId) {
+            loadScanPreviewRef.current(next.scanJobId, { silent: true });
+          }
         }
       } catch (e) {
         if (!controller.signal.aborted) setJobError(e.message);
@@ -271,13 +308,15 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
     }
   }
 
-  const viewScan = () =>
-    perform(async signal => {
-      const blob = await getScanModel(artifactId, job.scanJobId, signal);
-      setViewerError('');
-      setDraft({ url: URL.createObjectURL(blob), source: 'scan', jobId: job.scanJobId });
-      setMessage('Bản AI mới dựng. Kiểm tra hình dáng và texture trước khi lưu.');
-    });
+  const viewScan = () => {
+    if (!job?.scanJobId) return;
+    if (draft?.jobId === job.scanJobId) {
+      setMessage('Bản xem thử đã sẵn sàng ở khung 3D bên trái. Kéo để xoay 360° kiểm tra trước khi lưu.');
+      return;
+    }
+    if (previewLoad.active) return;
+    loadScanPreview(job.scanJobId, { silent: false });
+  };
 
   const start = () =>
     perform(async signal => {
@@ -296,6 +335,8 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
         setNeedsJobCheck(false);
         setJobError('');
         setFiles([]);
+        previewRequest.current?.abort();
+        prefetchedJobId.current = null;
         setDraft(null);
         setMessage(recovered ? 'Đã tìm thấy tác vụ trên máy chủ; tiếp tục theo dõi, không gửi lại bộ ảnh.' : 'Đã nhận bộ ảnh. Dựng 3D có thể mất 15–20 phút hoặc lâu hơn tùy bộ ảnh; bạn có thể đóng trang rồi quay lại xem tiến độ.');
       } finally { setUploading(false); }
@@ -355,6 +396,8 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
 
   const discard = () =>
     perform(async () => {
+      previewRequest.current?.abort();
+      prefetchedJobId.current = null;
       await discardScanModel(artifactId, job.scanJobId);
       if (draft?.jobId === job.scanJobId) setDraft(null);
       setJob(null);
@@ -560,6 +603,49 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
                 <p style={{ fontSize: '0.75rem', marginTop: '4px', maxWidth: '200px' }}>
                   {isScanning ? 'AI đang tạo mô hình 3D từ ảnh...' : 'Tải file .glb hoặc sử dụng AI để dựng 3D từ ảnh chụp'}
                 </p>
+              </div>
+            )}
+            {previewLoad.active && (
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  zIndex: 5,
+                  background: 'rgba(17, 21, 26, 0.84)',
+                  backdropFilter: 'blur(3px)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '20px',
+                  color: '#F8FAFC',
+                  textAlign: 'center',
+                  gap: '8px'
+                }}
+              >
+                <RefreshCw size={24} className="spin" color="var(--color-gold-400, #E0C097)" />
+                <strong style={{ fontSize: '0.84rem' }}>
+                  Đang tải bản xem thử 3D{previewLoad.percent != null ? ` · ${previewLoad.percent}%` : '…'}
+                </strong>
+                <span style={{ fontSize: '0.73rem', color: '#CBD5E1' }}>
+                  {previewLoad.total > 0
+                    ? `${formatDatasetBytes(previewLoad.loaded)} / ${formatDatasetBytes(previewLoad.total)}`
+                    : previewLoad.loaded > 0
+                      ? `Đã tải ${formatDatasetBytes(previewLoad.loaded)}…`
+                      : 'Đang kết nối máy chủ 3D…'}
+                </span>
+                <div style={{ width: '160px', height: '5px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', overflow: 'hidden', marginTop: '2px' }}>
+                  <div
+                    style={{
+                      height: '100%',
+                      width: previewLoad.percent != null ? `${previewLoad.percent}%` : '35%',
+                      background: 'var(--color-gold-400, #E0C097)',
+                      transition: 'width 0.15s ease'
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -809,11 +895,24 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={busy}
+                      disabled={busy || previewLoad.active}
                       onClick={viewScan}
                       style={{ background: 'var(--color-burgundy-900)', border: 'none', color: '#fff', gap: '6px' }}
                     >
-                      <Eye size={15} /> Xem kết quả 3D
+                      {previewLoad.active ? (
+                        <>
+                          <RefreshCw size={14} className="spin" />
+                          Đang tải 3D{previewLoad.percent != null ? ` (${previewLoad.percent}%)` : '…'}
+                        </>
+                      ) : draft?.jobId === job?.scanJobId ? (
+                        <>
+                          <Check size={14} /> Đang hiển thị bản 3D
+                        </>
+                      ) : (
+                        <>
+                          <Eye size={15} /> Xem kết quả 3D
+                        </>
+                      )}
                     </button>
                   )}
 

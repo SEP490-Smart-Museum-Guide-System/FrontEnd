@@ -35,17 +35,43 @@ export function uploadMedia(path, form, onProgress = () => {}, signal, { timeout
   });
 }
 
-export async function mediaApi(path, { method = 'GET', body, blob = false, signal } = {}) {
+export async function mediaApi(path, { method = 'GET', body, blob = false, signal, onProgress, direct = false } = {}) {
   const headers = { Authorization: `Bearer ${getAuthToken()}` };
   let payload = undefined;
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = typeof body === 'string' ? body : JSON.stringify(body);
   }
+  const targetBase = direct ? uploadBase : base;
   let response;
-  try { response = await fetch(`${base}/${path}`, { method, signal, headers, body: payload }); }
+  try { response = await fetch(`${targetBase}/${path}`, { method, signal, headers, body: payload }); }
   catch (cause) { throw networkError(cause, signal); }
-  if (response.ok && blob) return response.blob();
+  if (response.ok && blob) {
+    if (typeof onProgress === 'function' && response.body && typeof response.body.getReader === 'function') {
+      const total = Number(response.headers.get('content-length') || 0);
+      const reader = response.body.getReader();
+      const chunks = [];
+      let loaded = 0;
+      onProgress({ loaded: 0, total, percent: total > 0 ? 0 : null });
+      while (true) {
+        let step;
+        try { step = await reader.read(); }
+        catch (cause) { throw networkError(cause, signal); }
+        if (step.done) break;
+        if (step.value) {
+          chunks.push(step.value);
+          loaded += step.value.byteLength;
+          onProgress({
+            loaded,
+            total,
+            percent: total > 0 ? Math.min(100, Math.round((loaded * 100) / total)) : null
+          });
+        }
+      }
+      return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+    }
+    return response.blob();
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok) { const error = new Error(apiErrorMessage(result, response.status)); error.status = response.status; throw error; }
   return result?.data;

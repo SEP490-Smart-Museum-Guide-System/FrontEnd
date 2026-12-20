@@ -4,7 +4,7 @@ import { mediaApi, uploadMedia, validateMediaFile } from './mediaApi.js';
 export const scanPath = (artifactId, jobId = '') => `artifacts/${artifactId}/scans${jobId ? '/' + encodeURIComponent(jobId) : ''}`;
 export const getScanJobs = (id, signal) => backend(scanPath(id), { signal });
 export const getScanJob = (id, job, signal) => backend(scanPath(id, job), { signal });
-export const getScanModel = (id, job, signal) => mediaApi(scanPath(id, job) + '/model', { blob: true, signal });
+export const getScanModel = (id, job, signal, onProgress) => mediaApi(scanPath(id, job) + '/model', { blob: true, signal, onProgress, direct: true });
 export const saveScanModel = (id, job) => backend(scanPath(id, job) + '/save', { method: 'POST', timeoutMs: 180000 });
 export const discardScanModel = (id, job) => backend(scanPath(id, job) + '/discard', { method: 'POST' });
 export const cancelScanJob = (id, job) => backend(scanPath(id, job) + '/cancel', { method: 'POST', timeoutMs: 30000 });
