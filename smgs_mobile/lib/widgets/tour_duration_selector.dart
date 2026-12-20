@@ -175,20 +175,35 @@ class TourDurationSelector extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      l10n.isEn ? '15 min' : '15 phút',
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 11,
-                        color: AppColors.secondaryText.withValues(alpha: 0.8),
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          l10n.isEn ? '15 min' : '15 phút',
+                          maxLines: 1,
+                          style: AppTextStyles.caption.copyWith(
+                            fontSize: 11,
+                            color: AppColors.secondaryText.withValues(alpha: 0.8),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ),
                     ),
-                    Text(
-                      l10n.isEn ? '3 hrs' : '180 phút',
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 11,
-                        color: AppColors.secondaryText.withValues(alpha: 0.8),
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          l10n.isEn ? '3 hrs' : '180 phút',
+                          maxLines: 1,
+                          style: AppTextStyles.caption.copyWith(
+                            fontSize: 11,
+                            color: AppColors.secondaryText.withValues(alpha: 0.8),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ),
                     ),
                   ],

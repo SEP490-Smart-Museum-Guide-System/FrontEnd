@@ -2461,11 +2461,13 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(
-                  l10n.isEn ? 'Loading museum themes…' : 'Đang tải chủ đề của bảo tàng…',
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.secondaryText,
-                    fontSize: 12.5,
+                Expanded(
+                  child: Text(
+                    l10n.isEn ? 'Loading museum themes…' : 'Đang tải chủ đề của bảo tàng…',
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.secondaryText,
+                      fontSize: 12.5,
+                    ),
                   ),
                 ),
               ],
