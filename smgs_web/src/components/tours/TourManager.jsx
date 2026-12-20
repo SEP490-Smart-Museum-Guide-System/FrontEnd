@@ -928,9 +928,13 @@ export default function TourManager() {
                                 className="btn btn-secondary btn-sm"
                                 style={{ flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}
                                 disabled={isTourBusy || isArchivedTour}
-                                onClick={() => openTourEditor(tour)}
+                                onClick={() => openTourEditor(tour, draftVersion ? null : copySourceVersion)}
                               >
-                                {latestRejectedVersion ? 'Hiệu đính lại' : (hasSubmittedVersion && !draftVersion ? 'Đang chờ duyệt' : 'Chỉnh sửa')}
+                                {latestRejectedVersion
+                                  ? 'Hiệu đính lại'
+                                  : (hasSubmittedVersion && !draftVersion
+                                    ? 'Đang chờ duyệt'
+                                    : (draftVersion ? 'Chỉnh sửa' : 'Tạo bản mới'))}
                               </button>
                             )}
                             <button
@@ -941,18 +945,7 @@ export default function TourManager() {
                             >
                               <Eye size={13} /> Lịch sử
                             </button>
-                            {canAuthorTour && !hasSubmittedVersion && !isArchivedTour && (
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-                                disabled={isTourBusy}
-                                onClick={() => openTourEditor(tour, draftVersion ? null : copySourceVersion)}
-                              >
-                                {draftVersion ? <Pencil size={13} /> : <Copy size={13} />} {draftVersion ? 'Mở bản nháp' : 'Tạo bản nháp mới'}
-                              </button>
-                            )}
-                            {canAuthorTour && draftVersion && (
+                            {canAuthorTour && !isArchivedTour && draftVersion && (
                               <button
                                 type="button"
                                 className="btn btn-primary btn-sm"
@@ -970,7 +963,7 @@ export default function TourManager() {
                                 <Send size={13} /> {isTourBusy ? 'Đang xử lý…' : 'Gửi duyệt'}
                               </button>
                             )}
-                            {canAuthorTour && draftVersion && (tour.versions || []).length > 1 && (
+                            {canAuthorTour && !isArchivedTour && draftVersion && (tour.versions || []).length > 1 && (
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
@@ -990,7 +983,7 @@ export default function TourManager() {
                                 <Trash2 size={13} /> Hủy bản nháp (v{draftVersion.versionNo})
                               </button>
                             )}
-                            {!isArchivedTour && (isManualPaused || unavailableStops === 0) && (
+                            {!isArchivedTour && (isManualPaused || (!!liveApprovedVersion && unavailableStops === 0)) && (
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
