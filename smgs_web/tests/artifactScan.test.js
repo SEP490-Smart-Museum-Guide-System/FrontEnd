@@ -11,6 +11,7 @@ test('quality options and explicit natural capture order reach multipart upload 
   assert.deepEqual(dataset.images.map(f => f.name), ['1.png', '2.png', '3.png', '10.png', '11.png']);
   assert.deepEqual(prepareScanDataset(input).images.map(f => f.name), input.map(f => f.name));
   assert.equal(prepareScanDataset(input).quality, 'balanced');
+  assert.equal(prepareScanDataset(input, 'photos', { quality: 'fast', captureOrder: 'ordered' }).quality, 'fast');
   assert.throws(() => prepareScanDataset(input, 'photos', { quality: 'invalid' }), /không hợp lệ/);
   const before = { xhr: globalThis.XMLHttpRequest, storage: globalThis.localStorage };
   t.after(() => { globalThis.XMLHttpRequest = before.xhr; globalThis.localStorage = before.storage; });

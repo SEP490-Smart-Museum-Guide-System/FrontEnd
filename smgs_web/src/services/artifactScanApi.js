@@ -84,7 +84,7 @@ export async function readDroppedScanEntries(dataTransfer) {
 }
 
 export function prepareScanDataset(files, mode = 'auto', { quality = 'balanced', captureOrder = 'unordered' } = {}) {
-  if (!['balanced', 'detailed', 'preview'].includes(quality) || !['unordered', 'ordered'].includes(captureOrder)) throw new Error('Chất lượng hoặc thứ tự ảnh không hợp lệ.');
+  if (!['balanced', 'detailed', 'fast', 'preview'].includes(quality) || !['unordered', 'ordered'].includes(captureOrder)) throw new Error('Chất lượng hoặc thứ tự ảnh không hợp lệ.');
   const entries = Array.from(files || []);
   const path = f => (f.webkitRelativePath || f.relativePath || f.name).replaceAll('\\', '/');
   const imageFolders = new Set(entries.filter(f => /(^|\/)images\/[^/]+\.(png|jpe?g)$/i.test(path(f))).map(f => path(f).slice(0, path(f).lastIndexOf('/'))));

@@ -1043,12 +1043,19 @@ export default function Artifact3DPanel({ artifactId, name, canManage = false, o
                   <label style={{ fontSize: '0.8rem', display: 'grid', gap: 6 }}>
                     Chất lượng dựng 3D
                     <select className="form-select form-select-sm" value={quality} onChange={e => setQuality(e.target.value)} disabled={busy || running(job?.status)}>
-                      <option value="balanced">Cân bằng — ưu tiên thời gian</option>
+                      <option value="balanced">Cân bằng — bản chuẩn hiện tại</option>
+                      <option value="fast">Nhanh (thử nghiệm) — lọc đều 60 ảnh (~2–4 phút)</option>
                       <option value="detailed">Chi tiết cao — xử lý lâu hơn</option>
                       <option value="preview">Bản nháp nhanh — ít chi tiết</option>
                     </select>
                     <span style={{ color: 'var(--color-charcoal-500)', lineHeight: 1.5 }}>
-                      {quality === 'balanced' ? 'Giảm độ phân giải tính độ sâu, giữ bước tinh chỉnh bề mặt và texture 4K.' : quality === 'preview' ? 'Giảm thêm độ phân giải, bỏ bước tinh chỉnh bề mặt, texture tối đa 2K. Dùng để kiểm tra góc chụp trước.' : 'Tính độ sâu ở độ phân giải gốc của pipeline, giữ đầy đủ bước tinh chỉnh và texture 4K.'}
+                      {quality === 'fast'
+                        ? 'Giữ nguyên bản gốc đã tải lên, tự chọn đều tối đa 60 góc quanh hiện vật, mở tối đa luồng CPU, bỏ bước tinh chỉnh lưới chậm và xuất texture 2K. Không ưng chỉ cần đổi lại “Cân bằng” hoặc “Chi tiết cao”.'
+                        : quality === 'balanced'
+                          ? 'Giảm độ phân giải tính độ sâu, giữ bước tinh chỉnh bề mặt và texture 4K (giữ nguyên toàn bộ bộ ảnh).'
+                          : quality === 'preview'
+                            ? 'Giảm thêm độ phân giải, bỏ bước tinh chỉnh bề mặt, texture tối đa 2K. Dùng để kiểm tra góc chụp trước.'
+                            : 'Tính độ sâu ở độ phân giải gốc của pipeline, giữ đầy đủ bước tinh chỉnh và texture 4K.'}
                     </span>
                   </label>
                   <label style={{ fontSize: '0.8rem', display: 'flex', gap: 8, alignItems: 'flex-start', lineHeight: 1.5 }}>
