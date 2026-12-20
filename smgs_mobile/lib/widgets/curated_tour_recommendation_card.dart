@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../core/localization/app_localizations.dart';
 import '../core/network/api_config.dart';
+import 'heritage_wave.dart';
 import 'museum_ui.dart';
 
 /// Editorial museum card presenting curated tour recommendations (and fallback
@@ -177,12 +178,15 @@ class CuratedTourRecommendationCard extends StatelessWidget {
   Widget _buildSectionEyebrow(AppLocalizations l10n, {required bool hasMatch}) {
     return Row(
       children: [
-        const Icon(
-          Icons.auto_awesome_rounded,
-          size: 15,
-          color: AppColors.mutedGold,
+        Container(
+          width: 18,
+          height: 1.8,
+          decoration: BoxDecoration(
+            color: AppColors.mutedGold,
+            borderRadius: BorderRadius.circular(999),
+          ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
             hasMatch
@@ -313,9 +317,9 @@ class CuratedTourRecommendationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Compact Editorial Cover Header
+          // Compact Editorial Cover Header with Subtle Wave Cutout
           SizedBox(
-            height: 118,
+            height: 124,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -326,12 +330,12 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                         excludeFromSemantics: true,
                         errorBuilder: (_, _, _) => const HeritageArt(
                           kind: 'artifact_1',
-                          height: 118,
+                          height: 124,
                         ),
                       )
                     : const HeritageArt(
                         kind: 'artifact_1',
-                        height: 118,
+                        height: 124,
                       ),
                 // Soft museum scrim so overlaid badges stay crisp on any photo
                 DecoratedBox(
@@ -342,7 +346,7 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                       colors: [
                         const Color(0xFF170F0D).withValues(alpha: 0.44),
                         Colors.transparent,
-                        const Color(0xFF170F0D).withValues(alpha: 0.24),
+                        const Color(0xFF170F0D).withValues(alpha: 0.22),
                       ],
                       stops: const [0.0, 0.5, 1.0],
                     ),
@@ -409,13 +413,27 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: -1,
+                  child: IgnorePointer(
+                    child: HeritageWaveDivider(
+                      topColor: Colors.transparent,
+                      bottomColor: Colors.white,
+                      height: 16,
+                      showSecondaryRipple: false,
+                      showGoldHairline: true,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
 
           // Compact Refined Body
           Padding(
-            padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
+            padding: const EdgeInsets.fromLTRB(15, 8, 15, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1201,10 +1219,18 @@ class _PrimaryRouteCta extends StatelessWidget {
       constraints: BoxConstraints(minHeight: height),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
+        gradient: enabled
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF7B3333), Color(0xFF5D2323)],
+              )
+            : null,
+        color: enabled ? null : AppColors.deepBurgundy.withValues(alpha: 0.4),
         boxShadow: enabled
             ? [
                 BoxShadow(
-                  color: AppColors.deepBurgundy.withValues(alpha: 0.22),
+                  color: AppColors.deepBurgundy.withValues(alpha: 0.24),
                   blurRadius: 14,
                   offset: const Offset(0, 5),
                 ),
@@ -1214,7 +1240,8 @@ class _PrimaryRouteCta extends StatelessWidget {
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
           minimumSize: Size(double.infinity, height),
-          backgroundColor: AppColors.deepBurgundy,
+          backgroundColor: Colors.transparent,
+          shadowColor: Colors.transparent,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),

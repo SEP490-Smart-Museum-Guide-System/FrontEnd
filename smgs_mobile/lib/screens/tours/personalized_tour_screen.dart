@@ -15,6 +15,7 @@ import '../../services/personalized_tour_api.dart';
 import '../../services/visitor_experience_api.dart';
 import '../../widgets/backend_panel.dart';
 import '../../widgets/curated_tour_recommendation_card.dart';
+import '../../widgets/heritage_wave.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/tour_duration_selector.dart';
 import '../../widgets/tour_pass_gate.dart';
@@ -1181,15 +1182,10 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           museumId,
           isActiveVisit: true,
         ),
-        Transform.translate(
-          offset: const Offset(0, -24),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            ),
-            padding: const EdgeInsets.only(top: 22),
-            child: Column(
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
@@ -1592,7 +1588,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               ],
             ),
           ),
-        ),
       ],
     );
   }
@@ -1931,7 +1926,24 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                     },
                   ),
                 ],
+                const SizedBox(height: 12),
               ],
+            ),
+          ),
+          // Sculptural silk wave transition from dark museum hero into gallery white
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: -1,
+            child: IgnorePointer(
+              child: HeritageWaveDivider(
+                topColor: Colors.transparent,
+                bottomColor: Colors.white,
+                height: 32,
+                showSecondaryRipple: true,
+                secondaryRippleColor: Colors.white.withValues(alpha: 0.22),
+                showGoldHairline: true,
+              ),
             ),
           ),
         ],
@@ -1959,114 +1971,150 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // LAYER 1: FULL-BLEED ARCHITECTURAL MUSEUM HERO
+        // LAYER 1: FULL-BLEED ARCHITECTURAL MUSEUM HERO WITH WAVE CREST
         _buildEditorialHero(context, l10n, id),
 
-        // LAYER 2+: CURVED GALLERY SHEET RISING ORGANICALLY OVER HERO
-        Transform.translate(
-          offset: const Offset(0, -24),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 18,
-                  offset: const Offset(0, -4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (id == null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 4),
-                    child: Notice(
-                      l10n.isEn
-                          ? 'No museum selected. Please reload catalog or contact staff.'
-                          : 'Chưa có bảo tàng. Hãy tải lại danh mục hoặc liên hệ nhân viên.',
-                    ),
-                  ),
-
-                // LAYER 2: SPOTLIGHT EXHIBITION CAROUSEL (PURE GALLERY WHITE)
-                if (id != null) ...[
-                  const SizedBox(height: 24),
-                  _buildOfficialToursCarousel(context, l10n, id, isPreviewForNextVisit: false),
-                  const SizedBox(height: 24),
-                ] else
-                  const SizedBox(height: 20),
-
-                // LAYER 3: FULL-BLEED WARM LIMESTONE PERSONALIZATION SECTION
-                Container(
-                  width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF6F2EB),
-                    border: Border(
-                      top: BorderSide(color: Color(0xFFE9E0D3)),
-                      bottom: BorderSide(color: Color(0xFFE9E0D3)),
-                    ),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(20, 26, 20, 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        l10n.isEn ? 'Design your route' : 'Thiết kế lộ trình riêng',
-                        style: AppTextStyles.sectionTitle.copyWith(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.darkBrown,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.isEn
-                            ? 'Choose your time and interests for a curated or AI itinerary'
-                            : 'Chọn thời gian và chủ đề để nhận tuyến phù hợp hoặc tạo lộ trình AI',
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.secondaryText,
-                          fontSize: 13,
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      _buildTimeSelector(l10n),
-                      const SizedBox(height: 22),
-                      _buildTopicSelector(l10n, chips),
-
-                      if (_validationError != null) ...[
-                        const SizedBox(height: 14),
-                        Notice(_validationError!),
-                      ],
-                      if (_curatedError != null) ...[
-                        const SizedBox(height: 14),
-                        Notice(_curatedError!),
-                      ],
-                      if (_error != null) ...[
-                        const SizedBox(height: 14),
-                        Notice(_error!),
-                      ],
-                      const SizedBox(height: 22),
-
-                      // TẦNG 3: KẾT QUẢ GỢI Ý HOẶC 2 NÚT HÀNH ĐỘNG
-                      if (_curatedRecommendation != null)
-                        _buildCuratedResultCard(context, l10n, id)
-                      else
-                        _buildActionButtons(l10n, id),
-                    ],
-                  ),
-                ),
-
-                // LAYER 4: SERENE GALLERY FOOTER — SAVED ROUTES
+        // LAYER 2+: GALLERY WHITE CANVAS FLOWING SEAMLESSLY FROM WAVE
+        Container(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (id == null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                  child: _buildSavedRoutesSection(context, l10n),
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                  child: Notice(
+                    l10n.isEn
+                        ? 'No museum selected. Please reload catalog or contact staff.'
+                        : 'Chưa có bảo tàng. Hãy tải lại danh mục hoặc liên hệ nhân viên.',
+                  ),
                 ),
-              ],
-            ),
+
+              // LAYER 2: SPOTLIGHT EXHIBITION CAROUSEL (PURE GALLERY WHITE)
+              if (id != null) ...[
+                const SizedBox(height: 10),
+                _buildOfficialToursCarousel(context, l10n, id, isPreviewForNextVisit: false),
+                const SizedBox(height: 16),
+              ] else
+                const SizedBox(height: 12),
+
+              // ORGANIC WAVE ENTRY INTO WARM LIMESTONE PERSONALIZATION ZONE
+              const HeritageWaveDivider(
+                topColor: Colors.white,
+                bottomColor: Color(0xFFF6F2EB),
+                height: 28,
+                showGoldHairline: true,
+              ),
+
+              // LAYER 3: FULL-BLEED WARM LIMESTONE PERSONALIZATION SECTION
+              Container(
+                width: double.infinity,
+                color: const Color(0xFFF6F2EB),
+                child: Stack(
+                  children: [
+                    const Positioned.fill(
+                      child: HeritageContourBackdrop(opacity: 0.09),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 20,
+                                height: 1.8,
+                                decoration: BoxDecoration(
+                                  color: AppColors.mutedGold,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  l10n.isEn
+                                      ? 'TAILORED ITINERARY'
+                                      : 'CÁ NHÂN HÓA LỘ TRÌNH',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.label.copyWith(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.1,
+                                    color: AppColors.mutedGold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            l10n.isEn ? 'Design your route' : 'Thiết kế lộ trình riêng',
+                            style: AppTextStyles.sectionTitle.copyWith(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.darkBrown,
+                              letterSpacing: -0.35,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.isEn
+                                ? 'Choose your time and interests for a curated or AI itinerary'
+                                : 'Chọn thời gian và chủ đề để nhận tuyến phù hợp hoặc tạo lộ trình AI',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.secondaryText,
+                              fontSize: 13,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          _buildTimeSelector(l10n),
+                          const SizedBox(height: 20),
+                          _buildTopicSelector(l10n, chips),
+
+                          if (_validationError != null) ...[
+                            const SizedBox(height: 14),
+                            Notice(_validationError!),
+                          ],
+                          if (_curatedError != null) ...[
+                            const SizedBox(height: 14),
+                            Notice(_curatedError!),
+                          ],
+                          if (_error != null) ...[
+                            const SizedBox(height: 14),
+                            Notice(_error!),
+                          ],
+                          const SizedBox(height: 20),
+
+                          // TẦNG 3: KẾT QUẢ GỢI Ý HOẶC 2 NÚT HÀNH ĐỘNG
+                          if (_curatedRecommendation != null)
+                            _buildCuratedResultCard(context, l10n, id)
+                          else
+                            _buildActionButtons(l10n, id),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ORGANIC WAVE EXIT INTO WHITE GALLERY FOOTER
+              const HeritageWaveDivider(
+                topColor: Color(0xFFF6F2EB),
+                bottomColor: Colors.white,
+                height: 26,
+                flip: true,
+                showGoldHairline: true,
+              ),
+
+              // LAYER 4: SERENE GALLERY FOOTER — SAVED ROUTES
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: _buildSavedRoutesSection(context, l10n),
+              ),
+            ],
           ),
         ),
       ],
@@ -2102,68 +2150,100 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
+                  Row(
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 1.8,
+                        decoration: BoxDecoration(
+                          color: AppColors.mutedGold,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isPreviewForNextVisit
+                              ? (l10n.isEn ? 'NEXT EXPLORATION' : 'GỢI Ý TIẾP THEO')
+                              : (l10n.isEn ? 'OFFICIAL COLLECTION' : 'BỘ SƯU TẬP CHÍNH THỨC'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.label.copyWith(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.1,
+                            color: AppColors.mutedGold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
                           isPreviewForNextVisit
                               ? (l10n.isEn ? 'More Routes' : 'Lộ trình khác')
                               : (l10n.isEn ? 'Featured Tours' : 'Tuyến nổi bật'),
                           style: AppTextStyles.sectionTitle.copyWith(
-                            fontSize: 21,
+                            fontSize: 22,
                             fontWeight: FontWeight.w500,
                             color: AppColors.darkBrown,
+                            letterSpacing: -0.35,
                           ),
                         ),
-                        if (tours.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            l10n.isEn
-                                ? '${tours.length} official museum ${tours.length == 1 ? 'route' : 'routes'}'
-                                : '${tours.length} tuyến tham quan chính thức của bảo tàng',
-                            style: AppTextStyles.caption.copyWith(
-                              color: AppColors.secondaryText,
-                              fontSize: 12.5,
+                      ),
+                      if (tours.isNotEmpty)
+                        InkWell(
+                          onTap: () => openPage(
+                            context,
+                            PublishedToursScreen(museumId: museumId),
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  l10n.isEn ? 'See all' : 'Xem tất cả',
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: AppColors.deepBurgundy,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: AppColors.deepBurgundy,
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                  if (tours.isNotEmpty)
-                    InkWell(
-                      onTap: () => openPage(
-                        context,
-                        PublishedToursScreen(museumId: museumId),
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              l10n.isEn ? 'See all' : 'Xem tất cả',
-                              style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.deepBurgundy,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                              color: AppColors.deepBurgundy,
-                            ),
-                          ],
-                        ),
+                  if (tours.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      l10n.isEn
+                          ? '${tours.length} official museum ${tours.length == 1 ? 'route' : 'routes'}'
+                          : '${tours.length} tuyến tham quan chính thức của bảo tàng',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.secondaryText,
+                        fontSize: 12.5,
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -2262,6 +2342,12 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           decoration: BoxDecoration(
             color: isSelected ? AppColors.deepBurgundy : Colors.white,
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected
+                  ? AppColors.mutedGold.withValues(alpha: 0.45)
+                  : const Color(0xFFEAE0D3),
+              width: 1,
+            ),
             boxShadow: [
               if (isSelected)
                 BoxShadow(
@@ -2271,7 +2357,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                 )
               else
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
+                  color: Colors.black.withValues(alpha: 0.03),
                   blurRadius: 5,
                   offset: const Offset(0, 1.5),
                 ),
@@ -2566,19 +2652,28 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           height: 52,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
+            gradient: disabled
+                ? null
+                : const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF7B3333), Color(0xFF5D2323)],
+                  ),
+            color: disabled ? AppColors.deepBurgundy.withValues(alpha: 0.4) : null,
             boxShadow: disabled
                 ? null
                 : [
                     BoxShadow(
-                      color: AppColors.deepBurgundy.withValues(alpha: 0.22),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
+                      color: AppColors.deepBurgundy.withValues(alpha: 0.25),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
                     ),
                   ],
           ),
           child: ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.deepBurgundy,
+              backgroundColor: Colors.transparent,
+              shadowColor: Colors.transparent,
               foregroundColor: Colors.white,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -3040,38 +3135,46 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
             ? _formatSavedRouteTitle(rows.first, l10n)
             : '';
 
-        return Material(
-          color: const Color(0xFFF7F3EC),
-          borderRadius: BorderRadius.circular(16),
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE8DFD2)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF211411).withValues(alpha: 0.05),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: isLoading
-                ? null
-                : () => _openAllSavedRoutesSheet(context, l10n, rows),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-              child: Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.04),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: isLoading
+                  ? null
+                  : () => _openAllSavedRoutesSheet(context, l10n, rows),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: VisitorColors.surface1,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.mutedGold.withValues(alpha: 0.32),
                         ),
-                      ],
+                      ),
+                      child: const Icon(
+                        Icons.bookmarks_outlined,
+                        color: AppColors.deepBurgundy,
+                        size: 20,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.bookmarks_outlined,
-                      color: AppColors.deepBurgundy,
-                      size: 20,
-                    ),
-                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -3140,7 +3243,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
               ),
             ),
           ),
-        );
+        ),
+      );
       },
     );
   }
@@ -4850,43 +4954,59 @@ class _FeaturedToursSpotlightState extends State<_FeaturedToursSpotlight> {
                 ),
               ),
             ),
-            // Top bar: Real Optical Frosted Duration Pill
+            // Top bar: Real Optical Frosted Duration Pill + Editorial Plate Index
             Positioned(
               top: 14,
               left: 14,
               right: 14,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.38),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Text(
-                        l10n.isEn
-                            ? '$minutes min · $stopCount stops'
-                            : '$minutes phút · $stopCount trạm',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11,
-                          fontFeatures: [FontFeature.tabularFigures()],
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.38),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            l10n.isEn
+                                ? '$minutes min · $stopCount stops'
+                                : '$minutes phút · $stopCount trạm',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Text(
+                    (index + 1).toString().padLeft(2, '0'),
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.serifFamily,
+                      color: const Color(0xFFE8CA93).withValues(alpha: 0.88),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.8,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ),
             ),
             if (isPausedOrMaint)
