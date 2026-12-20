@@ -654,7 +654,7 @@ export default function TourManager() {
               </div>
               <p style={{ margin: '8px 2px 0', fontSize: '0.78rem', color: '#7A6860', lineHeight: 1.45 }}>
                 {{
-                  public: 'Các tuyến đang mở và hiển thị cho khách tham quan bắt đầu trên ứng dụng di động.',
+                  public: 'Các tuyến đang mở và hiển thị cho khách tham quan.',
                   unpublished: 'Các tuyến chưa có phiên bản công khai (đang là bản nháp, chờ phê duyệt, bị từ chối hoặc đã bị thu hồi).',
                   paused: 'Các tuyến tạm dừng nhận khách mới (do bảo tàng tạm ngưng hoặc có hiện vật bảo trì); khách đang đi vẫn tiếp tục đến hết hành trình.',
                   archived: 'Các tuyến đã đóng và ẩn khỏi ứng dụng khách, vẫn giữ nguyên lịch sử tham quan và số liệu thống kê để đối chiếu (có thể khôi phục khi cần).',
