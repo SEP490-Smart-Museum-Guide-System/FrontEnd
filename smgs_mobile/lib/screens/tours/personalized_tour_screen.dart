@@ -408,7 +408,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       }
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
-      if (msg.contains('đang có lượt tham quan') || msg.contains('409')) {
+      if (msg.contains('đang có lượt tham quan')) {
         try {
           final list = await BackendApi.list('visits/me?status=InProgress');
           final active = list.firstWhere(
@@ -918,8 +918,12 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                       debugPrint('Load progress failed: $e');
                     }
 
+                    final progressTitle = progress?['tourTitle']?.toString().trim() ?? '';
+                    if (progressTitle.isNotEmpty) {
+                      v['_resolvedTourTitle'] = progressTitle;
+                    }
                     final tourId = (progress?['tourId'] ?? v['tourId']) as int?;
-                    if (tourId != null) {
+                    if (tourId != null && progressTitle.isEmpty) {
                       try {
                         final tour = await BackendApi.request('tours/$tourId');
                         if (tour is Map && tour['title'] != null) {
@@ -979,7 +983,8 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     final visitId = visit['id'] as int;
     final museumId = visit['museumId'] as int;
     final museumName = AppServices.catalog.museumName(museumId.toString());
-    final tourTitle = (visit['_resolvedTourTitle'] ?? visit['tourTitle'] ?? '').toString();
+    final tourTitle = (visit['_resolvedTourTitle'] ?? progress?['tourTitle'] ?? visit['tourTitle'] ?? '').toString();
+    final tourVersionNo = (progress?['tourVersionNo'] ?? visit['tourVersionNo']) as num?;
     final isAiTour = visit['personalizedTourId'] != null;
 
     final stops = (progress?['stops'] as List?)?.cast<Map<String, dynamic>>() ?? [];
@@ -1015,18 +1020,22 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     String nextLocation = '';
     if (nextStop != null) {
       final artId = nextStop['artifactId'];
+      final catalogArtifact = AppServices.catalog.artifacts
+          .where((a) => a.id == artId?.toString())
+          .firstOrNull;
       nextArtifactName = (nextStop['artifactName'] ?? nextStop['title'] ?? '').toString();
       if (nextArtifactName.isEmpty) {
-        nextArtifactName = AppServices.catalog.artifacts
-            .where((a) => a.id == artId?.toString())
-            .firstOrNull
-            ?.name ?? (l10n.isEn ? 'Artifact #$artId' : 'Hiện vật #$artId');
+        nextArtifactName = catalogArtifact?.name ??
+            (l10n.isEn ? 'Artifact #$artId' : 'Hiện vật #$artId');
       }
       final room = (nextStop['roomName'] ?? nextStop['zoneName'] ?? '').toString();
       final floor = nextStop['floor'] != null
           ? (l10n.isEn ? 'Floor ${nextStop['floor']}' : 'Tầng ${nextStop['floor']}')
           : '';
       nextLocation = [if (room.isNotEmpty) room, if (floor.isNotEmpty) floor].join(' · ');
+      if (nextLocation.isEmpty && catalogArtifact != null && catalogArtifact.location.trim().isNotEmpty) {
+        nextLocation = catalogArtifact.location.trim();
+      }
     }
 
     final isAllCompleted = effectiveTotal > 0 && visitedCount >= effectiveTotal && visitedCount >= 1;
@@ -1168,6 +1177,27 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                       ),
                     ),
                   ),
+                  if (!isAiTour && tourVersionNo != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.deepBurgundy.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: AppColors.deepBurgundy.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Text(
+                        'v${tourVersionNo.toInt()}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.deepBurgundy,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
 
@@ -1290,7 +1320,32 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                           ),
                         ],
                       )
-                    : Column(
+                    : !hasNextStop
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.build_circle_outlined,
+                                size: 20,
+                                color: Color(0xFFB45309),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  l10n.isEn
+                                      ? 'No remaining active stops are available (all remaining stops are currently under maintenance). Open Journey Progress for details.'
+                                      : 'Hiện không còn trạm dừng khả dụng (các trạm còn lại đang tạm bảo trì). Bạn có thể mở Xem hành trình để kiểm tra hoặc kết thúc lượt đi.',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF92400E),
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -1441,7 +1496,14 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                         setState(() {
                           _museumId = m.id;
                           _topics = [];
+                          _topicsMap = [];
+                          _selected.clear();
+                          _selectedTopicIds.clear();
+                          _curatedRecommendation = null;
+                          _curatedError = null;
+                          _validationError = null;
                           _error = null;
+                          _passRefreshToken++;
                         });
                         final nextSaved = _loadSaved();
                         setState(() => _saved = nextSaved);
@@ -3991,6 +4053,39 @@ class _PersonalizedTourDetailScreenState
               const SizedBox(height: 18),
 
               // 3. Section Heading
+              if ((_plan['notice']?.toString().trim() ?? '').isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                    border: Border.all(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        size: 18,
+                        color: Color(0xFFB45309),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _plan['notice'].toString().trim(),
+                          style: AppTextStyles.caption.copyWith(
+                            color: const Color(0xFF78350F),
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               SectionHeading(l10n.isEn ? 'Itinerary Stations' : 'Lộ trình các trạm dừng'),
               const SizedBox(height: 12),
 
@@ -4002,6 +4097,41 @@ class _PersonalizedTourDetailScreenState
                   child: _buildStationNode(stops[i], i + 1, museumName, l10n),
                 ),
               ],
+
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: VisitorColors.surface1,
+                  borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                  border: Border.all(
+                    color: AppColors.border.withValues(alpha: 0.7),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_outlined,
+                      size: 16,
+                      color: AppColors.secondaryText.withValues(alpha: 0.85),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.isEn
+                            ? 'This AI itinerary is generated strictly from published museum content; visit and walking durations are estimates.'
+                            : 'Lộ trình AI được tổng hợp từ tư liệu đã xuất bản của bảo tàng; thời lượng tham quan và di chuyển mang tính tham khảo.',
+                        style: AppTextStyles.caption.copyWith(
+                          fontSize: 11.5,
+                          color: AppColors.secondaryText,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
               const SizedBox(height: 16),
 

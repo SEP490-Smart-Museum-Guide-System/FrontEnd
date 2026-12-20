@@ -92,9 +92,13 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
           ]);
           final visitMap = Map<String, dynamic>.from(results[0]);
           final progressMap = Map<String, dynamic>.from(results[1]);
+          final progressTitle = progressMap['tourTitle']?.toString().trim() ?? '';
+          if (progressTitle.isNotEmpty) {
+            visitMap['_resolvedTourTitle'] = progressTitle;
+          }
           final tourId = (progressMap['tourId'] ?? visitMap['tourId']) as int?;
           final pinnedVersionId = (progressMap['tourVersionId'] ?? visitMap['tourVersionId']) as int?;
-          if (tourId != null) {
+          if (tourId != null && progressTitle.isEmpty) {
             var resolvedFromSaved = false;
             if (pinnedVersionId != null) {
               try {
@@ -142,7 +146,8 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
               .cast<Map<String, dynamic>>();
           final active = visit['status'] == 'InProgress';
           final museumName = AppServices.catalog.museumName(visit['museumId'].toString());
-          final tourTitle = (visit['_resolvedTourTitle'] ?? visit['tourTitle'] ?? '').toString();
+          final tourTitle = (visit['_resolvedTourTitle'] ?? progress['tourTitle'] ?? visit['tourTitle'] ?? '').toString();
+          final tourVersionNo = (progress['tourVersionNo'] ?? visit['tourVersionNo']) as num?;
           final visitedCount = stops
               .where((s) => s['stopStatus'] == 'visited' || (s['stopStatus'] == null && s['lastVisitedAt'] != null))
               .length;
@@ -250,6 +255,27 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                               ),
                             ),
                           ),
+                          if (tourVersionNo != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.deepBurgundy.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AppColors.deepBurgundy.withValues(alpha: 0.2),
+                                ),
+                              ),
+                              child: Text(
+                                'v${tourVersionNo.toInt()}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.deepBurgundy,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -735,8 +761,8 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                 title: Text(l10n.isEn ? 'Complete this tour?' : 'Hoàn thành chuyến tham quan?'),
                                 content: Text(
                                   l10n.isEn
-                                      ? 'You have explored all stops! Confirm to complete your journey and claim your +30 bonus points and heritage badge.'
-                                      : 'Bạn đã khám phá đủ các điểm dừng! Xác nhận hoàn tất để nhận +30 điểm thưởng hành trình và xét cấp Huy hiệu Di sản.',
+                                      ? 'You have explored all available stops! Confirm to complete your journey, earn tour bonus points (if eligible), and check heritage badge eligibility.'
+                                      : 'Bạn đã khám phá đủ các điểm dừng! Xác nhận hoàn tất để ghi nhận hoàn thành hành trình, cộng điểm thưởng (nếu đủ điều kiện) và xét cấp Huy hiệu Di sản.',
                                 ),
                                 actions: [
                                   TextButton(

@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/localization/app_localizations.dart';
+import '../../models/notification_item.dart';
 import '../../services/app_preferences.dart';
+import '../../services/notification_controller.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../widgets/tour_duration_selector.dart';
@@ -972,6 +975,45 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
                                         ),
                                       ],
                                     ),
+                                    ...() {
+                                      final verStatus = (item['versionStatus'] ?? '').toString().toLowerCase();
+                                      final opStatus = (item['tourOperationalStatus'] ?? 'active').toString().toLowerCase();
+                                      final unavailCount = (item['unavailableStopCount'] as num?)?.toInt() ?? 0;
+                                      String? warnLabel;
+                                      if (verStatus == 'withdrawn') {
+                                        warnLabel = l10n.isEn ? 'Version withdrawn' : 'Phiên bản đã thu hồi';
+                                      } else if (opStatus == 'archived') {
+                                        warnLabel = l10n.isEn ? 'Tour archived' : 'Tuyến đã lưu trữ';
+                                      } else if (opStatus == 'paused') {
+                                        warnLabel = l10n.isEn ? 'Temporarily paused' : 'Đang tạm ngưng';
+                                      } else if (unavailCount > 0) {
+                                        warnLabel = l10n.isEn
+                                            ? '$unavailCount stop(s) in maintenance'
+                                            : '$unavailCount trạm đang bảo trì';
+                                      }
+                                      if (warnLabel == null) return const <Widget>[];
+                                      return <Widget>[
+                                        const SizedBox(height: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFFFBEB),
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            warnLabel,
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFF92400E),
+                                            ),
+                                          ),
+                                        ),
+                                      ];
+                                    }(),
                                   ],
                                 ),
                               ),
@@ -1029,6 +1071,8 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   bool _isDescriptionExpanded = false;
   int? _matchingActiveVisitId;
   int _passRefreshToken = 0;
+  int _liveRefreshKey = 0;
+  StreamSubscription<NotificationItem>? _notifSub;
 
   Future<void> _saveRouteOnly(Map<String, dynamic> tour) async {
     if (_savingRoute) return;
@@ -1090,6 +1134,20 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   void initState() {
     super.initState();
     _checkActiveVisit();
+    _notifSub = NotificationController.instance.onNewNotification.listen((item) {
+      if (!mounted) return;
+      if (item.type == 'TOUR_ARTIFACT_MAINTENANCE' ||
+          item.type == 'TOUR_WITHDRAWN') {
+        _checkActiveVisit();
+        setState(() => _liveRefreshKey++);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _checkActiveVisit() async {
@@ -1586,9 +1644,26 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return BackendPanel(
-      resourceKey: 'tour:${l10n.locale.languageCode}:${widget.tourId}:${widget.savedRoute?['tourVersionId'] ?? 'latest'}',
+      resourceKey: 'tour:${l10n.locale.languageCode}:${widget.tourId}:${widget.savedRoute?['tourVersionId'] ?? 'latest'}:$_liveRefreshKey',
       load: () async {
-        final res = await BackendApi.request('tours/${widget.tourId}');
+        dynamic res;
+        try {
+          res = await BackendApi.request('tours/${widget.tourId}');
+        } catch (e) {
+          if (widget.savedRoute == null) rethrow;
+          res = <String, dynamic>{
+            'id': widget.tourId,
+            'museumId': widget.savedRoute!['museumId'],
+            'title': widget.savedRoute!['title'] ?? '',
+            'description': widget.savedRoute!['description'] ?? '',
+            'estimatedMinutes': widget.savedRoute!['estimatedMinutes'] ??
+                widget.savedRoute!['availableMinutes'] ??
+                60,
+            'operationalStatus': widget.savedRoute!['tourOperationalStatus'] ?? 'active',
+            'items': const <dynamic>[],
+            '_tourUnavailable': true,
+          };
+        }
         final rawItems = (res is Map ? res['items'] as List? : null) ?? const [];
         await AppServices.ensureArtifactsLoaded([
           for (final it in rawItems)
@@ -1668,7 +1743,10 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         }
         final museumName =
             AppServices.catalog.museumName(tour['museumId'].toString());
-        final operationalStatus = (rawTour['operationalStatus'] ?? 'active').toString().toLowerCase();
+        final operationalStatus = (rawTour['operationalStatus'] ?? saved?['tourOperationalStatus'] ?? 'active').toString().toLowerCase();
+        final savedVersionStatus = (saved?['versionStatus'] ?? '').toString().toLowerCase();
+        final isSavedWithdrawnOrUnavailable = saved != null &&
+            (savedVersionStatus == 'withdrawn' || rawTour['_tourUnavailable'] == true);
         final rawUnavailableCount = (rawTour['unavailableStopCount'] as num?)?.toInt() ?? 0;
         final itemUnavailableCount = items.where((it) => it['isAvailable'] == false).length;
         final effectiveUnavailableCount = saved != null
@@ -1678,7 +1756,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         final isArchived = operationalStatus == 'archived';
         final hasMaintenanceBlock = effectiveUnavailableCount > 0;
         final isBlockedForNewStart = _matchingActiveVisitId == null &&
-            (isPaused || isArchived || hasMaintenanceBlock);
+            (isPaused || isArchived || hasMaintenanceBlock || isSavedWithdrawnOrUnavailable);
         String heroCoverUrl = '';
         for (final it in items) {
           final idStr = it['artifactId']?.toString() ?? '';
@@ -1835,7 +1913,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       Notice(_error!),
                     const SizedBox(height: 12),
                   ],
-                  if (isPaused || isArchived || hasMaintenanceBlock) ...[
+                  if (isPaused || isArchived || hasMaintenanceBlock || isSavedWithdrawnOrUnavailable) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -1848,9 +1926,11 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
-                            Icons.build_circle_outlined,
-                            color: Color(0xFFB45309),
+                          Icon(
+                            isSavedWithdrawnOrUnavailable
+                                ? Icons.history_toggle_off_rounded
+                                : Icons.build_circle_outlined,
+                            color: const Color(0xFFB45309),
                             size: 20,
                           ),
                           const SizedBox(width: 10),
@@ -1859,13 +1939,15 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  isArchived
-                                      ? (l10n.isEn ? 'Tour Archived' : 'Tuyến tham quan đã lưu trữ')
-                                      : isPaused
-                                          ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng nhận khách')
-                                          : (l10n.isEn
-                                              ? 'Maintenance Notice ($effectiveUnavailableCount stop(s))'
-                                              : 'Tạm ngưng — Có $effectiveUnavailableCount hiện vật bảo trì'),
+                                  isSavedWithdrawnOrUnavailable
+                                      ? (l10n.isEn ? 'Saved Version Withdrawn' : 'Phiên bản đã lưu đã bị thu hồi')
+                                      : isArchived
+                                          ? (l10n.isEn ? 'Tour Archived' : 'Tuyến tham quan đã lưu trữ')
+                                          : isPaused
+                                              ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng nhận khách')
+                                              : (l10n.isEn
+                                                  ? 'Maintenance Notice ($effectiveUnavailableCount stop(s))'
+                                                  : 'Tạm ngưng — Có $effectiveUnavailableCount hiện vật bảo trì'),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 13.5,
@@ -1874,17 +1956,21 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  isArchived
+                                  isSavedWithdrawnOrUnavailable
                                       ? (l10n.isEn
-                                          ? 'This curated tour has been archived by the museum and no longer accepts new visits.'
-                                          : 'Tuyến tham quan này đã được bảo tàng lưu trữ và không còn mở cho lượt tham quan mới.')
-                                      : isPaused
+                                          ? 'This saved version was withdrawn by the museum and is no longer available for new visits.'
+                                          : 'Phiên bản hành trình bạn đã lưu đã được bảo tàng thu hồi và không còn khả dụng để bắt đầu lượt mới.')
+                                      : isArchived
                                           ? (l10n.isEn
-                                              ? 'This tour is temporarily paused for new visitors. Please choose another tour or check back later.'
-                                              : 'Tuyến này hiện đang tạm ngưng nhận khách mới theo thông báo của bảo tàng. Bạn vui lòng chọn tuyến khác hoặc quay lại sau.')
-                                          : (l10n.isEn
-                                              ? '$effectiveUnavailableCount artifact(s) on this route are currently under maintenance. New visits are paused until restoration is complete.'
-                                              : 'Hiện có $effectiveUnavailableCount hiện vật trong lộ trình đang tạm bảo trì. Tuyến tạm ngưng nhận khách mới cho đến khi hiện vật mở lại.'),
+                                              ? 'This curated tour has been archived by the museum and no longer accepts new visits.'
+                                              : 'Tuyến tham quan này đã được bảo tàng lưu trữ và không còn mở cho lượt tham quan mới.')
+                                          : isPaused
+                                              ? (l10n.isEn
+                                                  ? 'This tour is temporarily paused for new visitors. Please choose another tour or check back later.'
+                                                  : 'Tuyến này hiện đang tạm ngưng nhận khách mới theo thông báo của bảo tàng. Bạn vui lòng chọn tuyến khác hoặc quay lại sau.')
+                                              : (l10n.isEn
+                                                  ? '$effectiveUnavailableCount artifact(s) on this route are currently under maintenance. New visits are paused until restoration is complete.'
+                                                  : 'Hiện có $effectiveUnavailableCount hiện vật trong lộ trình đang tạm bảo trì. Tuyến tạm ngưng nhận khách mới cho đến khi hiện vật mở lại.'),
                                   style: const TextStyle(
                                     fontSize: 12,
                                     height: 1.4,

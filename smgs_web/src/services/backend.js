@@ -72,11 +72,15 @@ export function artifactView(a) {
     shortDesc: '', fullDesc: '', quizzes: [], multilingual: {}, approvedAiContent: [] };
 }
 export function tourView(t) {
+  const nowMs = Date.now();
   const sortedVersions = (t.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
+  const liveApproved = sortedVersions.find(v => v.status === 'approved' && (!v.publicAt || new Date(v.publicAt).getTime() <= nowMs));
+  const scheduledApproved = sortedVersions.find(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() > nowMs);
   const activeVersion =
     sortedVersions.find(v => v.status === 'draft') ||
     sortedVersions.find(v => v.status === 'submitted') ||
-    sortedVersions.find(v => v.status === 'approved') ||
+    liveApproved ||
+    scheduledApproved ||
     sortedVersions[0] ||
     null;
   const sourceItems = (activeVersion?.items?.length ? activeVersion.items : (t.items || []));

@@ -333,6 +333,13 @@ export default function TourManager() {
   };
 
   const openTourEditor = (tour, customSourceVersion = null) => {
+    if ((tour.operationalStatus || 'active') === 'archived') {
+      alertAppDialog(
+        `Tuyến "${tour.title}" đang ở trạng thái Đã lưu trữ. Hãy khôi phục tuyến trước khi tạo hoặc chỉnh sửa bản nháp.`,
+        { title: 'Tuyến đang được lưu trữ' }
+      );
+      return;
+    }
     const sorted = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
     const draftVer = sorted.find(v => v.status === 'draft');
     const submittedVer = sorted.find(v => v.status === 'submitted');
@@ -672,7 +679,18 @@ export default function TourManager() {
                   const sortedVersions = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
                   const draftVersion = sortedVersions.find(v => v.status === 'draft');
                   const submittedVersion = sortedVersions.find(v => v.status === 'submitted');
-                  const approvedVersion = sortedVersions.find(v => v.status === 'approved');
+                  const liveApprovedVersion = sortedVersions.find(v => {
+                    if (v.status !== 'approved') return false;
+                    if (!v.publicAt) return true;
+                    const ms = new Date(v.publicAt).getTime();
+                    return Number.isFinite(ms) && ms <= nowMs;
+                  }) || null;
+                  const scheduledApprovedVersion = sortedVersions.find(v => {
+                    if (v.status !== 'approved' || !v.publicAt) return false;
+                    const ms = new Date(v.publicAt).getTime();
+                    return Number.isFinite(ms) && ms > nowMs;
+                  }) || null;
+                  const approvedVersion = liveApprovedVersion || scheduledApprovedVersion;
                   const latestVersion = sortedVersions[0] || null;
                   const hasSubmittedVersion = !!submittedVersion;
                   const latestRejectedVersion = !draftVersion && !submittedVersion && latestVersion?.status === 'rejected'
@@ -681,14 +699,15 @@ export default function TourManager() {
                   const latestWithdrawnVersion = !draftVersion && !submittedVersion && !approvedVersion && latestVersion?.status === 'withdrawn'
                     ? latestVersion
                     : null;
-                  const approvedPublicMs = approvedVersion?.publicAt ? new Date(approvedVersion.publicAt).getTime() : null;
-                  const isScheduledFuture = approvedPublicMs !== null && Number.isFinite(approvedPublicMs) && approvedPublicMs > Date.now();
-                  const copySourceVersion = draftVersion || latestRejectedVersion || approvedVersion || latestVersion || null;
+                  const isScheduledFuture = !!scheduledApprovedVersion;
+                  const copySourceVersion = draftVersion || latestRejectedVersion || liveApprovedVersion || scheduledApprovedVersion || latestVersion || null;
                   const isTourBusy = busyTourId === tour.id;
                   const opStatus = tour.operationalStatus || 'active';
                   const isArchivedTour = opStatus === 'archived';
                   const isManualPaused = opStatus === 'paused';
                   const unavailableStops = tour.unavailableStopCount || 0;
+                  const hasMaintenancePause = !!liveApprovedVersion && unavailableStops > 0;
+                  const hasDraftMaintenanceWarning = !liveApprovedVersion && unavailableStops > 0;
                   return (
                     <div key={tour.id} className="card business-card" style={{ display: 'flex', flexDirection: 'column' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', gap: '12px' }}>
@@ -714,9 +733,9 @@ export default function TourManager() {
                             <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#F3F4F6', color: '#374151', border: '1px solid #D1D5DB' }}>
                               Đã lưu trữ{approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}
                             </span>
-                          ) : (isManualPaused || unavailableStops > 0) ? (
+                          ) : (isManualPaused || hasMaintenancePause) ? (
                             <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>
-                              Tạm ngưng{approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}
+                              Tạm ngưng{liveApprovedVersion ? ` (v${liveApprovedVersion.versionNo})` : ''}
                             </span>
                           ) : draftVersion ? (
                             <span className="badge-status badge-draft" style={{ whiteSpace: 'nowrap' }}>
@@ -734,23 +753,23 @@ export default function TourManager() {
                             <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEF2F2', color: '#991B1B', border: '1px solid #FCA5A5' }}>
                               Đã thu hồi (v{latestWithdrawnVersion.versionNo})
                             </span>
-                          ) : isScheduledFuture && tour.status !== 'published' ? (
+                          ) : !liveApprovedVersion && scheduledApprovedVersion ? (
                             <span className="badge-status badge-gold" style={{ whiteSpace: 'nowrap' }}>
-                              Hẹn giờ công bố (v{approvedVersion.versionNo})
+                              Hẹn giờ công bố (v{scheduledApprovedVersion.versionNo})
                             </span>
                           ) : (
-                            <span className={`badge-status ${(tour.status === 'published' || approvedVersion) ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
-                              {(tour.status === 'published' || approvedVersion) ? `Đang công khai${approvedVersion ? ` (v${approvedVersion.versionNo})` : ''}` : 'Bản nháp'}
+                            <span className={`badge-status ${(tour.status === 'published' || liveApprovedVersion) ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
+                              {(tour.status === 'published' || liveApprovedVersion) ? `Đang công khai${liveApprovedVersion ? ` (v${liveApprovedVersion.versionNo})` : ''}` : 'Bản nháp'}
                             </span>
                           )}
-                          {(isArchivedTour || isManualPaused || unavailableStops > 0) && draftVersion && (
+                          {(isArchivedTour || isManualPaused || hasMaintenancePause) && draftVersion && (
                             <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#475569', whiteSpace: 'nowrap' }}>
                               Có bản nháp: v{draftVersion.versionNo}
                             </span>
                           )}
-                          {!isArchivedTour && !isManualPaused && unavailableStops === 0 && (draftVersion || hasSubmittedVersion || latestRejectedVersion) && approvedVersion && !isScheduledFuture && (
+                          {!isArchivedTour && !isManualPaused && !hasMaintenancePause && (draftVersion || hasSubmittedVersion || latestRejectedVersion) && liveApprovedVersion && (
                             <span style={{ fontSize: '0.7rem', color: 'var(--color-charcoal-500)', whiteSpace: 'nowrap' }}>
-                              Đang công khai: v{approvedVersion.versionNo}
+                              Đang công khai: v{liveApprovedVersion.versionNo}
                             </span>
                           )}
                         </div>
@@ -767,13 +786,19 @@ export default function TourManager() {
                           </div>
                         )}
 
-                        {!isArchivedTour && (unavailableStops > 0 || isManualPaused) && (
+                        {!isArchivedTour && (hasMaintenancePause || isManualPaused) && (
                           <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.77rem', color: '#92400E', lineHeight: 1.45 }}>
-                            {unavailableStops > 0 ? (
+                            {hasMaintenancePause ? (
                               <><strong>⚠ {unavailableStops} trạm đang tạm bảo trì:</strong> Tuyến tạm ngưng nhận khách mới (khách đang đi được miễn trạm bảo trì). Hãy mở lại hiện vật hoặc tạo phiên bản mới thay thế.</>
                             ) : (
                               <><strong>Tuyến đang tạm ngưng:</strong> Không nhận lượt khách mới cho đến khi được mở lại.</>
                             )}
+                          </div>
+                        )}
+
+                        {!isArchivedTour && !isManualPaused && hasDraftMaintenanceWarning && (
+                          <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.77rem', color: '#92400E', lineHeight: 1.45 }}>
+                            <strong>⚠ {unavailableStops} trạm đang tạm bảo trì:</strong> Hãy thay thế các hiện vật đang tạm bảo trì trong bản nháp trước khi gửi Giám tuyển phê duyệt.
                           </div>
                         )}
 
@@ -809,7 +834,7 @@ export default function TourManager() {
                           </div>
                         )}
 
-                        {isScheduledFuture && (
+                        {isScheduledFuture && scheduledApprovedVersion && (
                           <div style={{
                             marginBottom: '12px',
                             padding: '8px 10px',
@@ -820,8 +845,8 @@ export default function TourManager() {
                             color: '#92400E',
                             lineHeight: 1.45
                           }}>
-                            <strong>Đã duyệt v{approvedVersion.versionNo} · Hẹn công bố:</strong>{' '}
-                            {formatCurationDate(approvedVersion.publicAt)}
+                            <strong>Đã duyệt v{scheduledApprovedVersion.versionNo} · Hẹn công bố:</strong>{' '}
+                            {formatCurationDate(scheduledApprovedVersion.publicAt)}
                           </div>
                         )}
 
@@ -2327,7 +2352,7 @@ export default function TourManager() {
                                 </div>
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  {canAuthorTour && v.status === 'draft' && (
+                                  {canAuthorTour && (versionModalTour.operationalStatus || 'active') !== 'archived' && v.status === 'draft' && (
                                     <button
                                       type="button"
                                       className="btn btn-primary btn-sm"
@@ -2356,7 +2381,7 @@ export default function TourManager() {
                                       <RotateCcw size={12} /> Thu hồi v{v.versionNo}
                                     </button>
                                   )}
-                                  {canAuthorTour && (
+                                  {canAuthorTour && (versionModalTour.operationalStatus || 'active') !== 'archived' && (
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm"
