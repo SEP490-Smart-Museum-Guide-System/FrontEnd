@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../core/localization/app_localizations.dart';
 import '../core/network/api_config.dart';
-import 'heritage_wave.dart';
 import 'museum_ui.dart';
 
 /// Editorial museum card presenting curated tour recommendations (and fallback
@@ -317,9 +316,9 @@ class CuratedTourRecommendationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Compact Editorial Cover Header with Subtle Wave Cutout
+          // Compact Editorial Cover Header
           SizedBox(
-            height: 124,
+            height: 118,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -330,12 +329,12 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                         excludeFromSemantics: true,
                         errorBuilder: (_, _, _) => const HeritageArt(
                           kind: 'artifact_1',
-                          height: 124,
+                          height: 118,
                         ),
                       )
                     : const HeritageArt(
                         kind: 'artifact_1',
-                        height: 124,
+                        height: 118,
                       ),
                 // Soft museum scrim so overlaid badges stay crisp on any photo
                 DecoratedBox(
@@ -413,27 +412,13 @@ class CuratedTourRecommendationCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: -1,
-                  child: IgnorePointer(
-                    child: HeritageWaveDivider(
-                      topColor: Colors.transparent,
-                      bottomColor: Colors.white,
-                      height: 16,
-                      showSecondaryRipple: false,
-                      showGoldHairline: true,
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
 
           // Compact Refined Body
           Padding(
-            padding: const EdgeInsets.fromLTRB(15, 8, 15, 14),
+            padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
