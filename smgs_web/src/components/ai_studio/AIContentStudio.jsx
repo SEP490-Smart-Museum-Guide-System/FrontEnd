@@ -59,6 +59,20 @@ function nextValidQuizCount(remaining) {
   return 1;
 }
 
+function canonicalArtifactMediaUrl(item, artifactId, fallback = '') {
+  if (item?.id && artifactId) {
+    return `/api/artifacts/${artifactId}/media/${item.id}/file`;
+  }
+  const candidate = item?.fileUrl || fallback || '';
+  if (!candidate) return '';
+  if (candidate.startsWith(`/api/artifacts/${artifactId}/media/`)) return candidate;
+  try {
+    const pathname = new URL(candidate, 'http://localhost').pathname;
+    if (/^\/api\/artifacts\/\d+\/media\/\d+\/file$/.test(pathname)) return pathname;
+  } catch { /* Preserve raw URL if unparseable. */ }
+  return candidate;
+}
+
 async function sendNarration({
   artifact,
   languageCode,
@@ -101,7 +115,9 @@ async function sendNarration({
     if (!uploadedAudio?.fileUrl) throw new Error('Đã tải audio nhưng máy chủ không trả về đường dẫn tệp.');
     attempt.audio = uploadedAudio;
   }
-  const resolvedAudioUrl = uploadedAudio?.fileUrl || existingAudioUrl || undefined;
+  const resolvedAudioUrl = uploadedAudio
+    ? canonicalArtifactMediaUrl(uploadedAudio, artifact.id, uploadedAudio.fileUrl)
+    : (existingAudioUrl ? canonicalArtifactMediaUrl(null, artifact.id, existingAudioUrl) : undefined);
   const result = await submitToCuration({
     targetArtifactId: artifact.id,
     title: title.trim(),
@@ -241,6 +257,7 @@ function ManualNarrationWorkspace({ artifact, prefills, resolveEvidence, submitT
   const [batchError, setBatchError] = useState('');
   const submissionAttempt = useRef({});
   const appliedNonces = useRef({ vi: prefills.vi?.nonce || 0, en: prefills.en?.nonce || 0 });
+  const submitLockRef = useRef({});
 
   useEffect(() => {
     const nextViNonce = prefills.vi?.nonce || 0;
@@ -263,9 +280,10 @@ function ManualNarrationWorkspace({ artifact, prefills, resolveEvidence, submitT
 
   async function submitOne(code, { reload = true, preResolvedEvidence = undefined } = {}) {
     const draft = drafts[code];
-    if (!artifact || draft.status === 'saving' || draft.status === 'sent' || !draft.title.trim() || !draft.output.trim()) {
+    if (!artifact || submitLockRef.current[code] || draft.status === 'saving' || draft.status === 'sent' || !draft.title.trim() || !draft.output.trim()) {
       return false;
     }
+    submitLockRef.current[code] = true;
     const sourceTextSnapshot = (draft.prefill?.text || '').trim();
     const canKeepExistingAudio = Boolean(
       !draft.audio && draft.prefill?.existingAudioUrl && draft.output.trim() === sourceTextSnapshot
@@ -293,6 +311,8 @@ function ManualNarrationWorkspace({ artifact, prefills, resolveEvidence, submitT
     } catch (err) {
       updateDraft(code, { status: 'editing', error: err.message || 'Không gửi được bản thuyết minh.' });
       return false;
+    } finally {
+      submitLockRef.current[code] = false;
     }
   }
 
@@ -705,7 +725,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         if (!uploaded?.fileUrl) {
           throw new Error('Đã tải tài liệu chứng minh nhưng máy chủ không trả về đường dẫn tệp.');
         }
-        fileUrl = uploaded.fileUrl;
+        fileUrl = canonicalArtifactMediaUrl(uploaded, artifact.id, uploaded.fileUrl);
         fileName = uploaded.fileName || evidenceState.localFile.name;
         evidenceUploadCache.current.set(evidenceState.localFile, { id: uploaded.id, fileUrl, fileName });
         setEvidenceState(prev => (prev.localFile === evidenceState.localFile
@@ -715,7 +735,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       }
     }
     return {
-      evidenceFileUrl: fileUrl || undefined,
+      evidenceFileUrl: fileUrl ? canonicalArtifactMediaUrl(null, artifact.id, fileUrl) : undefined,
       evidenceFileName: fileName || undefined,
       evidenceLocation: evidenceState.location.trim() || undefined,
       evidenceExcerpt: evidenceState.excerpt.trim() || undefined,
