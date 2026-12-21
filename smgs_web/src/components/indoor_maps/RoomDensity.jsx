@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { indoorApi } from '../../services/indoorMapApi';
 
+import DensitySimulation from './DensitySimulation';
+
 export default function RoomDensity({ museumId, galleries }) {
   const path = `museums/${museumId}/density`;
   const [data, setData] = useState(null);
@@ -41,7 +43,9 @@ export default function RoomDensity({ museumId, galleries }) {
   const high = Number(limits?.high);
   const valid = Number.isInteger(medium) && medium > 0 && Number.isInteger(high) && high > medium && high <= 2147483647;
   const custom = data?.rooms.find(r => r.galleryId === Number(room))?.custom;
-  return <details className="indoor-box">
+  return <>
+    {data && <DensitySimulation path={path} galleries={galleries} data={data} setData={setData} />}
+    <details className="indoor-box">
     <summary style={{cursor:'pointer', fontWeight:600}}>Mật độ khách theo phòng</summary>
     {data && <fieldset disabled={busy}>
       <div className="indoor-row">
@@ -64,5 +68,5 @@ export default function RoomDensity({ museumId, galleries }) {
       <button type="button" onClick={() => indoorApi(path).then(setData).catch(e => setMessage(e.message))}>Cập nhật số người</button>
     </fieldset>}
     <div role="status">{message}</div>
-  </details>;
+  </details></>;
 }
