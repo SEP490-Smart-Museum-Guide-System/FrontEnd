@@ -1014,6 +1014,10 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               const viTitleSource = code === 'en'
                 ? (generatedTitles.vi || titles.vi || latestVi?.title || '').trim()
                 : '';
+              if (code === 'en' && !viNarrationSource && languagesToRun.some(item => item.code === 'vi')) {
+                failures.push(`${shortLabel}: Chưa dịch được sang tiếng Anh vì chưa tạo xong bản tiếng Việt.`);
+                continue;
+              }
               setProgress(
                 code === 'en' && viNarrationSource
                   ? 'Đang dịch sang tiếng Anh từ bản tiếng Việt…'
