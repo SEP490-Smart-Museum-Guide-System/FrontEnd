@@ -65,7 +65,7 @@ export default function App() {
       case 'curation_queue':
         return <CurationCenter />;
       case 'submission_status':
-        return <SubmissionStatus />;
+        return <SubmissionStatus onOpenAIStudio={handleOpenAIStudio} />;
       case 'tours':
         return <TourManager />;
       case 'reviews':
