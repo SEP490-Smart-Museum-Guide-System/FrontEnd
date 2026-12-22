@@ -109,16 +109,36 @@ class _VisitorDirectoryScreenState extends State<VisitorDirectoryScreen> {
                 title: Text(l10n.isEn ? 'Museum Floor Plan' : 'Sơ đồ bảo tàng'),
               ),
               body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10n.isEn
-                          ? 'The museum has not published a floor plan yet.'
-                          : 'Bảo tàng chưa xuất bản sơ đồ.',
-                    ),
-                    TextButton(onPressed: reload, child: Text(l10n.retry)),
-                  ],
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.map_outlined,
+                        size: 48,
+                        color: Color(0xff76372c),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        widget.museumName,
+                        style: Theme.of(context).textTheme.titleLarge,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.isEn
+                            ? 'The museum has not published a floor plan yet.'
+                            : 'Bảo tàng chưa xuất bản sơ đồ.',
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: reload,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(l10n.retry),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

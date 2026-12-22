@@ -1,3 +1,4 @@
+import 'indoor_map_ui.dart';
 import 'room_density_layer.dart';
 import 'crowd_routing.dart';
 import 'maintenance_times_sheet.dart';
@@ -77,11 +78,16 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   Future<void> _cancelIntent(String path) async {
     try {
-      await BackendApi.request(path, method: 'DELETE', timeout: const Duration(seconds: 3));
+      await BackendApi.request(
+        path,
+        method: 'DELETE',
+        timeout: const Duration(seconds: 3),
+      );
     } catch (_) {
       // The server expires disconnected visitors automatically.
     }
   }
+
   ({int id, DateTime time})? _confirmedRoom;
   bool _manualStart = false;
   Timer? _positionTimer;
@@ -98,10 +104,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   bool _includeArtifact(int? id) =>
       !_tourOnly || _tour == null || _tour!.byId.containsKey(id);
 
-  String get _maintenanceLabel => AppLocalizations.current.isEn
-      ? 'Under maintenance' : 'Đang bảo trì';
+  String get _maintenanceLabel =>
+      AppLocalizations.current.isEn ? 'Under maintenance' : 'Đang bảo trì';
 
-  bool _blocked(IndoorMarker marker) => marker.underMaintenance ||
+  bool _blocked(IndoorMarker marker) =>
+      marker.underMaintenance ||
       _tour?.byId[marker.artifactId]?.unavailable == true;
 
   bool _visibleMarker(IndoorMarker marker) =>
@@ -115,6 +122,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       _selectNextStop();
     }
   }
+
   bool _tourLoadFailed = false;
   int _progressRequest = 0;
 
@@ -125,7 +133,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     try {
       final data = await VisitorExperienceApi.progress(id);
       if (!mounted || request != _progressRequest) return;
-      final hasTour = data['tourId'] != null || data['tourVersionId'] != null ||
+      final hasTour =
+          data['tourId'] != null ||
+          data['tourVersionId'] != null ||
           data['personalizedTourId'] != null;
       setState(() {
         _tour = hasTour ? TourMapProgress(data) : null;
@@ -145,28 +155,40 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     if (id == null) return null;
     final artifact = _rows('artifacts').where((a) => a['id'] == id).firstOrNull;
     final maps = (artifact?['maps'] as List? ?? []).whereType<Map>();
-    return (maps.where((m) => m['id'] == _currentMapId).firstOrNull ?? maps.firstOrNull)?['id'] as int?;
+    return (maps.where((m) => m['id'] == _currentMapId).firstOrNull ??
+            maps.firstOrNull)?['id']
+        as int?;
   }
 
   bool _checkingClosures = false;
   Future<void> _checkClosures() async {
     final map = _map;
-    if (_checkingClosures || map == null || _isLoading || _showQrScanner) return;
+    if (_checkingClosures || map == null || _isLoading || _showQrScanner) {
+      return;
+    }
     _checkingClosures = true;
     try {
       final result = await BackendApi.request(
         'museums/${map.museumId}/density/closed-galleries',
         timeout: const Duration(seconds: 5),
       );
-      if (!mounted || map != _map || result['closedGalleryIds'] is! List) return;
-      final closed = (result['closedGalleryIds'] as List).whereType<int>().toSet();
+      if (!mounted || map != _map || result['closedGalleryIds'] is! List) {
+        return;
+      }
+      final closed = (result['closedGalleryIds'] as List)
+          .whereType<int>()
+          .toSet();
       final added = closed.difference(map.closedGalleryIds);
       final opened = map.closedGalleryIds.difference(closed);
       if (added.isEmpty && opened.isEmpty) return;
       final en = AppLocalizations.current.isEn;
       final changes = [
         for (final id in {...added, ...opened})
-          '${CrowdRouting.roomLabel(map, _rows('galleries'), id, en)} · ${added.contains(id) ? _maintenanceLabel : en ? "Reopened" : "Đã mở lại"}',
+          '${CrowdRouting.roomLabel(map, _rows('galleries'), id, en)} · ${added.contains(id)
+              ? _maintenanceLabel
+              : en
+              ? "Reopened"
+              : "Đã mở lại"}',
       ];
       _releaseIntent();
       _forgetStop();
@@ -178,7 +200,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         _routeNodeIds = [];
         _selectedDestination = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(changes.join('\n'))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(changes.join('\n'))));
       await _openMap();
     } catch (_) {
       // Retry on the next position refresh. Routing also validates the live map.
@@ -204,7 +228,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     if (tour == null) return;
 
     final savedArtifactId = _savedStop?.target.artifactId;
-    if (savedArtifactId != null && tour.byId[savedArtifactId]?.unavailable == true) {
+    if (savedArtifactId != null &&
+        tour.byId[savedArtifactId]?.unavailable == true) {
       setState(_forgetStop);
     }
 
@@ -279,6 +304,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       ),
     );
   }
+
   List<Map<String, dynamic>> _routeSegments = [];
   int _segmentIndex = 0;
   int? _journeyTargetMapId;
@@ -297,7 +323,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     _currentMapId = widget.mapId;
     _transformController.addListener(_updateMapDetail);
     _openMap();
-    _notifSub = NotificationController.instance.onNewNotification.listen((item) {
+    _notifSub = NotificationController.instance.onNewNotification.listen((
+      item,
+    ) {
       if (!mounted) return;
       if ((item.type == 'GALLERY_CLOSED' || item.type == 'GALLERY_REOPENED') &&
           item.museumId == _map?.museumId) {
@@ -318,8 +346,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                 const Duration(minutes: 5)) {
           _routeNodeIds = [];
           _fromNodeId = null;
-          _routeError =
-              (AppLocalizations.current.isEn ? 'Your location is out of date. Scan a nearby QR code to resume navigation.' : 'Vị trí đã cũ. Hãy quét QR tại vị trí đang đứng để tiếp tục chỉ đường.');
+          _routeError = (AppLocalizations.current.isEn
+              ? 'Your location is out of date. Scan a nearby QR code to resume navigation.'
+              : 'Vị trí đã cũ. Hãy quét QR tại vị trí đang đứng để tiếp tục chỉ đường.');
         }
       });
     });
@@ -363,7 +392,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           );
         } catch (_) {
           throw FormatException(
-            (AppLocalizations.current.isEn ? 'Could not load the floor plan image. Please try again.' : 'Chưa tải được ảnh sơ đồ. Vui lòng thử lại.'),
+            (AppLocalizations.current.isEn
+                ? 'Could not load the floor plan image. Please try again.'
+                : 'Chưa tải được ảnh sơ đồ. Vui lòng thử lại.'),
           );
         }
       }
@@ -374,7 +405,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         _journeyDestination = null;
         _journeyTargetMapId = null;
         throw FormatException(
-          (AppLocalizations.current.isEn ? 'The floor plan has changed. Reload it and request directions again.' : 'Sơ đồ đã thay đổi. Hãy tải lại và tìm đường lại.'),
+          (AppLocalizations.current.isEn
+              ? 'The floor plan has changed. Reload it and request directions again.'
+              : 'Sơ đồ đã thay đổi. Hãy tải lại và tìm đường lại.'),
         );
       }
       setState(() {
@@ -388,7 +421,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         _manualStart = false;
         _confirmedAt = null;
         _lastPosition = null;
-        final targetId = _tourLoadFailed ? null : (_tour == null ? widget.targetArtifactId : _tour!.nextId);
+        final targetId = _tourLoadFailed
+            ? null
+            : (_tour == null ? widget.targetArtifactId : _tour!.nextId);
         final targets = targetId == null
             ? <IndoorMarker>[]
             : mapData.markers
@@ -399,11 +434,18 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                         m.artifactId == targetId,
                   )
                   .toList();
-        _selectedDestination = showSegment ? null : _journeyTargetMapId == mapData.id
+        _selectedDestination = showSegment
+            ? null
+            : _journeyTargetMapId == mapData.id
             ? mapData.markers
-                  .where((m) => m.isActive && m.id == _journeyDestination?.id)
-                  .firstOrNull ?? (_journeyDestination?.type == 'corridor' &&
-                      _savedStop?.plan.revision == mapData.revision ? _journeyDestination : null)
+                      .where(
+                        (m) => m.isActive && m.id == _journeyDestination?.id,
+                      )
+                      .firstOrNull ??
+                  (_journeyDestination?.type == 'corridor' &&
+                          _savedStop?.plan.revision == mapData.revision
+                      ? _journeyDestination
+                      : null)
             : (targets.length == 1 ? targets.single : null);
         if (!showSegment) _routeSegments = [];
         _routeNodeIds = [];
@@ -485,23 +527,31 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       _scan();
       return;
     }
-    final choice = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text((AppLocalizations.current.isEn ? 'Check your starting point' : 'Kiểm tra điểm xuất phát')),
-        content: Text(
-          (AppLocalizations.current.isEn ? 'This location is from your last QR scan. If you have moved, scan a nearby code to confirm your starting point.' : 'Vị trí này được ghi nhận từ lần quét QR gần nhất. Bạn có thể đã di chuyển. Hãy quét QR tại nơi đang đứng để xác nhận vị trí trước khi chỉ đường.'),
+    final en = AppLocalizations.current.isEn;
+    final choice = await mapSheet<bool>(
+      context,
+      (sheet) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MapSheetTitle(
+              en ? 'Where are you starting?' : 'Bạn xuất phát từ đâu?',
+              note: en
+                  ? 'If you have moved, scan a nearby code.'
+                  : 'Nếu đã di chuyển, hãy quét mã gần bạn.',
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(sheet, true),
+              icon: const Icon(Icons.qr_code_scanner),
+              label: Text(en ? 'Scan a new code' : 'Quét mã tại đây'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(sheet, false),
+              child: Text(en ? 'Use last location' : 'Dùng vị trí gần nhất'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text((AppLocalizations.current.isEn ? 'Use last known location' : 'Dùng vị trí gần nhất')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text((AppLocalizations.current.isEn ? 'Confirm location' : 'Xác nhận lại vị trí')),
-          ),
-        ],
       ),
     );
     if (!mounted || choice == null) return;
@@ -523,9 +573,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   // The published revision does not change when staff toggle maintenance.
   Future<PublishedIndoorMap?> _currentPins(PublishedIndoorMap plan) async {
     try {
-      final fresh = await IndoorMapApiService.fetchPublishedMap(plan.id)
-          .timeout(const Duration(seconds: 4));
-      if (fresh.id == plan.id && fresh.museumId == plan.museumId &&
+      final fresh = await IndoorMapApiService.fetchPublishedMap(
+        plan.id,
+      ).timeout(const Duration(seconds: 4));
+      if (fresh.id == plan.id &&
+          fresh.museumId == plan.museumId &&
           fresh.revision == plan.revision) {
         return fresh;
       }
@@ -536,32 +588,55 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }
 
   bool _availableOn(PublishedIndoorMap? fresh, IndoorMarker marker) =>
-      fresh != null && !fresh.closedGalleryIds.contains(marker.galleryId) &&
-      (marker.type == 'corridor' || fresh.markers.any((m) =>
-          m.id == marker.id && m.artifactId == marker.artifactId &&
-          m.isActive && m.isDestination && !_blocked(m)));
+      fresh != null &&
+      !fresh.closedGalleryIds.contains(marker.galleryId) &&
+      (marker.type == 'corridor' ||
+          fresh.markers.any(
+            (m) =>
+                m.id == marker.id &&
+                m.artifactId == marker.artifactId &&
+                m.isActive &&
+                m.isDestination &&
+                !_blocked(m),
+          ));
 
-  void _watchStop(PublishedIndoorMap plan, IndoorMarker target, int gallery, {List<RoomOption>? waitingFor}) {
+  void _watchStop(
+    PublishedIndoorMap plan,
+    IndoorMarker target,
+    int gallery, {
+    List<RoomOption>? waitingFor,
+  }) {
     _forgetStop();
     _waiting = waitingFor != null;
     final original = (plan: plan, target: target, gallery: gallery);
     _savedStop = original;
     _returnTimer = Timer.periodic(const Duration(seconds: 15), (timer) async {
-      final routing = CrowdRouting(plan, const [], const [], AppLocalizations.current.isEn);
-      Map<int,String> levels = {};
+      final routing = CrowdRouting(
+        plan,
+        const [],
+        const [],
+        AppLocalizations.current.isEn,
+      );
+      Map<int, String> levels = {};
       try {
         levels = await routing.forecast(widget.visitId);
       } catch (_) {
         // An unavailable estimate is not evidence that the crowd cleared.
       }
       if (!mounted || !timer.isActive) return;
-      final candidates = [original, for(final o in waitingFor ?? const <RoomOption>[])
-          (plan:o.plan,target:o.marker,gallery:o.gallery)];
-      final eligible = candidates.where((c){
+      final candidates = [
+        original,
+        for (final o in waitingFor ?? const <RoomOption>[])
+          (plan: o.plan, target: o.marker, gallery: o.gallery),
+      ];
+      final eligible = candidates.where((c) {
         if (_blocked(c.target)) return false;
-        final stop=_tour?.byId[c.target.artifactId];
-        if(_tour!=null && (stop==null||stop.visited||stop.unavailable))return false;
-        return ['low','medium'].contains(levels[c.gallery]);
+        final stop = _tour?.byId[c.target.artifactId];
+        if (_tour != null &&
+            (stop == null || stop.visited || stop.unavailable)) {
+          return false;
+        }
+        return ['low', 'medium'].contains(levels[c.gallery]);
       });
       final checked = <int, PublishedIndoorMap?>{};
       ({IndoorMarker target, int gallery, PublishedIndoorMap plan})? ready;
@@ -575,12 +650,14 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           break;
         }
       }
-      final estimate=ready==null?'':routing.estimate(ready.gallery);
-      if (_canReturn != (ready!=null) || estimate!=_returnEstimate || ready!=null && ready!=_savedStop) {
-        setState((){
-          _canReturn=ready!=null;
-          _savedStop=ready??original;
-          _returnEstimate=estimate;
+      final estimate = ready == null ? '' : routing.estimate(ready.gallery);
+      if (_canReturn != (ready != null) ||
+          estimate != _returnEstimate ||
+          ready != null && ready != _savedStop) {
+        setState(() {
+          _canReturn = ready != null;
+          _savedStop = ready ?? original;
+          _returnEstimate = estimate;
         });
       }
     });
@@ -591,12 +668,26 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     if (stop == null) return;
     if (_currentMapId != stop.plan.id) await _switch(stop.plan.id);
     if (!mounted || _savedStop != stop || _errorMessage != null) return;
-    final marker = _map?.markers.where((m) => m.id == stop.target.id &&
-        m.isActive && m.isDestination && m.nodeId != null).firstOrNull;
+    final marker = _map?.markers
+        .where(
+          (m) =>
+              m.id == stop.target.id &&
+              m.isActive &&
+              m.isDestination &&
+              m.nodeId != null,
+        )
+        .firstOrNull;
     if (marker == null) {
       setState(_forgetStop);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        AppLocalizations.current.isEn ? 'Destination unavailable' : 'Điểm đến không còn khả dụng')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.current.isEn
+                ? 'Destination unavailable'
+                : 'Điểm đến không còn khả dụng',
+          ),
+        ),
+      );
       return;
     }
     _selectDestination(marker);
@@ -611,11 +702,17 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     if (target.artifactId != null || target.galleryId != null) {
       final ticket = ++_routeRequest;
       final fresh = await _currentPins(initialPlan);
-      if (!mounted || ticket != _routeRequest || _selectedDestination != target) return;
+      if (!mounted ||
+          ticket != _routeRequest ||
+          _selectedDestination != target) {
+        return;
+      }
       if (fresh == null) {
-        setState(() => _routeError = AppLocalizations.current.isEn
-            ? 'Cannot verify the exhibit. Reload the map and try again.'
-            : 'Chưa kiểm tra được trạng thái hiện vật. Hãy tải lại sơ đồ và thử lại.');
+        setState(
+          () => _routeError = AppLocalizations.current.isEn
+              ? 'Cannot verify the exhibit. Reload the map and try again.'
+              : 'Chưa kiểm tra được trạng thái hiện vật. Hãy tải lại sơ đồ và thử lại.',
+        );
         return;
       }
       if (!_availableOn(fresh, target)) {
@@ -623,7 +720,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         setState(() {
           _forgetStop();
           _map = fresh;
-          _selectedDestination = fresh.markers.where((m) => m.id == target.id).firstOrNull;
+          _selectedDestination = fresh.markers
+              .where((m) => m.id == target.id)
+              .firstOrNull;
           _routeSegments = [];
           _routeNodeIds = [];
           _journeyDestination = null;
@@ -635,38 +734,67 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       setState(() => _map = fresh);
     }
     final plan = _map!;
-    if (_tourLoadFailed || _savedStop != null && _journeyDestination?.id == target.id) {
+    if (_tourLoadFailed ||
+        _savedStop != null && _journeyDestination?.id == target.id) {
       return _drawRoute();
     }
-    final routing = CrowdRouting(plan, _rows('artifacts'), _rows('galleries'), AppLocalizations.current.isEn, tour: _tour);
+    final routing = CrowdRouting(
+      plan,
+      _rows('artifacts'),
+      _rows('galleries'),
+      AppLocalizations.current.isEn,
+      tour: _tour,
+    );
     routing.visited.addAll(_visitedRooms);
     final id = routing.gallery(target);
     final manual = _confirmedRoom;
-    final current = manual != null && manual.time.isAfter(_confirmedAt ?? DateTime(0)) &&
-        DateTime.now().difference(manual.time) < const Duration(minutes: 5)
-        ? manual.id : _lastPosition?['galleryId'] as int? ?? routing.gallery(_startMarker);
+    final current =
+        manual != null &&
+            manual.time.isAfter(_confirmedAt ?? DateTime(0)) &&
+            DateTime.now().difference(manual.time) < const Duration(minutes: 5)
+        ? manual.id
+        : _lastPosition?['galleryId'] as int? ?? routing.gallery(_startMarker);
     if (id == null || id == current) {
       _releaseIntent();
       return _drawRoute();
     }
     final ticket = ++_routeRequest;
-    bool valid() => mounted && ticket == _routeRequest && _map == plan && _selectedDestination == target;
-    Future<void> navigate(IndoorMarker destination, {RoomOption? option, Map<String,dynamic>? preview}) async {
+    bool valid() =>
+        mounted &&
+        ticket == _routeRequest &&
+        _map == plan &&
+        _selectedDestination == target;
+    Future<void> navigate(
+      IndoorMarker destination, {
+      RoomOption? option,
+      Map<String, dynamic>? preview,
+    }) async {
       if (_blocked(destination)) return;
       final detour = option != null;
       final room = option?.gallery ?? id;
       final path = 'museums/${plan.museumId}/density/intent';
       String? token;
       try {
-        final extra = option?.level=='high' ? '&originalGalleryId=$id':'';
-        final result = room==current ? <String,dynamic>{} : await BackendApi.request('$path/$room?suggested=$detour$extra',
-            method: 'POST', timeout: const Duration(seconds: 3));
+        final extra = option?.level == 'high' ? '&originalGalleryId=$id' : '';
+        final result = room == current
+            ? <String, dynamic>{}
+            : await BackendApi.request(
+                '$path/$room?suggested=$detour$extra',
+                method: 'POST',
+                timeout: const Duration(seconds: 3),
+              );
         token = result['token'] as String?;
         if (detour && result.containsKey('token') && token == null) {
           if (mounted && valid()) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(routing.en
-                ? '${option.name} is no longer a quieter option.'
-                : '${option.name} không còn phù hợp để ghé trước.')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  routing.en
+                      ? '${option.name} is no longer a quieter option.'
+                      : '${option.name} không còn phù hợp để ghé trước.',
+                ),
+              ),
+            );
             await _recalculateRoute(unavailable: {...unavailable, room});
           }
           return;
@@ -679,10 +807,13 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         return;
       }
       if (detour) {
-        if(option.plan.id!=plan.id){
+        if (option.plan.id != plan.id) {
           await _switch(option.plan.id);
-          if(!mounted || _map?.id!=option.plan.id || _map?.revision!=option.plan.revision || _errorMessage!=null){
-            if(token!=null)await _cancelIntent('$path/$token');
+          if (!mounted ||
+              _map?.id != option.plan.id ||
+              _map?.revision != option.plan.revision ||
+              _errorMessage != null) {
+            if (token != null) await _cancelIntent('$path/$token');
             return;
           }
         }
@@ -692,21 +823,23 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       _releaseIntent();
       if (token != null) _intentPath = '$path/$token';
       await _drawRoute(preview: _hasFreshPosition ? preview : null);
-      if (mounted && (_routeError != null || _errorMessage != null) &&
+      if (mounted &&
+          (_routeError != null || _errorMessage != null) &&
           _intentPath == (token == null ? null : '$path/$token')) {
         _releaseIntent();
         if (detour && _savedStop?.target == target) {
           final error = _routeError;
-          if(_currentMapId!=plan.id)await _switch(plan.id);
-          if(!mounted || _map?.id!=plan.id)return;
+          if (_currentMapId != plan.id) await _switch(plan.id);
+          if (!mounted || _map?.id != plan.id) return;
           _selectDestination(target);
           setState(() => _routeError = error);
         }
       }
     }
+
     setState(() => _checkingCrowd = true);
     try {
-      Map<int,String> levels;
+      Map<int, String> levels;
       try {
         levels = await routing.forecast(widget.visitId);
       } catch (_) {
@@ -715,40 +848,80 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       if (!valid()) return;
       if (levels[id] != 'high') return await navigate(target);
       levels.removeWhere((key, _) => unavailable.contains(key));
-      final origin = _fromNodeId ?? (_lastPosition?['mapId'] == plan.id
-          ? (_lastPosition?['nodeId']?.toString()) : null);
-      final candidates=routing.options(levels,current,origin,_accessibleOnly,busyTarget:id);
-      final tour=_tour;
-      if(tour!=null){
-        final otherMaps={for(final stop in tour.stops)
-          if(!stop.visited && !stop.unavailable) _mapForStop(stop.artifactId)}
-          ..remove(null)..remove(plan.id);
-        await Future.wait(otherMaps.whereType<int>().map((mapId) async {
-          try{
-            final floor=await IndoorMapApiService.fetchPublishedMap(mapId).timeout(const Duration(seconds:3));
-            if(!valid() || floor.museumId!=plan.museumId)return;
-            final other=CrowdRouting(floor,routing.artifacts,routing.galleries,routing.en,tour:tour);
-            final start=_lastPosition?['mapId']==mapId ? (_lastPosition?['nodeId']?.toString()):null;
-            candidates.addAll(other.options(levels,current,start,_accessibleOnly,busyTarget:id));
-          }catch(_){ /* A missing floor cannot supply a verified route. */ }
-        }));
-        if(!valid())return;
+      final origin =
+          _fromNodeId ??
+          (_lastPosition?['mapId'] == plan.id
+              ? (_lastPosition?['nodeId']?.toString())
+              : null);
+      final candidates = routing.options(
+        levels,
+        current,
+        origin,
+        _accessibleOnly,
+        busyTarget: id,
+      );
+      final tour = _tour;
+      if (tour != null) {
+        final otherMaps =
+            {
+                for (final stop in tour.stops)
+                  if (!stop.visited && !stop.unavailable)
+                    _mapForStop(stop.artifactId),
+              }
+              ..remove(null)
+              ..remove(plan.id);
+        await Future.wait(
+          otherMaps.whereType<int>().map((mapId) async {
+            try {
+              final floor = await IndoorMapApiService.fetchPublishedMap(
+                mapId,
+              ).timeout(const Duration(seconds: 3));
+              if (!valid() || floor.museumId != plan.museumId) return;
+              final other = CrowdRouting(
+                floor,
+                routing.artifacts,
+                routing.galleries,
+                routing.en,
+                tour: tour,
+              );
+              final start = _lastPosition?['mapId'] == mapId
+                  ? (_lastPosition?['nodeId']?.toString())
+                  : null;
+              candidates.addAll(
+                other.options(
+                  levels,
+                  current,
+                  start,
+                  _accessibleOnly,
+                  busyTarget: id,
+                ),
+              );
+            } catch (_) {
+              /* A missing floor cannot supply a verified route. */
+            }
+          }),
+        );
+        if (!valid()) return;
         candidates.sort(routing.compareOptions);
       }
       final reachable = <RoomOption>[];
       final previews = <IndoorMarker, Map<String, dynamic>>{};
       for (final option in candidates) {
-        if(reachable.any((r)=>r.gallery==option.gallery))continue;
-        if (origin == null || option.plan.id!=plan.id) {
+        if (reachable.any((r) => r.gallery == option.gallery)) continue;
+        if (origin == null || option.plan.id != plan.id) {
           // The server owns the connections between floors.
           try {
-            final preview = await MuseumPresenceApi.route(plan.museumId, option.plan.id,
-                visitId: widget.visitId, artifactId: option.marker.artifactId,
-                targetNodeId: option.marker.nodeId, accessible: _accessibleOnly)
-                .timeout(const Duration(seconds: 3));
+            final preview = await MuseumPresenceApi.route(
+              plan.museumId,
+              option.plan.id,
+              visitId: widget.visitId,
+              artifactId: option.marker.artifactId,
+              targetNodeId: option.marker.nodeId,
+              accessible: _accessibleOnly,
+            ).timeout(const Duration(seconds: 3));
             if (!valid()) return;
-            if ((preview['segments'] as List?)?.isNotEmpty!=true &&
-                (preview['route']?['nodeIds'] as List?)?.isNotEmpty!=true) {
+            if ((preview['segments'] as List?)?.isNotEmpty != true &&
+                (preview['route']?['nodeIds'] as List?)?.isNotEmpty != true) {
               continue;
             }
             previews[option.marker] = preview;
@@ -761,10 +934,15 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           }
         }
         reachable.add(option);
-        if (tour==null && reachable.length == 2) break;
+        if (tour == null && reachable.length == 2) break;
       }
       if (!mounted || !valid()) return;
-      final selected = await routing.choose(context, target, id, routing.shortlist(id,reachable));
+      final selected = await routing.choose(
+        context,
+        target,
+        id,
+        routing.shortlist(id, reachable),
+      );
       if (!valid() || selected == null) return;
       if (selected != CrowdAction.wait) {
         final chosen = selected is RoomOption ? selected.marker : target;
@@ -776,29 +954,45 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
             if (fresh != null && fresh.id == plan.id) {
               setState(() {
                 _map = fresh;
-                _selectedDestination = fresh.markers.where((m) => m.id == target.id).firstOrNull;
+                _selectedDestination = fresh.markers
+                    .where((m) => m.id == target.id)
+                    .firstOrNull;
               });
             }
-            final maintenance = fresh?.markers.any((m) =>
-                m.id == chosen.id && m.underMaintenance) == true;
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-              maintenance ? '${chosen.label} · $_maintenanceLabel' : routing.en
-                ? 'Destination unavailable. Please choose another exhibit.'
-                : 'Điểm đến không còn khả dụng. Vui lòng chọn hiện vật khác.')));
+            final maintenance =
+                fresh?.markers.any(
+                  (m) => m.id == chosen.id && m.underMaintenance,
+                ) ==
+                true;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  maintenance
+                      ? '${chosen.label} · $_maintenanceLabel'
+                      : routing.en
+                      ? 'Destination unavailable. Please choose another exhibit.'
+                      : 'Điểm đến không còn khả dụng. Vui lòng chọn hiện vật khác.',
+                ),
+              ),
+            );
             return;
           }
         }
       }
-      if(selected==CrowdAction.wait){
+      if (selected == CrowdAction.wait) {
         _releaseIntent();
-        setState((){
-          _routeNodeIds=[];
-          _routeSegments=[];
-          _watchStop(plan,target,id,waitingFor:reachable);
+        setState(() {
+          _routeNodeIds = [];
+          _routeSegments = [];
+          _watchStop(plan, target, id, waitingFor: reachable);
         });
-      } else if(selected is RoomOption){
-        await navigate(selected.marker,option:selected,preview:previews[selected.marker]);
-      }else{
+      } else if (selected is RoomOption) {
+        await navigate(
+          selected.marker,
+          option: selected,
+          preview: previews[selected.marker],
+        );
+      } else {
         await navigate(target);
       }
     } finally {
@@ -817,14 +1011,16 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         _routeError = null;
       });
       try {
-        final data = preview ?? await MuseumPresenceApi.route(
-          _map!.museumId,
-          int.parse(_currentMapId.toString()),
-          visitId: widget.visitId,
-          artifactId: target,
-          targetNodeId: _selectedDestination!.nodeId,
-          accessible: _accessibleOnly,
-        );
+        final data =
+            preview ??
+            await MuseumPresenceApi.route(
+              _map!.museumId,
+              int.parse(_currentMapId.toString()),
+              visitId: widget.visitId,
+              artifactId: target,
+              targetNodeId: _selectedDestination!.nodeId,
+              accessible: _accessibleOnly,
+            );
         if (!mounted || request != _routeRequest) return;
         if (data['segments'] case final List segments
             when segments.isNotEmpty) {
@@ -835,7 +1031,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           return;
         }
         if (data['revision'] != _map!.revision) {
-          throw FormatException((AppLocalizations.current.isEn ? 'The floor plan has changed. Please reload it.' : 'Sơ đồ đã thay đổi. Hãy tải lại sơ đồ.'));
+          throw FormatException(
+            (AppLocalizations.current.isEn
+                ? 'The floor plan has changed. Please reload it.'
+                : 'Sơ đồ đã thay đổi. Hãy tải lại sơ đồ.'),
+          );
         }
         final nodes = (data['route']['nodeIds'] as List)
             .map((id) => id.toString())
@@ -843,7 +1043,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         setState(() {
           if (nodes.isEmpty ||
               nodes.any((id) => !_map!.nodes.any((n) => n.id == id))) {
-            _routeError = (AppLocalizations.current.isEn ? 'No route was found on this floor plan.' : 'Chưa tìm được đường đi trên sơ đồ này.');
+            _routeError = (AppLocalizations.current.isEn
+                ? 'No route was found on this floor plan.'
+                : 'Chưa tìm được đường đi trên sơ đồ này.');
             return;
           }
           _routeNodeIds = nodes;
@@ -939,77 +1141,134 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       for (final a in _rows('artifacts'))
         if (_includeArtifact(a['id'])) {...a, 'artifact': true},
       for (final g in _rows('galleries')) {...g, 'artifact': false},
+      for (final room in _map!.rooms)
+        if (!_rows('galleries').any((g) => g['id'] == room.galleryId))
+          {
+            'id': room.galleryId,
+            'name': room.name.isEmpty
+                ? '${AppLocalizations.current.isEn ? 'Room' : 'Phòng'} ${room.number}'
+                : room.name,
+            'artifact': false,
+            'floorId': _map!.floorId,
+          },
       if (widget.directory == null)
         for (final m in _map!.markers.where(_visibleMarker))
           {'id': m.id, 'name': m.label, 'marker': m},
     ];
     var query = '';
-    final chosen = await showModalBottomSheet<Map>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(VisitorRadius.xxl),
-        ),
-      ),
-      builder: (sheet) => FractionallySizedBox(
-        heightFactor: .78,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            12,
-            16,
-            MediaQuery.viewInsetsOf(sheet).bottom,
-          ),
-          child: StatefulBuilder(
-            builder: (ctx, refresh) {
-              final matches = results
-                  .where(
-                    (r) => '${r['name']} ${_location(r)}'
-                        .toLowerCase()
-                        .contains(query),
-                  )
-                  .toList();
-              return Column(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: AppColors.mutedGold.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(VisitorRadius.full),
+    final en = AppLocalizations.current.isEn;
+    final numbers = {
+      for (final room in _map!.rooms) room.galleryId: room.number,
+    };
+    int? roomNo(Map row) =>
+        numbers[row['artifact'] == true ? row['galleryId'] : row['id']];
+    final chosen = await mapSheet<Map>(
+      context,
+      (sheet) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: StatefulBuilder(
+          builder: (ctx, refresh) {
+            final matches = results
+                .where(
+                  (row) =>
+                      "${row['name']} ${_location(row)} ${roomNo(row) == null ? '' : '${en ? 'Room' : 'Phòng'} ${roomNo(row)}'}"
+                          .toLowerCase()
+                          .contains(query),
+                )
+                .toList();
+            return Column(
+              children: [
+                TextField(
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: mapPaper,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: en
+                        ? 'Artifact or room number'
+                        : 'Tên hiện vật hoặc số phòng',
+                    suffixIcon: IconButton(
+                      tooltip: en ? 'Close' : 'Đóng',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(sheet),
                     ),
                   ),
-                  TextField(
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: (AppLocalizations.current.isEn ? 'Search for an artifact or gallery' : 'Tìm hiện vật hoặc phòng'),
-                    ),
-                    onChanged: (v) =>
-                        refresh(() => query = v.trim().toLowerCase()),
-                  ),
-                  Expanded(
-                    child: matches.isEmpty
-                        ? Center(child: Text((AppLocalizations.current.isEn ? 'No results found.' : 'Không tìm thấy kết quả.')))
-                        : ListView.builder(
-                            itemCount: matches.length,
-                            itemBuilder: (_, i) => ListTile(
-                              title: Text(matches[i]['name']),
-                              subtitle: Text(_map?.closedGalleryIds.contains(
-                                  matches[i]['artifact'] == true ? matches[i]['galleryId'] : matches[i]['id']) == true
-                                  ? _maintenanceLabel : _location(matches[i])),
-                              onTap: () => Navigator.pop(sheet, matches[i]),
-                            ),
+                  onChanged: (v) =>
+                      refresh(() => query = v.trim().toLowerCase()),
+                ),
+                Expanded(
+                  child: matches.isEmpty
+                      ? Center(
+                          child: Text(
+                            en
+                                ? 'Try a different name or room number'
+                                : 'Thử tên khác hoặc nhập số phòng',
+                            textAlign: TextAlign.center,
                           ),
-                  ),
-                ],
-              );
-            },
-          ),
+                        )
+                      : ListView.builder(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemCount: matches.length,
+                          itemBuilder: (_, i) {
+                            final row = matches[i];
+                            final exhibit = row['artifact'] == true;
+                            final marker = row['marker'] as IndoorMarker?;
+                            final closed = marker != null
+                                ? _blocked(marker)
+                                : _map?.closedGalleryIds.contains(
+                                            exhibit
+                                                ? row['galleryId']
+                                                : row['id'],
+                                          ) ==
+                                          true ||
+                                      exhibit &&
+                                          _map!.markers.any(
+                                            (m) =>
+                                                m.artifactId == row['id'] &&
+                                                _blocked(m),
+                                          );
+                            final number = roomNo(row);
+                            final detail = [
+                              if (closed) _maintenanceLabel,
+                              if (exhibit && number != null)
+                                '${en ? 'Room' : 'Phòng'} $number',
+                              _location(row),
+                            ].where((s) => s.isNotEmpty).join(' · ');
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: !exhibit && number != null
+                                  ? MapNumber(number, closed: closed)
+                                  : Icon(
+                                      closed
+                                          ? Icons.build_rounded
+                                          : exhibit
+                                          ? Icons.museum_outlined
+                                          : Icons.place_outlined,
+                                      color: closed ? mapAmber : mapInk,
+                                    ),
+                              title: Text(row['name']),
+                              subtitle: detail.isEmpty
+                                  ? null
+                                  : Text(
+                                      detail,
+                                      style: TextStyle(
+                                        color: closed ? mapAmber : null,
+                                      ),
+                                    ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.pop(sheet, row),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -1047,9 +1306,21 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                       )
                       .firstOrNull);
     if (marker == null) {
+      final plan = _map;
+      final room = plan?.rooms
+          .where((room) => room.galleryId == chosen['id'])
+          .firstOrNull;
+      if (chosen['artifact'] == false && plan != null && room != null) {
+        _focusRoom(plan, room);
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text((AppLocalizations.current.isEn ? 'This location has no linked point on the published map.' : 'Chưa có điểm liên kết trên sơ đồ đã xuất bản.')),
+          content: Text(
+            (AppLocalizations.current.isEn
+                ? 'This location has no linked point on the published map.'
+                : 'Chưa có điểm liên kết trên sơ đồ đã xuất bản.'),
+          ),
         ),
       );
       return;
@@ -1107,7 +1378,13 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     return GestureDetector(
       onTap: () => _selectDestination(marker),
       child: Tooltip(
-        message: maintenance ? '${marker.label} · $_maintenanceLabel' : isStart ? (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn') : marker.label,
+        message: maintenance
+            ? '${marker.label} · $_maintenanceLabel'
+            : isStart
+            ? (AppLocalizations.current.isEn
+                  ? 'Your current location'
+                  : 'Vị trí hiện tại của bạn')
+            : marker.label,
         child: SizedBox.square(
           dimension: size,
           child: Stack(
@@ -1153,7 +1430,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     child: maintenance
                         ? CircleAvatar(
                             backgroundColor: const Color(0xFFFFE7BE),
-                            child: Icon(Icons.build_rounded, size: size * .48, color: const Color(0xFF854311)),
+                            child: Icon(
+                              Icons.build_rounded,
+                              size: size * .48,
+                              color: const Color(0xFF854311),
+                            ),
                           )
                         : hasPhoto
                         ? _thumbnail(
@@ -1171,18 +1452,34 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               ),
               if (stop != null)
                 Positioned(
-                  left: -5, top: -6,
+                  left: -5,
+                  top: -6,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: stop.visited ? Colors.teal.shade800 : stop.artifactId == _tour?.nextId
-                          ? AppColors.deepBurgundy : Colors.blueGrey.shade700,
+                      color: stop.visited
+                          ? Colors.teal.shade800
+                          : stop.artifactId == _tour?.nextId
+                          ? AppColors.deepBurgundy
+                          : Colors.blueGrey.shade700,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: Colors.white, width: 1.5),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      child: Text('${stop.visited ? "✓ " : stop.artifactId == _tour?.nextId ? "➜ " : ""}${stop.order}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      child: Text(
+                        '${stop.visited
+                            ? "✓ "
+                            : stop.artifactId == _tour?.nextId
+                            ? "➜ "
+                            : ""}${stop.order}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1233,617 +1530,535 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       ..scaleByDouble(targetScale, targetScale, targetScale, 1);
   }
 
-  Widget _mapControlButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-    bool primary = false,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: primary ? AppColors.deepBurgundy : Colors.white,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: primary
-                ? AppColors.deepBurgundy
-                : AppColors.mutedGold.withValues(alpha: 0.35),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            width: 42,
-            height: 42,
-            child: Icon(
-              icon,
-              size: 20,
-              color: primary ? AppColors.antiqueIvory : AppColors.darkBrown,
+  Map? _selectedArtifact;
+
+  Widget _floorBar(PublishedIndoorMap plan, bool en) {
+    final maps = _rows('maps');
+    final label = _location(_floor);
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(14) > 16 ||
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return Material(
+      color: mapPaper,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                onPressed: maps.length < 2
+                    ? null
+                    : () async {
+                        final picked = await mapSheet<Map>(
+                          context,
+                          (ctx) => ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                            children: [
+                              MapSheetTitle(en ? 'Choose floor' : 'Chọn tầng'),
+                              for (final m in maps)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.layers_outlined),
+                                  selected: m['id'] == plan.id,
+                                  title: Text(
+                                    _location(m).isEmpty
+                                        ? m['name']
+                                        : _location(m),
+                                  ),
+                                  trailing: m['id'] == plan.id
+                                      ? const Icon(Icons.check, color: mapGreen)
+                                      : null,
+                                  onTap: () => Navigator.pop(ctx, m),
+                                ),
+                            ],
+                          ),
+                        );
+                        if (mounted && picked != null) {
+                          await _switch(picked['id']);
+                        }
+                      },
+                style: TextButton.styleFrom(
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  disabledForegroundColor: AppColors.darkBrown,
+                  foregroundColor: mapInk,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                child: Row(
+                  children: [
+                    if (!compact) ...[
+                      const Icon(Icons.layers_outlined, size: 18),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label.isEmpty ? plan.name : label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (maps.length > 1)
+                      const Icon(Icons.expand_more, size: 18),
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (plan.rooms.isNotEmpty) ...[
+              Tooltip(
+                message: en
+                    ? "Room legend and filter"
+                    : "Chú thích và lọc phòng",
+                child: TextButton.icon(
+                  onPressed: _chooseRoom,
+                  icon: compact ? null : const Icon(Icons.list_alt, size: 18),
+                  label: Text(en ? 'Rooms' : 'Phòng'),
+                  style: TextButton.styleFrom(
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    foregroundColor: mapInk,
+                  ),
+                ),
+              ),
+              Tooltip(
+                message: en ? "Visitor density" : "Mật độ khách",
+                child: Semantics(
+                  toggled: _density,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _density = !_density),
+                    style: TextButton.styleFrom(
+                      textStyle: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      backgroundColor: _density ? mapInk : null,
+                      foregroundColor: _density ? Colors.white : mapInk,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    icon: compact
+                        ? null
+                        : Icon(
+                            _density ? Icons.check : Icons.groups_outlined,
+                            size: 19,
+                          ),
+                    label: Text(en ? 'Crowds' : 'Mật độ'),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
   }
 
-  Map? _selectedArtifact;
-  Widget _controls(IndoorMarker? position) {
-    final map = _map;
+  Widget _details(PublishedIndoorMap map, bool en) {
     final floor = _floor;
-    final maps = _rows('maps');
-    final buildings = maps
-        .map((m) => m['buildingName'])
-        .whereType<String>()
-        .toSet();
-    final floors = maps
-        .where((m) => m['buildingName'] == floor['buildingName'])
-        .toList()
-        .reversed;
     final selected = _selectedDestination;
     final artifact =
         _selectedArtifact ??
         _rows(
           'artifacts',
         ).where((a) => a['id'] == selected?.artifactId).firstOrNull;
-    final room = _rows(
-      'galleries',
-    ).where((r) => r['id'] == selected?.galleryId).firstOrNull;
-    final location = _location({
-      ...floor,
-      'galleryName': room?['name'],
-      ...?artifact,
-    });
-    final floorLabel = _location(floor);
-    final controls = <Widget>[
-      // Top Pill: Current Floor & Building Selector
-      Align(
-        alignment: Alignment.topCenter,
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(VisitorRadius.full),
-            border: Border.all(
-              color: AppColors.mutedGold.withValues(alpha: 0.45),
+
+    final gallery = selected?.galleryId ?? artifact?['galleryId'] as int?;
+    final location = [
+      if (gallery != null)
+        CrowdRouting.roomLabel(map, _rows('galleries'), gallery, en),
+      _location(floor),
+    ].where((part) => part.isNotEmpty).join(' · ');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_waiting && !_canReturn)
+          ListTile(
+            leading: const Icon(Icons.notifications_active_outlined),
+            title: Text(
+              en ? 'Watching tour stops' : 'Đang chờ trạm trong tour bớt đông',
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 12,
-                offset: const Offset(0, 3),
+            subtitle: Text(
+              en ? 'Keep the map open' : 'Giữ bản đồ mở để nhận thông báo',
+            ),
+            trailing: TextButton(
+              onPressed: () => setState(_forgetStop),
+              child: Text(en ? 'Cancel' : 'Hủy chờ'),
+            ),
+          ),
+        if (_canReturn && _savedStop != null) ...[
+          Text(
+            CrowdRouting.roomLabel(
+              _savedStop!.plan,
+              _rows('galleries'),
+              _savedStop!.gallery,
+              en,
+            ),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: AppColors.deepBurgundy,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [
+              en ? 'Quieter now' : 'Đã bớt đông',
+              if (_returnEstimate.isNotEmpty) _returnEstimate,
+              if (_waiting) _savedStop!.target.label,
+            ].join(' · '),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: () => setState(_forgetStop),
+                  child: Text(en ? 'Later' : 'Để sau'),
+                ),
+              ),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                  ),
+                  onPressed: _resumeStop,
+                  child: Text(
+                    _waiting
+                        ? (en ? 'Directions' : 'Chỉ đường')
+                        : (en ? 'Return' : 'Quay lại'),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ),
             ],
           ),
-          child: buildings.length > 1
-              ? PopupMenuButton<String>(
-                  tooltip: (AppLocalizations.current.isEn ? 'Select building' : 'Chọn tòa nhà'),
-                  onSelected: (b) => _switch(
-                    maps.firstWhere((m) => m['buildingName'] == b)['id'],
-                  ),
-                  itemBuilder: (_) => [
-                    for (final b in buildings)
-                      PopupMenuItem(value: b, child: Text(b)),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.layers_outlined,
-                          size: 15,
-                          color: AppColors.deepBurgundy,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '$floorLabel ▾',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.darkBrown,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  child: Row(
+        ],
+        if (_density) ...[
+          Text(
+            en
+                ? 'Estimated crowd density · Last 10 minutes'
+                : 'Mật độ ước tính · 10 phút qua',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+          if (map.rooms.isEmpty)
+            Text(
+              en
+                  ? 'No room boundaries on this floor'
+                  : 'Tầng này chưa khoanh vùng phòng',
+            )
+          else
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              children: [
+                for (final item in densityColors.entries)
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.layers_outlined,
-                        size: 15,
-                        color: AppColors.deepBurgundy,
-                      ),
-                      const SizedBox(width: 6),
+                      Icon(Icons.circle, size: 11, color: item.value),
+                      const SizedBox(width: 4),
                       Text(
-                        floorLabel.isEmpty ? _map!.name : floorLabel,
+                        densityLabel(item.key, en),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+        ],
+        if (_routeSegments.isNotEmpty)
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xffedf5ff),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Row(
+              children: [
+                if (_segmentIndex > 0)
+                  IconButton(
+                    tooltip: (AppLocalizations.current.isEn
+                        ? 'Previous segment'
+                        : 'Xem đoạn trước'),
+                    onPressed: () => _openRouteSegment(_segmentIndex - 1),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_segmentIndex + 1}/${_routeSegments.length} · ${_routeSegments[_segmentIndex]['mapName']}',
                         style: const TextStyle(
-                          fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.darkBrown,
+                          fontSize: 13,
                         ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _segmentIndex + 1 < _routeSegments.length
+                            ? (AppLocalizations.current.isEn
+                                  ? 'Go to ${_routeSegments[_segmentIndex]['connectorLabel']} to reach ${_routeSegments[_segmentIndex + 1]['mapName']}.'
+                                  : 'Đi đến ${_routeSegments[_segmentIndex]['connectorLabel']} để sang ${_routeSegments[_segmentIndex + 1]['mapName']}.')
+                            : (AppLocalizations.current.isEn
+                                  ? 'Follow the blue route to ${_journeyDestination?.label ?? 'your destination'}.'
+                                  : 'Đi theo tuyến xanh đến ${_journeyDestination?.label ?? 'điểm đến'}.'),
+                        style: AppTextStyles.caption,
                       ),
                     ],
                   ),
                 ),
-        ),
-      ),
-      // Right Dock: Floor Switcher + Zoom In / Out / Fit Controls + QR Locate
-      Align(
-        alignment: Alignment.centerRight,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (floors.isNotEmpty) ...[
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.96),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppColors.mutedGold.withValues(alpha: 0.4),
+                if (_segmentIndex + 1 < _routeSegments.length)
+                  TextButton(
+                    onPressed: () => _openRouteSegment(_segmentIndex + 1),
+                    child: Text(
+                      (AppLocalizations.current.isEn
+                          ? 'Next segment'
+                          : 'Đoạn tiếp'),
+                    ),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+              ],
+            ),
+          ),
+
+        if (_hasLocationScan && selected != null)
+          Text(
+            en ? 'Your current location' : 'Vị trí hiện tại của bạn',
+            style: const TextStyle(color: mapGreen, fontSize: 12),
+          ),
+        if (_hasLocationScan && selected != null)
+          Text(
+            [
+              _lastPosition?['floorName'],
+              _lastPosition?['label'],
+            ].whereType<String>().join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        if (selected == null &&
+            _routeSegments.isEmpty &&
+            !_waiting &&
+            !_canReturn &&
+            !_density)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  _lastPosition == null
+                      ? Icons.touch_app_outlined
+                      : Icons.my_location,
+                  size: 18,
+                  color: mapInk,
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _lastPosition == null
+                        ? (_showArtifacts
+                              ? (en
+                                    ? 'Tap a pin for directions'
+                                    : 'Chạm ghim để tìm đường')
+                              : (en
+                                    ? 'Zoom in to see exhibits'
+                                    : 'Phóng to để xem hiện vật'))
+                        : [
+                            _hasLocationScan
+                                ? (en ? 'You are here' : 'Bạn ở đây')
+                                : (en ? 'Last location' : 'Vị trí gần nhất'),
+                            _lastPosition?['label'] ??
+                                _lastPosition?['galleryName'],
+                            _lastPosition?['floorName'],
+                          ].whereType<String>().join(' · '),
+                    style: const TextStyle(fontSize: 13),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (selected != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        (AppLocalizations.current.isEn ? 'FLOOR' : 'TẦNG'),
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: AppColors.secondaryText,
+                    if (_blocked(selected))
+                      const CircleAvatar(
+                        radius: 27,
+                        backgroundColor: Color(0xFFFFE7BE),
+                        child: Icon(
+                          Icons.build_rounded,
+                          color: Color(0xFF854311),
                         ),
+                      )
+                    else
+                      _thumbnail(
+                        artifact?['id'] ?? selected.artifactId,
+                        size: 54,
                       ),
-                    ),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(context).height * .18,
-                      ),
-                      child: SingleChildScrollView(
-                        hitTestBehavior: HitTestBehavior.deferToChild,
-                        child: Column(
-                          children: [
-                            for (final f in floors)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 2),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: () => _switch(f['id']),
-                                  child: Container(
-                                    width: 36,
-                                    height: 36,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: f['id'] == _currentMapId
-                                          ? AppColors.deepBurgundy
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      f['levelNo']?.toString() ??
-                                          f['floorName'] ??
-                                          f['name'],
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                        color: f['id'] == _currentMapId
-                                            ? Colors.white
-                                            : AppColors.darkBrown,
-                                      ),
-                                    ),
-                                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            artifact?['name'] ?? selected.label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.cardTitle.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (location.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              location,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.darkBrown.withValues(
+                                  alpha: 0.72,
                                 ),
                               ),
+                            ),
                           ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            // Zoom & Fit Group (Like Google Maps / Apple Maps)
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.96),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: AppColors.mutedGold.withValues(alpha: 0.4),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.all(3),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _mapControlButton(
-                    icon: Icons.add_rounded,
-                    tooltip: (AppLocalizations.current.isEn ? 'Zoom in' : 'Phóng to sơ đồ'),
-                    onTap: () => _zoomBy(1.35),
-                  ),
-                  const SizedBox(height: 3),
-                  _mapControlButton(
-                    icon: Icons.remove_rounded,
-                    tooltip: (AppLocalizations.current.isEn ? 'Zoom out' : 'Thu nhỏ sơ đồ'),
-                    onTap: () => _zoomBy(1 / 1.35),
-                  ),
-                  const SizedBox(height: 3),
-                  _mapControlButton(
-                    icon: Icons.my_location_rounded,
-                    tooltip: AppLocalizations.current.isEn ? 'Show my location' : 'Về vị trí của bạn',
-                    onTap: _locate,
-                  ),
-                  const SizedBox(height: 3),
-                  _mapControlButton(
-                    icon: Icons.center_focus_strong_rounded,
-                    tooltip: (AppLocalizations.current.isEn ? 'Fit map to screen' : 'Căn giữa vừa khung hình'),
-                    onTap: _fitMap,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            _mapControlButton(
-              icon: Icons.qr_code_scanner_rounded,
-              tooltip: (AppLocalizations.current.isEn ? 'Scan QR to locate yourself' : 'Quét QR xác định vị trí đang đứng'),
-              onTap: _scan,
-              primary: true,
-            ),
-          ],
-        ),
-      ),
-      if (_hasLocationScan) ...[
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(VisitorRadius.lg),
-            border: Border.all(color: const Color(0xFFBFDBFE)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.my_location_rounded, size: 18, color: Color(0xFF1D4ED8)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn'),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1E3A8A),
-                      ),
-                    ),
-                    Text(
-                      [
-                        _lastPosition?['floorName'],
-                        _lastPosition?['label'],
-                      ].whereType<String>().join(' · '),
-                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF1E40AF)),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-      if (_routeSegments.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(VisitorRadius.lg),
-            border: Border.all(color: AppColors.mutedGold.withValues(alpha: 0.45)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              if (_segmentIndex > 0)
-                IconButton(
-                  tooltip: (AppLocalizations.current.isEn ? 'Previous segment' : 'Xem đoạn trước'),
-                  onPressed: () => _openRouteSegment(_segmentIndex - 1),
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _routeSegments[_segmentIndex]['mapName'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _segmentIndex + 1 < _routeSegments.length
-                          ? (AppLocalizations.current.isEn ? 'Go to ${_routeSegments[_segmentIndex]['connectorLabel']} to reach ${_routeSegments[_segmentIndex + 1]['mapName']}.' : 'Đi đến ${_routeSegments[_segmentIndex]['connectorLabel']} để sang ${_routeSegments[_segmentIndex + 1]['mapName']}.')
-                          : (AppLocalizations.current.isEn ? 'Follow the blue route to ${_journeyDestination?.label ?? 'your destination'}.' : 'Đi theo tuyến xanh đến ${_journeyDestination?.label ?? 'điểm đến'}.'),
-                      style: AppTextStyles.caption,
-                    ),
-                  ],
-                ),
-              ),
-              if (_segmentIndex + 1 < _routeSegments.length)
-                TextButton(
-                  onPressed: () => _openRouteSegment(_segmentIndex + 1),
-                  child: Text((AppLocalizations.current.isEn ? 'Next segment' : 'Đoạn tiếp')),
-                ),
-            ],
-          ),
-        ),
-      ],
-      const SizedBox(height: 10),
-      if (!_hasLocationScan &&
-          _routeSegments.isEmpty &&
-          position == null &&
-          selected == null)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(VisitorRadius.lg),
-            border: Border.all(
-              color: AppColors.mutedGold.withValues(alpha: 0.38),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.touch_app_rounded,
-                size: 18,
-                color: AppColors.deepBurgundy,
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  (AppLocalizations.current.isEn ? 'Tap an artifact pin for directions, or use + and − to zoom.' : 'Chạm vào điểm ghim hiện vật để xem chỉ đường, hoặc dùng nút + / − bên phải để phóng to sơ đồ.'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: AppColors.darkBrown,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      if (selected != null)
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(VisitorRadius.xl),
-            border: Border.all(
-              color: AppColors.mutedGold.withValues(alpha: 0.45),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_blocked(selected))
-                    const CircleAvatar(radius: 27, backgroundColor: Color(0xFFFFE7BE),
-                      child: Icon(Icons.build_rounded, color: Color(0xFF854311)))
-                  else
-                    _thumbnail(artifact?['id'] ?? selected.artifactId, size: 54),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.deepBurgundy.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            selected.type == 'artifact' ? (AppLocalizations.current.isEn ? 'ARTIFACT LOCATION' : 'ĐIỂM TRƯNG BÀY HIỆN VẬT') : (AppLocalizations.current.isEn ? 'MAP LOCATION' : 'ĐIỂM TRÊN SƠ ĐỒ'),
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.4,
-                              color: AppColors.deepBurgundy,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          artifact?['name'] ?? selected.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.cardTitle.copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (location.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            location,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption.copyWith(
-                              color: AppColors.darkBrown.withValues(alpha: 0.72),
-                            ),
-                          ),
                         ],
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: (AppLocalizations.current.isEn ? 'Close' : 'Đóng'),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() {
-                      _forgetStop();
-                      _releaseIntent();
-                      _journeyDestination = null;
-                      _journeyTargetMapId = null;
-                      _selectedDestination = null;
-                      _selectedArtifact = null;
-                      _routeRequest++;
-                      _routeNodeIds = [];
-                      _routeError = null;
-                    }),
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                  ),
-                ],
-              ),
-              if (_blocked(selected)) ...[
-                const SizedBox(height: 10),
-                Text(map != null && map.closedGalleryIds.contains(
-                        selected.galleryId ?? artifact?['galleryId'])
-                    ? (AppLocalizations.current.isEn ? 'Room closed for maintenance.' : 'Phòng đang bảo trì. Vui lòng chọn phòng khác.')
-                    : AppLocalizations.current.isEn
-                    ? 'Under maintenance. Please choose another exhibit for directions.'
-                    : 'Hiện vật đang bảo trì. Vui lòng chọn hiện vật khác để được chỉ đường.',
-                    style: const TextStyle(color: Color(0xFF854311), fontWeight: FontWeight.w600)),
-                if (map != null && map.closedGalleryIds.contains(selected.galleryId ?? artifact?['galleryId']))
-                  TextButton(
-                    onPressed: () => _showMaintenance(selected.galleryId ?? artifact?['galleryId']),
-                    child: Text(AppLocalizations.current.isEn ? 'View estimated completion' : 'Xem giờ hoàn thành dự kiến'),
-                  ),
-              ] else if (selected.isDestination && selected.nodeId != null) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 44,
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.deepBurgundy,
-                      foregroundColor: AppColors.antiqueIvory,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(VisitorRadius.lg),
                       ),
                     ),
-                    onPressed: _checkingCrowd ? null : _startDirections,
-                    icon: const Icon(Icons.directions_walk_rounded, size: 19),
-                    label: Text(
-                      (AppLocalizations.current.isEn ? 'Directions to this point' : 'Chỉ đường đến điểm này'),
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    IconButton(
+                      tooltip: (AppLocalizations.current.isEn
+                          ? 'Close'
+                          : 'Đóng'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() {
+                        _forgetStop();
+                        _releaseIntent();
+                        _journeyDestination = null;
+                        _journeyTargetMapId = null;
+                        _selectedDestination = null;
+                        _selectedArtifact = null;
+                        _routeRequest++;
+                        _routeNodeIds = [];
+                        _routeError = null;
+                      }),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
+                  ],
+                ),
+                if (_blocked(selected)) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    map.closedGalleryIds.contains(
+                          selected.galleryId ?? artifact?['galleryId'],
+                        )
+                        ? (AppLocalizations.current.isEn
+                              ? 'Room closed for maintenance.'
+                              : 'Phòng đang bảo trì. Vui lòng chọn phòng khác.')
+                        : AppLocalizations.current.isEn
+                        ? 'Under maintenance. Please choose another exhibit for directions.'
+                        : 'Hiện vật đang bảo trì. Vui lòng chọn hiện vật khác để được chỉ đường.',
+                    style: const TextStyle(
+                      color: Color(0xFF854311),
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-              ],
-              if (_routeError != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _routeError!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.redAccent,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-    ];
-    final horizontal =
-        MediaQuery.orientationOf(context) == Orientation.landscape &&
-        selected != null;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: horizontal
-            ? Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: SingleChildScrollView(hitTestBehavior: HitTestBehavior.deferToChild,child: controls.last),
+                  if (map.closedGalleryIds.contains(
+                    selected.galleryId ?? artifact?['galleryId'],
+                  ))
+                    TextButton(
+                      onPressed: () => _showMaintenance(
+                        selected.galleryId ?? artifact?['galleryId'],
+                      ),
+                      child: Text(
+                        AppLocalizations.current.isEn
+                            ? 'View estimated completion'
+                            : 'Xem giờ hoàn thành dự kiến',
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        controls.first,
-                        Flexible(
-                          child: SingleChildScrollView(
-                            hitTestBehavior: HitTestBehavior.deferToChild,
-                            child: Column(
-                              children: controls.sublist(1, controls.length - 1),
-                            ),
-                          ),
+                ] else if (selected.isDestination &&
+                    selected.nodeId != null) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 48,
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.deepBurgundy,
+                        foregroundColor: AppColors.antiqueIvory,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(VisitorRadius.lg),
                         ),
-                      ],
+                      ),
+                      onPressed: _checkingCrowd ? null : _startDirections,
+                      icon: _checkingCrowd
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.directions_walk_rounded, size: 19),
+                      label: Text(
+                        (AppLocalizations.current.isEn
+                            ? 'Directions'
+                            : 'Chỉ đường đến điểm này'),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                 ],
-              )
-            : Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  controls.first,
-                  Flexible(
-                    child: SingleChildScrollView(
-                      hitTestBehavior: HitTestBehavior.deferToChild,
-                      child: Column(children: controls.skip(1).toList()),
+                if (_routeError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _routeError!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Colors.redAccent,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-              ),
-      ),
+              ],
+            ),
+          ),
+        if (map.closedGalleryIds.isNotEmpty)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.build_rounded, color: Color(0xFF854311)),
+            title: Text(
+              en
+                  ? 'Under maintenance · View estimates'
+                  : 'Đang bảo trì · Xem giờ dự kiến',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showMaintenance(),
+            subtitle: Text(
+              [
+                for (final id in map.closedGalleryIds)
+                  CrowdRouting.roomLabel(map, _rows('galleries'), id, en),
+              ].join(' • '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
     );
   }
 
@@ -1852,24 +2067,32 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   bool _showArtifacts = false;
 
-  double _overviewScale(PublishedIndoorMap map) => (0.94 * math.min(
-      _viewport.width / map.imageWidth, _viewport.height / map.imageHeight)).clamp(0.02, 4.0);
+  double _overviewScale(PublishedIndoorMap map) =>
+      (0.94 *
+              math.min(
+                _viewport.width / map.imageWidth,
+                _viewport.height / map.imageHeight,
+              ))
+          .clamp(0.02, 4.0);
 
   void _updateMapDetail() {
     final map = _map;
     if (map == null || _viewport.isEmpty) return;
-    final detail = _transformController.value.entry(0, 0) >= math.min(4.0, _overviewScale(map) * 1.8);
+    final detail =
+        _transformController.value.entry(0, 0) >=
+        math.min(4.0, _overviewScale(map) * 1.8);
     if (detail != _showArtifacts) setState(() => _showArtifacts = detail);
   }
 
   void _showMaintenance([int? galleryId]) {
     final map = _map;
     if (map == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => MaintenanceTimesSheet(
-        map: map, galleries: _rows('galleries'), galleryId: galleryId,
+    mapSheet<void>(
+      context,
+      (_) => MaintenanceTimesSheet(
+        map: map,
+        galleries: _rows('galleries'),
+        galleryId: galleryId,
       ),
     );
   }
@@ -1878,55 +2101,124 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     final map = _map;
     if (map == null) return;
     final en = AppLocalizations.current.isEn;
-    final room = await showModalBottomSheet<IndoorRoom>(
-      context: context, showDragHandle: true, useSafeArea: true,
-      builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(en ? 'Rooms on this floor' : 'Các phòng trên tầng', style: Theme.of(context).textTheme.titleMedium),
-        Flexible(child: ListView(shrinkWrap: true, children: [
-          ListTile(leading: const Icon(Icons.layers_outlined),
+
+    final room = await mapSheet<IndoorRoom>(
+      context,
+      (context) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+        children: [
+          MapSheetTitle(
+            en ? 'Rooms on this floor' : 'Phòng trên tầng này',
+            note: en
+                ? 'Tap a room to zoom in. Use the location icon to confirm where you are.'
+                : 'Chạm tên phòng để phóng to. Chạm biểu tượng vị trí để xác nhận bạn đang ở đó.',
+          ),
+          ListTile(
+            leading: const Icon(Icons.layers_outlined),
             title: Text(en ? 'Entire floor' : 'Xem toàn tầng'),
-            onTap: () { Navigator.pop(context); _fitMap(); }),
+            onTap: () {
+              Navigator.pop(context);
+              _fitMap();
+            },
+          ),
           for (final room in map.rooms)
             ListTile(
-              leading: Text(room.number?.toString() ?? '–'),
-              title: Text(_rows('galleries').where((g) => g['id'] == room.galleryId)
-                  .firstOrNull?['name'] ?? (room.name.isEmpty ? '${en ? "Room" : "Phòng"} #${room.galleryId}' : room.name)),
-              subtitle: map.closedGalleryIds.contains(room.galleryId) ? Text(_maintenanceLabel) : null,
+              contentPadding: EdgeInsets.zero,
+              leading: MapNumber(
+                room.number,
+                closed: map.closedGalleryIds.contains(room.galleryId),
+                active: _confirmedRoom?.id == room.galleryId,
+              ),
+              title: Text(
+                _rows('galleries')
+                        .where((g) => g['id'] == room.galleryId)
+                        .firstOrNull?['name'] ??
+                    (room.name.isEmpty
+                        ? '${en ? "Room" : "Phòng"} #${room.galleryId}'
+                        : room.name),
+              ),
+              subtitle: map.closedGalleryIds.contains(room.galleryId)
+                  ? Text(
+                      _maintenanceLabel,
+                      style: const TextStyle(color: mapAmber),
+                    )
+                  : null,
               trailing: map.closedGalleryIds.contains(room.galleryId)
-                  ? const Icon(Icons.build_rounded) : IconButton(
-                tooltip: en ? 'I am here' : 'Tôi đang ở đây',
-                icon: const Icon(Icons.person_pin_circle_outlined),
-                onPressed: () async {
-                  Navigator.pop(context);
-                  final label = CrowdRouting.roomLabel(map, _rows('galleries'), room.galleryId, en);
-                  try {
-                    await BackendApi.request('museums/${map.museumId}/density/confirm/${map.id}/${room.galleryId}', method: 'POST');
-                    if (!mounted) return;
-                    _confirmedRoom = (id: room.galleryId, time: DateTime.now());
-                    _visitedRooms.add(room.galleryId);
-                    _releaseIntent();
-                    setState(() => _densityVersion++);
-                    ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(
-                      en ? 'Location confirmed · $label' : 'Đã ghi nhận vị trí · $label')));
-                  } catch (_) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(
-                      en ? 'Could not confirm location · $label' : 'Chưa thể ghi nhận vị trí · $label')));
-                    }
-                  }
-                }),
-              onTap: () => Navigator.pop(context, room)),
-        ])),
-      ]),
+                  ? const Icon(Icons.build_rounded, color: mapAmber)
+                  : IconButton.filledTonal(
+                      style: IconButton.styleFrom(
+                        backgroundColor: mapPaper,
+                        foregroundColor: mapInk,
+                      ),
+                      tooltip: en ? 'I am here' : 'Tôi đang ở đây',
+                      icon: const Icon(Icons.person_pin_circle_outlined),
+                      onPressed: () async {
+                        Navigator.pop(context);
+                        final label = CrowdRouting.roomLabel(
+                          map,
+                          _rows('galleries'),
+                          room.galleryId,
+                          en,
+                        );
+                        try {
+                          await BackendApi.request(
+                            'museums/${map.museumId}/density/confirm/${map.id}/${room.galleryId}',
+                            method: 'POST',
+                          );
+                          if (!mounted) return;
+                          _confirmedRoom = (
+                            id: room.galleryId,
+                            time: DateTime.now(),
+                          );
+                          _visitedRooms.add(room.galleryId);
+                          _releaseIntent();
+                          setState(() => _densityVersion++);
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                en
+                                    ? 'Location confirmed · $label'
+                                    : 'Đã ghi nhận vị trí · $label',
+                              ),
+                            ),
+                          );
+                        } catch (_) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  en
+                                      ? 'Could not confirm location · $label'
+                                      : 'Chưa thể ghi nhận vị trí · $label',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    ),
+              onTap: () => Navigator.pop(context, room),
+            ),
+        ],
+      ),
     );
     if (!mounted || room == null || map != _map) return;
+    _focusRoom(map, room);
+  }
+
+  void _focusRoom(PublishedIndoorMap map, IndoorRoom room) {
     if (map.closedGalleryIds.contains(room.galleryId)) {
       _showMaintenance(room.galleryId);
       return;
     }
     final bounds = room.bounds;
-    final scale = 0.82 * math.min(_viewport.width / (bounds.width * map.imageWidth),
-        _viewport.height / (bounds.height * map.imageHeight));
+    final scale =
+        0.82 *
+        math.min(
+          _viewport.width / (bounds.width * map.imageWidth),
+          _viewport.height / (bounds.height * map.imageHeight),
+        );
     _setCamera(bounds.center.dx, bounds.center.dy, scale.clamp(0.02, 4.0));
   }
 
@@ -1950,15 +2242,22 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     _transformController.value = Matrix4.identity()
       ..translateByDouble(
         _viewport.width / 2 - x * map.imageWidth * scale,
-        _viewport.height / 2 - y * map.imageHeight * scale, 0, 1)
+        _viewport.height / 2 - y * map.imageHeight * scale,
+        0,
+        1,
+      )
       ..scaleByDouble(scale, scale, scale, 1);
   }
 
   IndoorMarker? get _observedMarker {
     final map = _map;
     if (map == null || map.id != _lastPosition?['mapId']) return null;
-    return map.markers.where((marker) =>
-        marker.isActive && marker.id == _lastPosition?['markerId']).firstOrNull;
+    return map.markers
+        .where(
+          (marker) =>
+              marker.isActive && marker.id == _lastPosition?['markerId'],
+        )
+        .firstOrNull;
   }
 
   Future<void> _locate() async {
@@ -1971,10 +2270,15 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     }
     final marker = _observedMarker;
     if (marker == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        AppLocalizations.current.isEn ? 'Scan a nearby QR code to locate yourself.'
-            : 'Quét mã QR gần bạn để xác định vị trí trên sơ đồ.',
-      )));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.current.isEn
+                ? 'Scan a nearby QR code to locate yourself.'
+                : 'Quét mã QR gần bạn để xác định vị trí trên sơ đồ.',
+          ),
+        ),
+      );
       return;
     }
     _centerOnCoordinates(marker.x, marker.y);
@@ -1991,15 +2295,18 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   Future<void> _reloadAfterScan(Map<String, dynamic> location) async {
     _releaseIntent();
-    if (_savedStop != null && (_savedStop!.gallery == location['galleryId'] ||
-        location['artifactId'] != null && _savedStop!.target.artifactId == location['artifactId'])) {
+    if (_savedStop != null &&
+        (_savedStop!.gallery == location['galleryId'] ||
+            location['artifactId'] != null &&
+                _savedStop!.target.artifactId == location['artifactId'])) {
       _forgetStop();
     }
     _locationScanAt = DateTime.tryParse(
       location['confirmedAt']?.toString() ?? '',
     );
     await _loadPublishedMap(scannedPosition: location);
-    if (_tour != null && _savedStop != null &&
+    if (_tour != null &&
+        _savedStop != null &&
         _selectedDestination?.artifactId == _savedStop!.target.artifactId) {
       return;
     }
@@ -2012,8 +2319,15 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   void _selectNextStop() {
     final next = _tourLoadFailed ? null : _tour?.nextId;
-    final markers = _map?.markers.where((m) => next != null && m.isActive &&
-        m.isDestination && m.artifactId == next).toList();
+    final markers = _map?.markers
+        .where(
+          (m) =>
+              next != null &&
+              m.isActive &&
+              m.isDestination &&
+              m.artifactId == next,
+        )
+        .toList();
     setState(() {
       _routeRequest++;
       _routeSegments = [];
@@ -2028,37 +2342,86 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   Future<void> _showStops() async {
     final tour = _tour!;
     final en = AppLocalizations.current.isEn;
-    final chosen = await showModalBottomSheet<TourMapStop>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(child: ListView(shrinkWrap: true, children: [
-        for (final stop in tour.stops)
-          ListTile(
-            leading: CircleAvatar(child: Text('${stop.order}')),
-            title: Text(stop.name),
-            subtitle: Text([
-              if (stop.visited) en ? 'Visited' : 'Đã xem'
-              else if (stop.unavailable) en ? 'Unavailable' : 'Không khả dụng'
-              else if (stop.artifactId == tour.nextId) en ? 'Next stop' : 'Trạm tiếp theo',
-              if (_mapForStop(stop.artifactId) == null && !_hasPin(stop.artifactId))
-                en ? 'No published map location' : 'Chưa có vị trí trên sơ đồ',
-            ].join(' · ')),
-            enabled: !stop.unavailable && (_mapForStop(stop.artifactId) != null || _hasPin(stop.artifactId)),
-            onTap: () => Navigator.pop(context, stop),
+
+    final chosen = await mapSheet<TourMapStop>(
+      context,
+      (context) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+        children: [
+          MapSheetTitle(
+            en ? 'Tour stops' : 'Các trạm trong tour',
+            note: en
+                ? '${tour.visited} of ${tour.total} visited'
+                : 'Đã xem ${tour.visited}/${tour.total} trạm',
           ),
-      ])),
+          if (tour.total > 0)
+            LinearProgressIndicator(
+              value: tour.visited / tour.total,
+              color: mapGreen,
+              backgroundColor: mapRule,
+            ),
+          const SizedBox(height: 10),
+          for (final stop in tour.stops)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              tileColor: stop.artifactId == tour.nextId ? mapPaper : null,
+              leading: MapNumber(
+                stop.order,
+                done: stop.visited,
+                active: stop.artifactId == tour.nextId,
+              ),
+              trailing: stop.visited
+                  ? const Icon(Icons.check_circle, color: mapGreen)
+                  : stop.unavailable
+                  ? const Icon(Icons.block)
+                  : stop.artifactId == tour.nextId
+                  ? const Icon(Icons.directions_walk, color: mapInk)
+                  : null,
+              title: Text(stop.name),
+              subtitle: Text(
+                [
+                  if (stop.visited)
+                    en ? 'Visited' : 'Đã xem'
+                  else if (stop.unavailable)
+                    en ? 'Unavailable' : 'Không khả dụng'
+                  else if (stop.artifactId == tour.nextId)
+                    en ? 'Next stop' : 'Trạm tiếp theo'
+                  else
+                    en ? 'Not visited' : 'Chưa xem',
+                  if (_mapForStop(stop.artifactId) == null &&
+                      !_hasPin(stop.artifactId))
+                    en
+                        ? 'No published map location'
+                        : 'Chưa có vị trí trên sơ đồ',
+                ].join(' · '),
+              ),
+              enabled:
+                  !stop.unavailable &&
+                  (_mapForStop(stop.artifactId) != null ||
+                      _hasPin(stop.artifactId)),
+              onTap: () => Navigator.pop(context, stop),
+            ),
+        ],
+      ),
     );
     if (!mounted || chosen == null) return;
     await _switch(_mapForStop(chosen.artifactId) ?? _currentMapId);
     if (!mounted) return;
-    final marker = _map?.markers.where((m) => m.isActive && m.artifactId == chosen.artifactId).firstOrNull;
+    final marker = _map?.markers
+        .where((m) => m.isActive && m.artifactId == chosen.artifactId)
+        .firstOrNull;
     if (marker != null) {
       _selectDestination(marker);
       _centerOnCoordinates(marker.x, marker.y);
     }
   }
 
-  bool _hasPin(int id) => _map?.markers.any((m) => m.isActive && m.artifactId == id) ?? false;
+  bool _hasPin(int id) =>
+      _map?.markers.any((m) => m.isActive && m.artifactId == id) ?? false;
 
   Future<void> _handleQrDetected(String rawCode) async {
     if (!_showQrScanner || _isProcessingScan || _map == null) return;
@@ -2084,7 +2447,13 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         await _reloadAfterScan(result);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text((AppLocalizations.current.isEn ? 'Location confirmed at ${result['label']}.' : 'Đã xác nhận tại ${result['label']}.'))),
+            SnackBar(
+              content: Text(
+                (AppLocalizations.current.isEn
+                    ? 'Location confirmed at ${result['label']}.'
+                    : 'Đã xác nhận tại ${result['label']}.'),
+              ),
+            ),
           );
         }
         return;
@@ -2092,7 +2461,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       final code = ArtifactScanService.extractCode(rawCode);
       final artifact = await ArtifactScanService.scan(code);
       if (artifact['museumId'] != _map!.museumId) {
-        throw FormatException((AppLocalizations.current.isEn ? 'This QR code belongs to another museum.' : 'QR thuộc bảo tàng khác.'));
+        throw FormatException(
+          (AppLocalizations.current.isEn
+              ? 'This QR code belongs to another museum.'
+              : 'QR thuộc bảo tàng khác.'),
+        );
       }
       if (_scanRequest?.code != code ||
           _scanRequest?.visitId != widget.visitId) {
@@ -2125,11 +2498,14 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               const Duration(milliseconds: 1) ||
           location['artifactId'].toString() != artifact['id'].toString()) {
         throw FormatException(
-          (AppLocalizations.current.isEn ? 'This artifact has no valid map location.' : 'Hiện vật chưa có vị trí hợp lệ trên sơ đồ.'),
+          (AppLocalizations.current.isEn
+              ? 'This artifact has no valid map location.'
+              : 'Hiện vật chưa có vị trí hợp lệ trên sơ đồ.'),
         );
       }
       if (_tour != null) {
-        _currentMapId = _mapForStop(_tour!.nextId) ?? location['mapId'] ?? _currentMapId;
+        _currentMapId =
+            _mapForStop(_tour!.nextId) ?? location['mapId'] ?? _currentMapId;
       } else {
         _prepareMapAfterScan(location['mapId']);
       }
@@ -2155,6 +2531,408 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     }
   }
 
+  Widget _canvas(PublishedIndoorMap map, IndoorMarker? position, bool en) {
+    final labelWidth = map.imageWidth.clamp(0.0, 156.0).toDouble();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (_viewport != constraints.biggest) {
+          final old = _viewport;
+          final fit =
+              old.isEmpty ||
+              old.width != constraints.maxWidth ||
+              (_transformController.value.entry(0, 0) - _overviewScale(map))
+                      .abs() <
+                  .001;
+          _viewport = constraints.biggest;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _map != map) return;
+            if (fit) {
+              _fitMap();
+            } else {
+              final mat = _transformController.value.clone();
+              mat.setEntry(
+                1,
+                3,
+                mat.entry(1, 3) + (_viewport.height - old.height) / 2,
+              );
+              _transformController.value = mat;
+            }
+          });
+        }
+        return Stack(
+          children: [
+            // 1. Interactive Canvas Map Viewport
+            Positioned.fill(
+              child: InteractiveViewer(
+                transformationController: _transformController,
+                constrained: false,
+                minScale: 0.02,
+                maxScale: 4.0,
+                boundaryMargin: const EdgeInsets.all(double.infinity),
+                child: GestureDetector(
+                  onTapUp: (tap) {
+                    final point = Offset(
+                      tap.localPosition.dx / map.imageWidth,
+                      tap.localPosition.dy / map.imageHeight,
+                    );
+                    for (final room in map.rooms) {
+                      if (map.closedGalleryIds.contains(room.galleryId) &&
+                          (Path()..addPolygon(room.points, true)).contains(
+                            point,
+                          )) {
+                        _showMaintenance(room.galleryId);
+                        return;
+                      }
+                    }
+                  },
+                  onDoubleTapDown: (tap) {
+                    final plan = _map;
+                    if (plan == null ||
+                        plan.imageWidth <= 0 ||
+                        plan.imageHeight <= 0) {
+                      return;
+                    }
+                    if (_transformController.value.entry(0, 0) >= 1.5) {
+                      _fitMap();
+                    } else {
+                      _centerOnCoordinates(
+                        tap.localPosition.dx / plan.imageWidth,
+                        tap.localPosition.dy / plan.imageHeight,
+                      );
+                    }
+                  },
+                  child: SizedBox(
+                    width: map.imageWidth,
+                    height: map.imageHeight,
+                    child: Stack(
+                      children: [
+                        // Background Image
+                        if (_imageBytes != null)
+                          Positioned.fill(
+                            child: Image.memory(_imageBytes!, fit: BoxFit.fill),
+                          )
+                        else
+                          Positioned.fill(
+                            child: Container(color: Colors.white),
+                          ),
+
+                        if (_density && map.rooms.isNotEmpty)
+                          Positioned.fill(
+                            child: RoomDensityLayer(
+                              key: ValueKey((map.id, _densityVersion)),
+                              map: map,
+                            ),
+                          ),
+
+                        if (map.closedGalleryIds.isNotEmpty)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                painter: ClosedGalleryPainter(map),
+                              ),
+                            ),
+                          ),
+                        // Route Path Painter
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _IndoorMapPainter(
+                              map: map,
+                              routeNodeIds: _routeNodeIds,
+                              transformController: _transformController,
+                            ),
+                          ),
+                        ),
+
+                        ...map.markers.where(_visibleMarker).map((marker) {
+                          final isStart = position?.id == marker.id;
+                          final isSelected =
+                              _selectedDestination?.id == marker.id;
+                          final isArtifact =
+                              marker.type == 'artifact' &&
+                              marker.artifactId != null;
+                          final size = isArtifact
+                              ? 54.0
+                              : isStart
+                              ? 48.0
+                              : 36.0;
+                          return Positioned(
+                            left: marker.x * map.imageWidth - size / 2,
+                            top: marker.y * map.imageHeight - size / 2,
+                            child: _mapPin(
+                              marker,
+                              isStart: isStart,
+                              isSelected: isSelected,
+                              size: size,
+                            ),
+                          );
+                        }),
+
+                        for (final room in map.rooms.where(
+                          (r) => map.closedGalleryIds.contains(r.galleryId),
+                        ))
+                          Positioned(
+                            left: room.labelPoint.dx * map.imageWidth,
+                            top: room.labelPoint.dy * map.imageHeight,
+                            child: FractionalTranslation(
+                              translation: const Offset(-0.5, -0.5),
+                              child: GestureDetector(
+                                onTap: () => _showMaintenance(room.galleryId),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF49443E),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(5),
+                                    child: Text(
+                                      '${room.number ?? ""} · $_maintenanceLabel',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11 / _overviewScale(map),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!_showArtifacts)
+                          for (final room in map.rooms.where(
+                            (r) =>
+                                r.number != null &&
+                                !map.closedGalleryIds.contains(r.galleryId),
+                          ))
+                            Positioned(
+                              left: room.labelPoint.dx * map.imageWidth,
+                              top: room.labelPoint.dy * map.imageHeight,
+                              child: IgnorePointer(
+                                child: FractionalTranslation(
+                                  translation: const Offset(-0.5, -0.5),
+                                  child: Text(
+                                    '${room.number}',
+                                    style: TextStyle(
+                                      fontSize: 14 / _overviewScale(map),
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xff612D25),
+                                      shadows: const [
+                                        Shadow(
+                                          color: Colors.white,
+                                          blurRadius: 4,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        if (_showArtifacts)
+                          for (final marker in map.markers.where(
+                            (m) =>
+                                _visibleMarker(m) &&
+                                m.type == 'artifact' &&
+                                m.id != position?.id &&
+                                m.label.trim().isNotEmpty,
+                          ))
+                            Positioned(
+                              left: (marker.x * map.imageWidth - labelWidth / 2)
+                                  .clamp(0.0, map.imageWidth - labelWidth)
+                                  .toDouble(),
+                              top: (marker.y * map.imageHeight + 34)
+                                  .clamp(
+                                    0.0,
+                                    (map.imageHeight - 28).clamp(
+                                      0.0,
+                                      map.imageHeight,
+                                    ),
+                                  )
+                                  .toDouble(),
+                              width: labelWidth,
+                              child: IgnorePointer(
+                                child: Center(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(
+                                        VisitorRadius.xs,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      child: Text(
+                                        _blocked(marker)
+                                            ? '$_maintenanceLabel · ${marker.label}'
+                                            : marker.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF612D25),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            if (position != null)
+              AnimatedBuilder(
+                animation: _transformController,
+                child: _LocationBadge(
+                  key: ValueKey((map.id, position.id, _pulseSequence)),
+                  label: en ? 'You are here' : 'Bạn ở đây',
+                ),
+                builder: (context, badge) {
+                  final point = MatrixUtils.transformPoint(
+                    _transformController.value,
+                    Offset(
+                      position.x * map.imageWidth,
+                      position.y * map.imageHeight,
+                    ),
+                  );
+                  return Positioned(
+                    left: point.dx,
+                    top: point.dy,
+                    child: IgnorePointer(
+                      child: FractionalTranslation(
+                        translation: const Offset(-0.5, -1),
+                        child: Transform.translate(
+                          offset: const Offset(0, 14),
+                          child: badge,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _scanner(bool en) {
+    void closeScan() {
+      setState(() {
+        _showQrScanner = false;
+        _scannerController?.dispose();
+        _scannerController = null;
+      });
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !_isProcessingScan) closeScan();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            MobileScanner(
+              controller: _scannerController,
+              onDetect: (capture) {
+                for (final barcode in capture.barcodes) {
+                  if (barcode.rawValue != null &&
+                      barcode.rawValue!.isNotEmpty) {
+                    _handleQrDetected(barcode.rawValue!);
+                    break;
+                  }
+                }
+              },
+            ),
+
+            SafeArea(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      IconButton.filled(
+                        tooltip: en ? 'Close' : 'Đóng',
+                        onPressed: _isProcessingScan ? null : closeScan,
+                        icon: const Icon(Icons.close),
+                      ),
+                      Expanded(
+                        child: Text(
+                          en ? 'Set your location' : 'Xác định vị trí',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            shadows: [Shadow(blurRadius: 5)],
+                          ),
+                        ),
+                      ),
+                      IconButton.filled(
+                        tooltip: en ? 'Flashlight' : 'Đèn pin',
+                        onPressed: () => _scannerController?.toggleTorch(),
+                        icon: const Icon(Icons.flashlight_on_outlined),
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Container(
+                          margin: const EdgeInsets.all(32),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(26),
+                            border: Border.all(color: Colors.white, width: 3),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black38,
+                                spreadRadius: 999,
+                                blurStyle: BlurStyle.outer,
+                              ),
+                            ],
+                          ),
+                          child: _isProcessingScan
+                              ? const Center(
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      en
+                          ? 'Point the camera at a nearby QR code'
+                          : 'Đưa mã QR gần bạn vào khung',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final en = AppLocalizations.current.isEn;
@@ -2162,8 +2940,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     final next = tour?.next;
     final position = _observedMarker;
     final map = _map;
-    final labelWidth = map?.imageWidth.clamp(0.0, 156.0).toDouble() ?? 0.0;
-
+    if (_showQrScanner) return _scanner(en);
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -2185,157 +2962,113 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              (AppLocalizations.current.isEn ? 'Museum floor plan' : 'Sơ đồ bảo tàng'),
+              (AppLocalizations.current.isEn
+                  ? 'Museum floor plan'
+                  : 'Sơ đồ bảo tàng'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 16,
+                fontSize: 19,
                 fontWeight: FontWeight.bold,
                 color: AppColors.deepBurgundy,
               ),
             ),
             Text(
-              _lastPosition == null
-                  ? widget.museumName
-                  : [
-                      _hasLocationScan
-                          ? (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn')
-                          : (AppLocalizations.current.isEn ? 'Last known location' : 'Vị trí ghi nhận gần nhất'),
-                      _lastPosition?['buildingName'],
-                      _lastPosition?['floorName'],
-                      _lastPosition?['galleryName'],
-                      DateTime.tryParse(
-                        _lastPosition?['confirmedAt']?.toString() ?? '',
-                      )?.toLocal().toString().split('.').first,
-                    ].whereType<String>().join(' · '),
+              widget.museumName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, color: AppColors.darkBrown),
             ),
           ],
         ),
-        bottom: tour == null && !_tourLoadFailed ? null : PreferredSize(
-          preferredSize: const Size.fromHeight(44),
-          child: Row(children: [
-            Expanded(child: TextButton.icon(
-            icon: Icon(_tourLoadFailed ? Icons.refresh : Icons.format_list_numbered),
-            onPressed: _tourLoadFailed ? () async {
-              await _refreshTour();
-              if (!mounted || _tourLoadFailed || _tour == null) return;
-              await _switch(_mapForStop(_tour!.nextId) ?? _currentMapId);
-              if (mounted) _selectNextStop();
-            } : _showStops,
-            label: Text(_tourLoadFailed
-                ? (en ? 'Reload tour progress' : 'Tải lại tiến độ tour')
-                : '${tour!.visited}/${tour.total} · ${next == null
-                    ? (tour.total > 0 && tour.visited == tour.total
-                      ? (en ? "All stops visited" : "Đã xem hết các trạm")
-                      : (en ? "Tour stops" : "Các trạm trong tour"))
-                    : "${en ? 'Next stop' : 'Trạm tiếp theo'} ${next.order}: ${next.name}"}',
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-            )),
-            if (tour != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterChip(
-                  avatar: _tourOnly ? null : const Icon(Icons.filter_alt_outlined, size: 16),
-                  label: Text(en ? 'Tour only' : 'Chỉ trong tour'),
-                  selected: _tourOnly,
-                  onSelected: (_) => _toggleTourFilter(),
-                  selectedColor: AppColors.deepBurgundy,
-                  checkmarkColor: Colors.white,
-                  labelStyle: TextStyle(
-                    fontSize: 12,
-                    color: _tourOnly ? Colors.white : AppColors.deepBurgundy,
-                  ),
+        bottom: tour == null && !_tourLoadFailed
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(50),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextButton.icon(
+                        icon: Icon(
+                          _tourLoadFailed
+                              ? Icons.refresh
+                              : Icons.format_list_numbered,
+                        ),
+                        onPressed: _tourLoadFailed
+                            ? () async {
+                                await _refreshTour();
+                                if (!mounted ||
+                                    _tourLoadFailed ||
+                                    _tour == null) {
+                                  return;
+                                }
+                                await _switch(
+                                  _mapForStop(_tour!.nextId) ?? _currentMapId,
+                                );
+                                if (mounted) _selectNextStop();
+                              }
+                            : _showStops,
+                        label: Text(
+                          _tourLoadFailed
+                              ? (en
+                                    ? 'Reload tour progress'
+                                    : 'Tải lại tiến độ tour')
+                              : '${tour!.visited}/${tour.total} · ${next == null ? (tour.total > 0 && tour.visited == tour.total ? (en ? "All stops visited" : "Đã xem hết các trạm") : (en ? "Tour stops" : "Các trạm trong tour")) : "${en ? 'Next stop' : 'Trạm tiếp theo'} ${next.order}: ${next.name}"}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    if (tour != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          avatar: _tourOnly
+                              ? null
+                              : const Icon(Icons.filter_alt_outlined, size: 16),
+                          label: Text(en ? 'Tour only' : 'Chỉ trong tour'),
+                          selected: _tourOnly,
+                          onSelected: (_) => _toggleTourFilter(),
+                          selectedColor: AppColors.deepBurgundy,
+                          checkmarkColor: Colors.white,
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            color: _tourOnly
+                                ? Colors.white
+                                : AppColors.deepBurgundy,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-          ]),
-        ),
         actions: [
-          if (!_isLoading && map != null && map.rooms.isNotEmpty)
-            IconButton(
-              tooltip: en ? 'Visitor density' : 'Mật độ khách',
-              isSelected: _density,
-              selectedIcon: const Icon(Icons.groups, color: AppColors.deepBurgundy),
-              icon: const Icon(Icons.groups_outlined),
-              onPressed: () => setState(() => _density = !_density)),
-          if (!_isLoading && map != null && map.rooms.isNotEmpty)
-            IconButton(icon: const Icon(Icons.format_list_numbered),
-              tooltip: en ? 'Room legend and filter' : 'Chú thích và lọc phòng',
-              onPressed: _chooseRoom),
           IconButton.filledTonal(
             style: IconButton.styleFrom(
               backgroundColor: VisitorColors.surface1,
               shape: const CircleBorder(),
             ),
-            tooltip: (AppLocalizations.current.isEn ? 'Search for an artifact or gallery' : 'Tìm hiện vật hoặc phòng'),
+            tooltip: (AppLocalizations.current.isEn
+                ? 'Search for an artifact or gallery'
+                : 'Tìm hiện vật hoặc phòng'),
             icon: const Icon(Icons.search),
             onPressed: _map == null ? null : _search,
           ),
         ],
       ),
-      bottomNavigationBar: _showQrScanner || map == null || (!_density && !_canReturn && !_waiting && map.closedGalleryIds.isEmpty) ? null :
-        SafeArea(top:false, child: Padding(padding: const EdgeInsets.all(8), child: Column(
-          mainAxisSize: MainAxisSize.min, children: [
-            if (map.closedGalleryIds.isNotEmpty)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.build_rounded, color: Color(0xFF854311)),
-                title: Text(en ? 'Under maintenance · View estimates' : 'Đang bảo trì · Xem giờ dự kiến'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showMaintenance(),
-                subtitle: Text([
-                  for (final id in map.closedGalleryIds)
-                    CrowdRouting.roomLabel(map, _rows('galleries'), id, en),
-                ].join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-            if (_waiting && !_canReturn)
-              ListTile(leading:const Icon(Icons.notifications_active_outlined),
-                title:Text(en?'Watching tour stops':'Đang chờ trạm trong tour bớt đông'),
-                subtitle:Text(en?'Keep the map open':'Giữ bản đồ mở để nhận thông báo'),
-                trailing:TextButton(onPressed:()=>setState(_forgetStop),child:Text(en?'Cancel':'Hủy chờ'))),
-            if (_canReturn && _savedStop != null) ...[
-              Text(CrowdRouting.roomLabel(_savedStop!.plan, _rows('galleries'), _savedStop!.gallery, en),
-                textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600, color: AppColors.deepBurgundy)),
-              const SizedBox(height: 4),
-              Text([en ? 'Quieter now' : 'Đã bớt đông', if(_returnEstimate.isNotEmpty)_returnEstimate,
-                if(_waiting) _savedStop!.target.label].join(' · '),
-                textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: 8),
-              Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
-                TextButton(onPressed: () => setState(_forgetStop), child: Text(en ? 'Later' : 'Để sau')),
-                FilledButton(onPressed: _resumeStop, child: Text(_waiting?(en?'Directions':'Chỉ đường'):(en ? 'Return' : 'Quay lại'))),
-              ]),
-            ],
-            if (_density) ...[
-            Text(en ? 'Estimated crowd density · Last 10 minutes' : 'Mật độ ước tính trong 10 phút gần nhất',
-              textAlign: TextAlign.center, style: const TextStyle(fontWeight:FontWeight.w600)),
-            if (map.rooms.isEmpty) Text(en ? 'No room boundaries on this floor' : 'Tầng này chưa khoanh vùng phòng')
-            else Wrap(spacing:12, children:[
-              for (final item in densityColors.entries)
-                Row(mainAxisSize:MainAxisSize.min, children:[
-                  Icon(Icons.circle, size:11, color:item.value),
-                  const SizedBox(width:4),
-                  Text(densityLabel(item.key,en)),
-                ]),
-            ]),
-            ],
-          ]))),
       body: _isLoading
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.deepBurgundy),
             )
           : _errorMessage != null
           ? Center(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
-                      Icons.error_outline,
+                      Icons.map_outlined,
                       size: 48,
                       color: AppColors.deepBurgundy,
                     ),
@@ -2346,11 +3079,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                       style: AppTextStyles.bodyMedium,
                     ),
                     const SizedBox(height: 16),
-                    ElevatedButton(
+                    FilledButton(
                       onPressed: () => _loadPublishedMap(
                         showSegment: _routeSegments.isNotEmpty,
                       ),
-                      style: ElevatedButton.styleFrom(
+                      style: FilledButton.styleFrom(
                         backgroundColor: AppColors.deepBurgundy,
                       ),
                       child: Text(
@@ -2362,349 +3095,77 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                 ),
               ),
             )
-          : LayoutBuilder(builder: (context, constraints) {
-              if (_viewport != constraints.biggest) {
-                _viewport = constraints.biggest;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _fitMap();
-                });
-              }
-              return Stack(
-              children: [
-                // 1. Interactive Canvas Map Viewport
-                Positioned.fill(
-                  child: InteractiveViewer(
-                    transformationController: _transformController,
-                    constrained: false,
-                    minScale: 0.02,
-                    maxScale: 4.0,
-                    boundaryMargin: const EdgeInsets.all(double.infinity),
-                    child: GestureDetector(
-                      onTapUp: (tap) {
-                        if (map == null) return;
-                        final point = Offset(tap.localPosition.dx / map.imageWidth,
-                            tap.localPosition.dy / map.imageHeight);
-                        for (final room in map.rooms) {
-                          if (map.closedGalleryIds.contains(room.galleryId) &&
-                              (Path()..addPolygon(room.points, true)).contains(point)) {
-                            _showMaintenance(room.galleryId);
-                            return;
-                          }
-                        }
-                      },
-                      onDoubleTapDown: (tap) {
-                        final plan = _map;
-                        if (plan == null ||
-                            plan.imageWidth <= 0 ||
-                            plan.imageHeight <= 0) {
-                          return;
-                        }
-                        if (_transformController.value.entry(0, 0) >= 1.5) {
-                          _fitMap();
-                        } else {
-                          _centerOnCoordinates(
-                            tap.localPosition.dx / plan.imageWidth,
-                            tap.localPosition.dy / plan.imageHeight,
-                          );
-                        }
-                      },
-                      child: _map != null
-                          ? SizedBox(
-                              width: _map!.imageWidth,
-                              height: _map!.imageHeight,
-                              child: Stack(
-                                children: [
-                                  // Background Image
-                                  if (_imageBytes != null)
-                                    Positioned.fill(
-                                      child: Image.memory(
-                                        _imageBytes!,
-                                        fit: BoxFit.fill,
-                                      ),
-                                    )
-                                  else
-                                    Positioned.fill(
-                                      child: Container(color: Colors.white),
-                                    ),
-
-                                  if (_density && map != null && map.rooms.isNotEmpty)
-                                    Positioned.fill(
-                                      child: RoomDensityLayer(
-                                        key: ValueKey((map.id, _densityVersion)),
-                                        map: map,
-                                      ),
-                                    ),
-
-                                  if (map != null && map.closedGalleryIds.isNotEmpty)
-                                    Positioned.fill(child: IgnorePointer(child: CustomPaint(
-                                      painter: ClosedGalleryPainter(map),
-                                    ))),
-                                  // Route Path Painter
-                                  Positioned.fill(
-                                    child: CustomPaint(
-                                      painter: _IndoorMapPainter(
-                                        map: _map!,
-                                        routeNodeIds: _routeNodeIds,
-                                        transformController:
-                                            _transformController,
-                                      ),
-                                    ),
-                                  ),
-
-                                  ..._map!.markers.where(_visibleMarker).map(
-                                    (marker) {
-                                      final isStart = position?.id == marker.id;
-                                      final isSelected =
-                                          _selectedDestination?.id == marker.id;
-                                      final isArtifact =
-                                          marker.type == 'artifact' &&
-                                          marker.artifactId != null;
-                                      final size = isArtifact
-                                          ? 54.0
-                                          : isStart
-                                          ? 48.0
-                                          : 36.0;
-                                      return Positioned(
-                                        left:
-                                            marker.x * _map!.imageWidth -
-                                            size / 2,
-                                        top:
-                                            marker.y * _map!.imageHeight -
-                                            size / 2,
-                                        child: _mapPin(
-                                          marker,
-                                          isStart: isStart,
-                                          isSelected: isSelected,
-                                          size: size,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  if (map != null)
-                                    for (final room in map.rooms.where((r) => map.closedGalleryIds.contains(r.galleryId)))
-                                      Positioned(
-                                        left: room.labelPoint.dx * map.imageWidth,
-                                        top: room.labelPoint.dy * map.imageHeight,
-                                        child: FractionalTranslation(
-                                          translation: const Offset(-0.5, -0.5),
-                                          child: GestureDetector(
-                                            onTap: () => _showMaintenance(room.galleryId),
-                                            child: DecoratedBox(
-                                            decoration: BoxDecoration(color: const Color(0xFF49443E), borderRadius: BorderRadius.circular(8)),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(5),
-                                              child: Text('${room.number ?? ""} · $_maintenanceLabel',
-                                                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                                            ),
-                                          ),
-                                        )),
-                                      ),
-                                  if (!_density && !_showArtifacts && map != null)
-                                    for (final room in map.rooms.where((r) => r.number != null && !map.closedGalleryIds.contains(r.galleryId)))
-                                      Positioned(
-                                        left: room.labelPoint.dx * map.imageWidth,
-                                        top: room.labelPoint.dy * map.imageHeight,
-                                        child: IgnorePointer(child: FractionalTranslation(
-                                          translation: const Offset(-0.5, -0.5),
-                                          child: Text('${room.number}', style: TextStyle(
-                                            fontSize: 16 / _overviewScale(map),
-                                            fontWeight: FontWeight.w600, color: const Color(0x88612D25),
-                                            shadows: const [Shadow(color: Colors.white, blurRadius: 2)],
-                                          )),
-                                        )),
-                                      ),
-                                  if (_showArtifacts && map != null)
-                                    for (final marker in map.markers.where(
-                                      (m) =>
-                                          _visibleMarker(m) &&
-                                          m.type == 'artifact' &&
-                                          m.id != position?.id &&
-                                          m.label.trim().isNotEmpty,
-                                    ))
-                                      Positioned(
-                                        left:
-                                            (marker.x * map.imageWidth -
-                                                    labelWidth / 2)
-                                                .clamp(
-                                                  0.0,
-                                                  map.imageWidth - labelWidth,
-                                                )
-                                                .toDouble(),
-                                        top: (marker.y * map.imageHeight + 34)
-                                            .clamp(
-                                              0.0,
-                                              (map.imageHeight - 28).clamp(
-                                                0.0,
-                                                map.imageHeight,
-                                              ),
-                                            )
-                                            .toDouble(),
-                                        width: labelWidth,
-                                        child: IgnorePointer(
-                                          child: Center(
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color: Colors.white,
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                      VisitorRadius.xs,
-                                                    ),
-                                              ),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2,
-                                                    ),
-                                                child: Text(
-                                                  _blocked(marker) ? '$_maintenanceLabel · ${marker.label}' : marker.label,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Color(0xFF612D25),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                ],
-                              ),
-                            )
-                          : const SizedBox(),
-                    ),
-                  ),
-                ),
-
-                if (position != null && map != null)
-                  AnimatedBuilder(
-                    animation: _transformController,
-                    child: _LocationBadge(
-                      key: ValueKey((map.id, position.id, _pulseSequence)),
-                      label: en ? 'You are here' : 'Bạn ở đây',
-                    ),
-                    builder: (context, badge) {
-                      final point = MatrixUtils.transformPoint(_transformController.value,
-                          Offset(position.x * map.imageWidth, position.y * map.imageHeight));
-                      return Positioned(left: point.dx, top: point.dy,
-                        child: IgnorePointer(child: FractionalTranslation(
-                          translation: const Offset(-0.5, -1),
-                          child: Transform.translate(offset: const Offset(0, 14), child: badge),
-                        )),
-                      );
-                    },
-                  ),
-                // 2. Floating Action Controls (Fit view, My Location, QR Scan)
-                _controls(position),
-                // 5. Fullscreen QR Scanner Camera Overlay
-                if (_showQrScanner)
-                  Positioned.fill(
-                    child: Container(
-                      color: Colors.black,
-                      child: Stack(
+          : map == null
+          ? const SizedBox.shrink()
+          : SafeArea(
+              top: false,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final wide = box.maxWidth >= 630 && box.maxHeight < 450;
+                  final tools = MapTools(
+                    en: en,
+                    secondary: _selectedDestination != null || _canReturn,
+                    zoom: _zoomBy,
+                    fit: _fitMap,
+                    locate: _locate,
+                    scan: _scan,
+                  );
+                  final details = SingleChildScrollView(
+                    key: ValueKey((
+                      _density,
+                      _canReturn,
+                      _waiting,
+                      _selectedDestination?.id,
+                    )),
+                    primary: false,
+                    child: _details(map, en),
+                  );
+                  final panel = Material(
+                    color: Colors.white,
+                    shape: const Border(top: BorderSide(color: mapRule)),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          MobileScanner(
-                            controller: _scannerController,
-                            onDetect: (capture) {
-                              for (final barcode in capture.barcodes) {
-                                if (barcode.rawValue != null &&
-                                    barcode.rawValue!.isNotEmpty) {
-                                  _handleQrDetected(barcode.rawValue!);
-                                  break;
-                                }
-                              }
-                            },
-                          ),
-                          // Viewfinder box
-                          Center(
-                            child: Container(
-                              width: 250,
-                              height: 250,
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: const Color(0xFFC5A059),
-                                  width: 3,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  VisitorRadius.md,
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Close button
-                          Positioned(
-                            left: 16,
-                            top: 40,
-                            child: IconButton(
-                              icon: const Icon(
-                                Icons.close,
-                                color: Colors.white,
-                                size: 28,
-                              ),
-                              onPressed: () => setState(() {
-                                _showQrScanner = false;
-                                _scannerController?.dispose();
-                                _scannerController = null;
-                              }),
-                            ),
-                          ),
-                          // Torch button
-                          Positioned(
-                            right: 16,
-                            top: 40,
-                            child: IconButton(
-                              icon: const Icon(
-                                Icons.flash_on,
-                                color: Colors.white,
-                                size: 28,
-                              ),
-                              onPressed: () =>
-                                  _scannerController?.toggleTorch(),
-                            ),
-                          ),
-                          // Instruction text
-                          Positioned(
-                            bottom: 60,
-                            left: 20,
-                            right: 20,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black87,
-                                borderRadius: BorderRadius.circular(
-                                  VisitorRadius.xs,
-                                ),
-                              ),
-                              child: Text(
-                                (AppLocalizations.current.isEn ? 'Scan a QR code nearby to set your starting point.' : 'Quét mã QR tại vị trí bạn đang đứng để xác định điểm xuất phát.'),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_isProcessingScan)
-                            const Center(
-                              child: CircularProgressIndicator(
-                                color: Color(0xFFC5A059),
-                              ),
-                            ),
+                          Flexible(child: details),
+                          const SizedBox(height: 4),
+                          tools,
                         ],
                       ),
                     ),
-                  ),
-              ],
-            );
-          }),
+                  );
+                  final canvas = _canvas(map, position, en);
+                  return wide
+                      ? Row(
+                          children: [
+                            Expanded(child: canvas),
+                            SizedBox(
+                              width: 310,
+                              child: Column(
+                                children: [
+                                  _floorBar(map, en),
+                                  Expanded(child: panel),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            _floorBar(map, en),
+                            Expanded(child: canvas),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: math.max(72, box.maxHeight * .42),
+                              ),
+                              child: panel,
+                            ),
+                          ],
+                        );
+                },
+              ),
+            ),
     );
   }
 }
@@ -2716,29 +3177,64 @@ class _LocationBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const blue = Color(0xFF1749A8);
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      DecoratedBox(
-        decoration: BoxDecoration(color: blue, borderRadius: BorderRadius.circular(8)),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Text(label, style: const TextStyle(color: Colors.white,
-              fontSize: 13, fontWeight: FontWeight.w600))),
-      ),
-      SizedBox.square(dimension: 28, child: Stack(alignment: Alignment.center, children: [
-        if (!MediaQuery.disableAnimationsOf(context))
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 2),
-            duration: const Duration(milliseconds: 1800),
-            builder: (context, value, _) {
-              final phase = value % 1;
-              return Opacity(opacity: value == 2 ? 0 : 0.45 * (1 - phase),
-                child: Container(width: 14 + 14 * phase, height: 14 + 14 * phase,
-                  decoration: const BoxDecoration(color: blue, shape: BoxShape.circle)));
-            },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: blue,
+            borderRadius: BorderRadius.circular(8),
           ),
-        Container(width: 14, height: 14, decoration: BoxDecoration(color: blue,
-          shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2))),
-      ])),
-    ]);
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        SizedBox.square(
+          dimension: 28,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (!MediaQuery.disableAnimationsOf(context))
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 2),
+                  duration: const Duration(milliseconds: 1800),
+                  builder: (context, value, _) {
+                    final phase = value % 1;
+                    return Opacity(
+                      opacity: value == 2 ? 0 : 0.45 * (1 - phase),
+                      child: Container(
+                        width: 14 + 14 * phase,
+                        height: 14 + 14 * phase,
+                        decoration: const BoxDecoration(
+                          color: blue,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: blue,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -2750,16 +3246,21 @@ class ClosedGalleryPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = const Color(0x66504D48);
-    for (final room in map.rooms.where((r) => map.closedGalleryIds.contains(r.galleryId))) {
-      final path = Path()..addPolygon([
-        for (final p in room.points) Offset(p.dx * size.width, p.dy * size.height),
-      ], true);
+    for (final room in map.rooms.where(
+      (r) => map.closedGalleryIds.contains(r.galleryId),
+    )) {
+      final path = Path()
+        ..addPolygon([
+          for (final p in room.points)
+            Offset(p.dx * size.width, p.dy * size.height),
+        ], true);
       canvas.drawPath(path, paint);
     }
   }
 
   @override
-  bool shouldRepaint(ClosedGalleryPainter oldDelegate) => oldDelegate.map != map;
+  bool shouldRepaint(ClosedGalleryPainter oldDelegate) =>
+      oldDelegate.map != map;
 }
 
 class _IndoorMapPainter extends CustomPainter {

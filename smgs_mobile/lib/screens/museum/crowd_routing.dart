@@ -1,3 +1,4 @@
+import 'indoor_map_ui.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/indoor_map.dart';
@@ -268,149 +269,149 @@ class CrowdRouting {
         ?.number;
     final theme = Theme.of(context).textTheme;
     final busy = options.isNotEmpty && options.first.level == 'high';
-    return showModalBottomSheet<Object>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                name(id),
-                style: theme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(Icons.circle, size: 12, color: densityColors['high']),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      actual[id] != 'high'
-                          ? (en
-                                ? 'Likely to get busy · Visitors on the way'
-                                : 'Dự kiến đông · Có khách đang đến')
-                          : en
-                          ? 'Busy · Estimated over the last 10 minutes'
-                          : 'Đang đông · Ước tính trong 10 phút qua',
-                      style: theme.bodyMedium,
-                    ),
-                  ),
-                ],
-              ),
-              if (estimate(id).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(estimate(id)),
-                ),
-              const SizedBox(height: 16),
-              Text(
-                busy
-                    ? (en
-                          ? 'Still busy, with lower relative crowding'
-                          : 'Các phòng sau vẫn đông nhưng có mức quá tải thấp hơn')
-                    : tour != null
-                    ? options.isEmpty
-                          ? (en
-                                ? 'No suitable alternative stop right now'
-                                : 'Hiện chưa có trạm khác phù hợp để ghé trước')
-                          : (en
-                                ? 'Visit another stop on your tour first'
-                                : 'Ghé trạm khác trong tour trước')
-                    : options.isEmpty
-                    ? (en
-                          ? 'No quieter route found on this floor.'
-                          : 'Chưa tìm thấy tuyến đến phòng ít khách hơn trên tầng này.')
-                    : (en
-                          ? 'Visit a quieter room first'
-                          : 'Ghé phòng ít khách hơn trước'),
-                style: theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              for (final option in options)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Material(
-                    color: AppColors.antiqueIvory,
-                    borderRadius: BorderRadius.circular(12),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      title: Text(
-                        option.name,
-                        style: theme.titleMedium?.copyWith(
-                          color: AppColors.deepBurgundy,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Row(
-                        children: [
-                          Icon(
-                            Icons.circle,
-                            size: 12,
-                            color: densityColors[option.level],
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              [
-                                densityLabel(option.level, en),
-                                if (estimate(option.gallery).isNotEmpty)
-                                  estimate(option.gallery),
-                                if (option.plan.id != map.id) option.plan.name,
-                                if (tour != null)
-                                  '${en ? "Stop" : "Trạm"} ${tour!.byId[option.marker.artifactId]!.order} · ${option.marker.label}'
-                                else if (option.marker.type == 'corridor' &&
-                                    option.marker.label != option.name)
-                                  en
-                                      ? 'Route to nearby corridor'
-                                      : 'Chỉ đường tới hành lang gần phòng'
-                                else
-                                  en ? 'Get directions' : 'Chỉ đường',
-                              ].join(' · '),
-                              style: theme.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                      trailing: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppColors.deepBurgundy,
-                      ),
-                      onTap: () => Navigator.pop(sheet, option),
-                    ),
+    return mapSheet<Object>(
+      context,
+      (sheet) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MapSheetTitle(name(id)),
+            Row(
+              children: [
+                Icon(Icons.circle, size: 12, color: densityColors['high']),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    actual[id] != 'high'
+                        ? (en
+                              ? 'Likely to get busy · Visitors on the way'
+                              : 'Dự kiến đông · Có khách đang đến')
+                        : en
+                        ? 'Busy · Estimated over the last 10 minutes'
+                        : 'Đang đông · Ước tính trong 10 phút qua',
+                    style: theme.bodyMedium,
                   ),
                 ),
-              const SizedBox(height: 12),
-              if (tour != null)
-                TextButton.icon(
-                  icon: const Icon(Icons.notifications_none),
-                  onPressed: () => Navigator.pop(sheet, CrowdAction.wait),
-                  label: Text(
-                    en
-                        ? 'Notify me when quieter'
-                        : 'Chờ thông báo khi bớt đông',
-                  ),
-                ),
-              OutlinedButton(
-                onPressed: () => Navigator.pop(sheet, CrowdAction.proceed),
+              ],
+            ),
+            if (estimate(id).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  number == null
-                      ? (en ? 'Continue anyway' : 'Vẫn tiếp tục')
-                      : en
-                      ? 'Continue to room $number'
-                      : 'Vẫn đến phòng $number',
+                  estimate(id),
+                  style: theme.titleMedium?.copyWith(
+                    color: mapInk,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ],
-          ),
+            const SizedBox(height: 16),
+            Text(
+              busy
+                  ? (en
+                        ? 'Still busy, with lower relative crowding'
+                        : 'Các phòng này vẫn đông, nhưng ít quá tải hơn')
+                  : tour != null
+                  ? options.isEmpty
+                        ? (en
+                              ? 'No suitable alternative stop right now'
+                              : 'Hiện chưa có trạm khác phù hợp để ghé trước')
+                        : (en
+                              ? 'Visit another stop on your tour first'
+                              : 'Ghé trạm khác trong tour trước')
+                  : options.isEmpty
+                  ? (en
+                        ? 'No quieter route found on this floor.'
+                        : 'Tầng này chưa có lối đi phù hợp đến phòng vắng hơn')
+                  : (en
+                        ? 'Visit a quieter room first'
+                        : 'Ghé phòng ít khách hơn trước'),
+              style: theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            for (final option in options)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Material(
+                  color: mapPaper,
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    title: Text(
+                      option.name,
+                      style: theme.titleMedium?.copyWith(
+                        color: AppColors.deepBurgundy,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Row(
+                      children: [
+                        Icon(
+                          Icons.circle,
+                          size: 12,
+                          color: densityColors[option.level],
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            [
+                              densityLabel(option.level, en),
+                              if (estimate(option.gallery).isNotEmpty)
+                                estimate(option.gallery),
+                              if (option.plan.id != map.id) option.plan.name,
+                              if (tour != null)
+                                '${en ? "Stop" : "Trạm"} ${tour!.byId[option.marker.artifactId]!.order} · ${option.marker.label}'
+                              else if (option.marker.type == 'corridor' &&
+                                  option.marker.label != option.name)
+                                en
+                                    ? 'Route to nearby corridor'
+                                    : 'Chỉ đường tới hành lang gần phòng'
+                              else
+                                en ? 'Get directions' : 'Chỉ đường',
+                            ].join(' · '),
+                            style: theme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                    trailing: const Icon(
+                      Icons.directions_walk_rounded,
+                      color: AppColors.deepBurgundy,
+                    ),
+                    onTap: () => Navigator.pop(sheet, option),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 12),
+            if (tour != null)
+              TextButton.icon(
+                icon: const Icon(Icons.notifications_none),
+                onPressed: () => Navigator.pop(sheet, CrowdAction.wait),
+                label: Text(
+                  en ? 'Notify me when quieter' : 'Chờ thông báo khi bớt đông',
+                ),
+              ),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: mapInk,
+                minimumSize: const Size(0, 48),
+                side: const BorderSide(color: mapInk),
+              ),
+              onPressed: () => Navigator.pop(sheet, CrowdAction.proceed),
+              child: Text(
+                number == null
+                    ? (en ? 'Continue anyway' : 'Vẫn tiếp tục')
+                    : en
+                    ? 'Continue to room $number'
+                    : 'Vẫn đến phòng $number',
+              ),
+            ),
+          ],
         ),
       ),
     );

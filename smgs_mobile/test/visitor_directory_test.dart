@@ -163,6 +163,35 @@ void main() {
     )));
   });
 
+  testWidgets('search focuses a numbered room without a linked pin on a small screen', (tester) async {
+    await screenSize(tester, const Size(320, 680));
+    await http.runWithClient(() async {
+      await tester.pumpWidget(host(const VisitorIndoorMapScreen(mapId: 5), scale: 1.25));
+      await frames(tester);
+      final controller = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer)).transformationController!;
+      final before = controller.value.entry(0, 0);
+      await tester.tap(find.byTooltip('Tìm hiện vật hoặc phòng'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 284);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.enterText(find.byType(TextField), 'phòng 12');
+      await frames(tester);
+      expect(find.text('Đông Sơn').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Đông Sơn'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(controller.value.entry(0, 0), greaterThan(before));
+      await tester.pumpWidget(const SizedBox());
+    }, () => MockClient((request) async => data(
+      request.url.path.endsWith('/published')
+          ? {...mapJson(), 'imageKey': null, 'roomZones': [
+              {'galleryId': 3, 'roomNumber': 12, 'galleryName': 'Đông Sơn', 'points': [
+                {'x': .6, 'y': .5}, {'x': .8, 'y': .5}, {'x': .8, 'y': .7},
+              ]}
+            ]}
+          : {})));
+  });
+
   testWidgets('room legend focuses the room and switches map labels', (tester) async {
     await screenSize(tester, const Size(390, 844));
     await http.runWithClient(() async {
@@ -271,7 +300,7 @@ void main() {
   });
 
   testWidgets(
-    'QR floor opens first; buildings scope floors and switching clears selection',
+    'QR floor opens first; picker shows floors by building and switching clears selection',
     (tester) async {
       await screenSize(tester, const Size(390, 844));
       final catalog = directory();
@@ -299,21 +328,24 @@ void main() {
             host(const VisitorDirectoryScreen(museumId: 7)),
           );
           await frames(tester);
-          expect(find.text('Tầng 2 · Nhà A ▾'), findsOneWidget);
-          await tester.tap(find.text('1'));
+          expect(find.text('Tầng 2 · Nhà A'), findsOneWidget);
+          await tester.tap(find.text('Tầng 2 · Nhà A'));
+          await tester.pumpAndSettle();
+          expect(find.text('Chọn tầng'), findsOneWidget);
+          await tester.tap(find.text('Tầng 1 · Nhà A'));
           await frames(tester);
-          expect(find.text('Tầng 1 · Nhà A ▾'), findsOneWidget);
+          expect(find.text('Tầng 1 · Nhà A'), findsOneWidget);
           await tester.tap(find.byTooltip('Trống đồng'));
           await frames(tester);
           expect(find.text('Chỉ đường đến điểm này'), findsOneWidget);
           await screenSize(tester, const Size(844, 390));
           await frames(tester);
           expect(tester.takeException(), isNull);
-          await tester.tap(find.byTooltip('Chọn tòa nhà'));
+          await tester.tap(find.text('Tầng 1 · Nhà A'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Nhà B').last);
+          await tester.tap(find.text('Sảnh · Nhà B'));
           await tester.pumpAndSettle();
-          expect(find.text('Sảnh · Nhà B ▾'), findsOneWidget);
+          expect(find.text('Sảnh · Nhà B'), findsOneWidget);
           expect(find.text('Chỉ đường đến điểm này'), findsNothing);
           expect(find.text('2'), findsNothing);
         },

@@ -1,3 +1,4 @@
+import 'indoor_map_ui.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/localization/app_localizations.dart';
@@ -93,11 +94,7 @@ class _MaintenanceTimesSheetState extends State<MaintenanceTimesSheet> {
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         children: [
-          Text(
-            en ? 'Room maintenance' : 'Bảo trì phòng trưng bày',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
+          MapSheetTitle(en ? 'Room maintenance' : 'Phòng đang bảo trì'),
           if (_failed)
             TextButton(
               onPressed: _refresh,
@@ -118,10 +115,10 @@ class _MaintenanceTimesSheetState extends State<MaintenanceTimesSheet> {
           else ...[
             for (final row in _rooms!)
               ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.build_rounded,
-                  color: Color(0xFF854311),
+                contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xffffedcf),
+                  child: Icon(Icons.build_outlined, color: mapAmber, size: 20),
                 ),
                 title: Text(
                   CrowdRouting.roomLabel(
@@ -134,12 +131,21 @@ class _MaintenanceTimesSheetState extends State<MaintenanceTimesSheet> {
                     en,
                   ),
                 ),
-                subtitle: Text(_estimate(row, en)),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    _estimate(row, en),
+                    style: const TextStyle(
+                      color: mapAmber,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
             Text(
               en
                   ? 'Vietnam time (UTC+7). Please wait for reopening confirmation.'
-                  : 'Giờ Việt Nam (UTC+7). Vui lòng chờ thông báo mở lại phòng.',
+                  : 'Giờ Việt Nam (UTC+7). Chỉ vào phòng khi có thông báo mở lại.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
