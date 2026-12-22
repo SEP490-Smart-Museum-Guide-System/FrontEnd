@@ -939,6 +939,14 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
           setCurrentStep(2);
           if (effectiveMode === 'quiz') {
             setCurrentStep(3);
+            const hasViInRun = languagesToRun.some(item => item.code === 'vi');
+            const viDraftCount = code === 'en'
+              ? Math.max(viSourcePool.length, startingQuizDrafts.vi.length)
+              : drafts.length;
+            if (code === 'en' && hasViInRun && viDraftCount === 0) {
+              failures.push(`${shortLabel}: Chưa dịch được bộ câu hỏi tiếng Anh vì chưa tạo xong bộ tiếng Việt.`);
+              continue;
+            }
             const usedEnQuotes = new Set(
               (resume ? evidenceByLanguage.en : []).map(q => (q || '').trim().toLowerCase()).filter(Boolean)
             );
@@ -954,6 +962,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
                     .filter(item => !usedEnQuotes.has(item.evidenceQuote.trim().toLowerCase()))
                     .slice(0, batchCount)
                 : [];
+              if (code === 'en' && hasViInRun && sourceBatch.length === 0 && viDraftCount < count) break;
               setProgress(
                 sourceBatch.length > 0
                   ? `Đang dịch ${label} từ ${sourceBatch.length} câu tiếng Việt (${drafts.length}/${count} đã có)…`
@@ -989,7 +998,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               setTitles(previous => ({ ...previous, [code]: `Câu hỏi về ${artifact.name}` }));
               setSources(previous => ({ ...previous, [code]: response.source }));
               setEvidenceByLanguage(previous => ({ ...previous, [code]: [...previous[code], ...receivedQuotes] }));
-              if (received.length < batchCount && !(code === 'en' && drafts.length < count)) break;
+              const hasInsufficientSource = Array.isArray(response.draft?.warnings)
+                && response.draft.warnings.some(w => typeof w === 'string' && /chưa đủ đoạn tư liệu/i.test(w));
+              if (received.length < batchCount && hasInsufficientSource) break;
             }
             if (drafts.length < count) failures.push(`${shortLabel}: mới có ${drafts.length}/${count} câu.`);
           } else {
