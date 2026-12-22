@@ -124,6 +124,52 @@ Finder get pageScroll => find
     .first;
 
 void main() {
+  for (final count in [1, 12]) {
+    testWidgets('one building, $count floors, compact width and large text', (tester) async {
+      await screenSize(tester, const Size(320, 700));
+      final catalog = directory();
+      catalog['maps'] = [
+        for (var i = 0; i < count; i++)
+          {
+            'id': 5 + i, 'floorId': 2 + i, 'levelNo': i,
+            'floorName': i == 0 ? 'Tầng trệt' : 'Tầng $i',
+            'buildingName': 'Tòa nhà chính',
+          },
+      ];
+      await http.runWithClient(() async {
+        await tester.pumpWidget(host(VisitorIndoorMapScreen(
+          mapId: 4 + count, directory: catalog,
+        ), scale: 1.3));
+        await tester.pumpAndSettle();
+        expect(find.text('Tòa nhà chính'), findsOneWidget);
+        expect(find.byTooltip('Chọn tòa nhà'), findsNothing);
+        expect(find.byIcon(Icons.expand_more), findsNothing);
+        expect(find.byTooltip('Mật độ khách').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Chú thích và lọc phòng').hitTestable(), findsOneWidget);
+        if (count == 1) {
+          expect(find.text('Tầng'), findsNothing);
+          expect(find.text('0'), findsNothing);
+        } else {
+          expect(find.text('11').hitTestable(), findsOneWidget);
+          await tester.drag(find.text('11'), const Offset(600, 0));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('0'));
+          await tester.pumpAndSettle();
+          expect(find.text('Tầng trệt'), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }, () => MockClient((req) async => data(req.url.path.endsWith('/published')
+        ? {...mapJson(), 'imageKey': null,
+            'id': int.parse(req.url.pathSegments.reversed.elementAt(1)),
+            'roomZones': [
+              {'galleryId': 3, 'roomNumber': 23, 'galleryName': 'Đông Sơn', 'points': [
+                {'x': .6, 'y': .5}, {'x': .8, 'y': .5}, {'x': .8, 'y': .7},
+              ]}
+            ]}
+        : {})));
+    });
+  }
+
   testWidgets('pan, pinch and return to the last scanned artifact', (tester) async {
     await screenSize(tester, const Size(390, 844));
     await http.runWithClient(() async {
@@ -328,24 +374,27 @@ void main() {
             host(const VisitorDirectoryScreen(museumId: 7)),
           );
           await frames(tester);
-          expect(find.text('Tầng 2 · Nhà A'), findsOneWidget);
-          await tester.tap(find.text('Tầng 2 · Nhà A'));
-          await tester.pumpAndSettle();
-          expect(find.text('Chọn tầng'), findsOneWidget);
-          await tester.tap(find.text('Tầng 1 · Nhà A'));
+          expect(find.text('Nhà A'), findsOneWidget);
+          expect(find.text('Tầng 2'), findsOneWidget);
+          expect(find.byTooltip('Chọn tòa nhà'), findsOneWidget);
+          expect(tester.getCenter(find.text('1')).dy, tester.getCenter(find.text('2')).dy);
+          await tester.tap(find.text('1'));
           await frames(tester);
-          expect(find.text('Tầng 1 · Nhà A'), findsOneWidget);
+          expect(find.text('Tầng 1'), findsOneWidget);
           await tester.tap(find.byTooltip('Trống đồng'));
           await frames(tester);
           expect(find.text('Chỉ đường đến điểm này'), findsOneWidget);
           await screenSize(tester, const Size(844, 390));
           await frames(tester);
           expect(tester.takeException(), isNull);
-          await tester.tap(find.text('Tầng 1 · Nhà A'));
+          await tester.tap(find.text('Nhà A'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Sảnh · Nhà B'));
+          expect(find.text('Chọn tòa nhà'), findsOneWidget);
+          await tester.tap(find.text('Nhà B'));
           await tester.pumpAndSettle();
-          expect(find.text('Sảnh · Nhà B'), findsOneWidget);
+          expect(find.text('Nhà B'), findsOneWidget);
+          expect(find.text('Tầng'), findsNothing);
+          expect(find.byTooltip('Chọn tòa nhà'), findsOneWidget);
           expect(find.text('Chỉ đường đến điểm này'), findsNothing);
           expect(find.text('2'), findsNothing);
         },

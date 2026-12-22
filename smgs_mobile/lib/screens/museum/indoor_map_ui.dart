@@ -169,3 +169,185 @@ class MapTools extends StatelessWidget {
     ],
   );
 }
+
+class MapBarAction extends StatelessWidget {
+  const MapBarAction({
+    super.key,
+    required this.label,
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.active,
+    this.dropdown = false,
+    this.iconsOnly = false,
+  });
+
+  final String label, tooltip;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool? active;
+  final bool dropdown, iconsOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = active == true;
+    final color = selected ? Colors.white : mapInk;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        toggled: active,
+        button: onTap != null,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 46),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Ink(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: ShapeDecoration(
+                color: selected ? mapInk : Colors.white,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: selected ? mapInk : const Color(0xffdfc6aa),
+                  ),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 18, color: color),
+                  if (!iconsOnly) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: selected ? Colors.white : AppColors.darkBrown,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (dropdown) Icon(Icons.expand_more, size: 18, color: color),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MapFloorStrip extends StatefulWidget {
+  const MapFloorStrip({
+    super.key,
+    required this.floors,
+    required this.currentId,
+    required this.en,
+    required this.onSelect,
+  });
+  final List<Map> floors;
+  final dynamic currentId;
+  final bool en;
+  final ValueChanged<dynamic> onSelect;
+  @override
+  State<MapFloorStrip> createState() => _MapFloorStripState();
+}
+
+class _MapFloorStripState extends State<MapFloorStrip> {
+  final _current = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final selected = _current.currentContext;
+      if (selected != null) Scrollable.ensureVisible(selected, alignment: .5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.floors.firstWhere(
+      (row) => row['id'] == widget.currentId,
+    );
+    final label = widget.en ? 'Floor' : 'Tầng';
+    final name = active['floorName'] as String?;
+    return Row(
+      children: [
+        const SizedBox(width: 4),
+        const Icon(Icons.layers_outlined, color: AppColors.darkBrown, size: 18),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: AppColors.darkBrown),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Material(
+              color: const Color(0xfff1ebe2),
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Row(
+                  children: [
+                    for (final row in widget.floors) _floorButton(row),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (name != null && name.isNotEmpty && active['levelNo'] != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 100),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8, right: 4),
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _floorButton(Map row) {
+    final selected = row['id'] == widget.currentId;
+    final caption = (row['levelNo'] ?? row['floorName'] ?? row['name'])
+        .toString();
+    return Semantics(
+      key: selected ? _current : null,
+      selected: selected,
+      child: Tooltip(
+        message: row['floorName'] ?? row['name'] ?? caption,
+        child: TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(38, 38),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            backgroundColor: selected ? mapInk : Colors.transparent,
+            foregroundColor: selected ? Colors.white : const Color(0xff6c625d),
+            shape: const StadiumBorder(),
+          ),
+          onPressed: () => widget.onSelect(row['id']),
+          child: Text(caption),
+        ),
+      ),
+    );
+  }
+}

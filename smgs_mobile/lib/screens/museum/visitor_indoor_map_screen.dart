@@ -1534,122 +1534,140 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   Widget _floorBar(PublishedIndoorMap plan, bool en) {
     final maps = _rows('maps');
-    final label = _location(_floor);
-    final compact =
-        MediaQuery.sizeOf(context).width < 360 ||
-        MediaQuery.textScalerOf(context).scale(14) > 16 ||
-        MediaQuery.orientationOf(context) == Orientation.landscape;
-    return Material(
-      color: mapPaper,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
+    String building(Map row) => (row['buildingName'] as String? ?? '').trim();
+    final current = building(_floor);
+    final buildings = <String, Map>{};
+    final floors = <Object, Map>{};
+    var hasOtherMaps = false;
+    for (final row in maps) {
+      final name = building(row);
+      if (name.isNotEmpty) buildings.putIfAbsent(name, () => row);
+      final id = row['floorId'];
+      if (id == null) {
+        hasOtherMaps = true;
+      } else if (name == current) {
+        if (floors.containsKey(id)) hasOtherMaps = true;
+        if (!floors.containsKey(id) || row['id'] == plan.id) floors[id] = row;
+      }
+    }
+    final multiple = buildings.length > 1;
+    final label = current.isEmpty ? plan.name : current;
+    final choices = floors.values.toList()
+      ..sort(
+        (a, b) => ((a['levelNo'] as int?) ?? 999).compareTo(
+          (b['levelNo'] as int?) ?? 999,
+        ),
+      );
+
+    Future<void> pick({required bool byBuilding}) async {
+      final items = byBuilding ? buildings.values : maps;
+      bool selected(Map row) =>
+          byBuilding ? current == building(row) : row['id'] == plan.id;
+      final picked = await mapSheet<Map>(
+        context,
+        (ctx) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           children: [
-            Expanded(
-              child: TextButton(
-                onPressed: maps.length < 2
-                    ? null
-                    : () async {
-                        final picked = await mapSheet<Map>(
-                          context,
-                          (ctx) => ListView(
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                            children: [
-                              MapSheetTitle(en ? 'Choose floor' : 'Chọn tầng'),
-                              for (final m in maps)
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: const Icon(Icons.layers_outlined),
-                                  selected: m['id'] == plan.id,
-                                  title: Text(
-                                    _location(m).isEmpty
-                                        ? m['name']
-                                        : _location(m),
-                                  ),
-                                  trailing: m['id'] == plan.id
-                                      ? const Icon(Icons.check, color: mapGreen)
-                                      : null,
-                                  onTap: () => Navigator.pop(ctx, m),
-                                ),
-                            ],
-                          ),
-                        );
-                        if (mounted && picked != null) {
-                          await _switch(picked['id']);
-                        }
-                      },
-                style: TextButton.styleFrom(
-                  textStyle: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  disabledForegroundColor: AppColors.darkBrown,
-                  foregroundColor: mapInk,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                ),
-                child: Row(
-                  children: [
-                    if (!compact) ...[
-                      const Icon(Icons.layers_outlined, size: 18),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        label.isEmpty ? plan.name : label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (maps.length > 1)
-                      const Icon(Icons.expand_more, size: 18),
-                  ],
-                ),
-              ),
+            MapSheetTitle(
+              byBuilding
+                  ? (en ? 'Choose building' : 'Chọn tòa nhà')
+                  : (en ? 'Choose map' : 'Chọn sơ đồ'),
             ),
-            if (plan.rooms.isNotEmpty) ...[
-              Tooltip(
-                message: en
-                    ? "Room legend and filter"
-                    : "Chú thích và lọc phòng",
-                child: TextButton.icon(
-                  onPressed: _chooseRoom,
-                  icon: compact ? null : const Icon(Icons.list_alt, size: 18),
-                  label: Text(en ? 'Rooms' : 'Phòng'),
-                  style: TextButton.styleFrom(
-                    textStyle: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    foregroundColor: mapInk,
-                  ),
+            for (final row in items)
+              ListTile(
+                leading: Icon(
+                  byBuilding
+                      ? Icons.account_balance_outlined
+                      : Icons.map_outlined,
                 ),
+                title: Text(byBuilding ? building(row) : row['name']),
+                selected: selected(row),
+                trailing: selected(row)
+                    ? const Icon(Icons.check, color: mapGreen)
+                    : null,
+                onTap: () => Navigator.pop(ctx, row),
               ),
-              Tooltip(
-                message: en ? "Visitor density" : "Mật độ khách",
-                child: Semantics(
-                  toggled: _density,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => _density = !_density),
-                    style: TextButton.styleFrom(
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+          ],
+        ),
+      );
+      if (mounted && picked != null && !selected(picked)) {
+        await _switch(picked['id']);
+      }
+    }
+
+    return Material(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LayoutBuilder(
+              builder: (context, box) {
+                const gap = SizedBox(width: 6);
+                final iconsOnly =
+                    box.maxWidth < 330 ||
+                    (hasOtherMaps && maps.length > 1) ||
+                    MediaQuery.textScalerOf(context).scale(14) > 16;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: MapBarAction(
+                          icon: Icons.account_balance_outlined,
+                          label: label,
+                          tooltip: multiple
+                              ? (en ? 'Choose building' : 'Chọn tòa nhà')
+                              : label,
+                          onTap: multiple ? () => pick(byBuilding: true) : null,
+                          dropdown: multiple,
+                        ),
                       ),
-                      backgroundColor: _density ? mapInk : null,
-                      foregroundColor: _density ? Colors.white : mapInk,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
-                    icon: compact
-                        ? null
-                        : Icon(
-                            _density ? Icons.check : Icons.groups_outlined,
-                            size: 19,
-                          ),
-                    label: Text(en ? 'Crowds' : 'Mật độ'),
-                  ),
-                ),
+                    if (hasOtherMaps && maps.length > 1) ...[
+                      gap,
+                      IconButton(
+                        tooltip: en ? 'Choose map' : 'Chọn sơ đồ',
+                        onPressed: () => pick(byBuilding: false),
+                        icon: const Icon(Icons.map_outlined, color: mapInk),
+                      ),
+                    ],
+                    if (plan.rooms.isNotEmpty) ...[
+                      gap,
+                      MapBarAction(
+                        iconsOnly: iconsOnly,
+                        icon: Icons.list_alt,
+                        label: en ? 'Rooms' : 'Phòng',
+                        tooltip: en
+                            ? 'Room legend and filter'
+                            : 'Chú thích và lọc phòng',
+                        onTap: _chooseRoom,
+                      ),
+                      gap,
+                      MapBarAction(
+                        iconsOnly: iconsOnly,
+                        icon: Icons.groups_outlined,
+                        label: en ? 'Crowds' : 'Mật độ',
+                        tooltip: en ? 'Visitor density' : 'Mật độ khách',
+                        active: _density,
+                        onTap: () => setState(() => _density = !_density),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+            if (choices.length > 1 &&
+                choices.any((m) => m['id'] == plan.id)) ...[
+              const SizedBox(height: 4),
+              MapFloorStrip(
+                key: ValueKey(plan.id),
+                floors: choices,
+                currentId: plan.id,
+                en: en,
+                onSelect: _switch,
               ),
             ],
           ],
@@ -2947,6 +2965,8 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
+        leadingWidth: 64,
+        actionsPadding: const EdgeInsets.symmetric(horizontal: 8),
         leading: Center(
           child: IconButton.filledTonal(
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
