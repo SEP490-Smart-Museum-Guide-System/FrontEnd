@@ -3,7 +3,7 @@ import { indoorApi } from '../../services/indoorMapApi';
 
 import DensitySimulation from './DensitySimulation';
 
-export default function RoomDensity({ museumId, galleries }) {
+export default function RoomDensity({ museumId, galleries, simulation }) {
   const path = `museums/${museumId}/density`;
   const [data, setData] = useState(null);
   const [room, setRoom] = useState('');
@@ -44,9 +44,9 @@ export default function RoomDensity({ museumId, galleries }) {
   const valid = Number.isInteger(medium) && medium > 0 && Number.isInteger(high) && high > medium && high <= 2147483647;
   const custom = data?.rooms.find(r => r.galleryId === Number(room))?.custom;
   return <>
-    {data && <DensitySimulation path={path} galleries={galleries} data={data} setData={setData} />}
-    <details className="indoor-box">
-    <summary style={{cursor:'pointer', fontWeight:600}}>Mật độ khách theo phòng</summary>
+    <div hidden={!simulation}>{data && <DensitySimulation path={path} galleries={galleries} data={data} setData={setData} />}</div>
+    <section className="map-operation" hidden={simulation}>
+    <h2>Mật độ khách theo phòng</h2>
     {data && <fieldset disabled={busy}>
       <div className="indoor-row">
         <label>Áp dụng cho<select value={room} onChange={e => { select(e.target.value, data); setMessage(''); }}>
@@ -64,9 +64,10 @@ export default function RoomDensity({ museumId, galleries }) {
         <small>{room ? (custom ? 'Đang dùng ngưỡng riêng' : 'Đang dùng mặc định') : 'Các phòng đã đặt ngưỡng riêng sẽ giữ cấu hình riêng.'}</small>
       </div>
       <p>Ước tính trong 10 phút gần nhất</p>
-      <ul>{data.rooms.map(r => <li key={r.galleryId}>{galleries.find(g => g.id === r.galleryId)?.name ?? r.galleryId} · {r.count} người · {({none:'Chưa có tín hiệu',low:'Ít',medium:'Vừa',high:'Đông'})[r.level]}{r.custom && ' · Ngưỡng riêng'}</li>)}</ul>
+      <ul className="density-list">{data.rooms.map(r => <li key={r.galleryId}><span>{galleries.find(g => g.id === r.galleryId)?.name ?? r.galleryId}{r.custom && ' · Ngưỡng riêng'}</span><strong>{r.count} người</strong><span data-level={r.level}>{({none:'Chưa có tín hiệu',low:'Ít',medium:'Vừa',high:'Đông'})[r.level]}</span></li>)}</ul>
       <button type="button" onClick={() => indoorApi(path).then(setData).catch(e => setMessage(e.message))}>Cập nhật số người</button>
     </fieldset>}
+  </section>
     <div role="status">{message}</div>
-  </details></>;
+  </>;
 }

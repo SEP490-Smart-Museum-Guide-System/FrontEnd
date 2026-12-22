@@ -182,14 +182,17 @@ class CrowdRouting {
     final markers = map.markers.where((m) {
       final stop = tour?.byId[m.artifactId];
       return m.isActive &&
+          !m.underMaintenance &&
           m.isDestination &&
           nodes.containsKey(m.nodeId) &&
           (tour == null ||
               (stop != null && !stop.visited && !stop.unavailable));
     }).toList();
-    final anchored = markers.map(gallery).toSet();
+    final anchored = markers.map(gallery).toSet()
+      ..addAll(map.markers.where((m) => m.underMaintenance).map(gallery));
     for (final room in map.rooms) {
       if (tour == null &&
+          !map.closedGalleryIds.contains(room.galleryId) &&
           !anchored.contains(room.galleryId) &&
           !accessible &&
           ['low', 'medium'].contains(levels[room.galleryId])) {
@@ -201,6 +204,7 @@ class CrowdRouting {
       final id = gallery(marker);
       final level = levels[id];
       if (id == null ||
+          map.closedGalleryIds.contains(id) ||
           id == busyTarget ||
           (id == current && tour == null) ||
           (level != 'low' &&

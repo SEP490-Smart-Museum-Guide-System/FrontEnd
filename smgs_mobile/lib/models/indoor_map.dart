@@ -34,6 +34,7 @@ class IndoorMarker {
   final int? artifactId;
   final int? galleryId;
   final String? nodeId;
+  final bool underMaintenance;
   final bool isDestination;
   final bool isActive;
 
@@ -46,6 +47,7 @@ class IndoorMarker {
     this.artifactId,
     this.galleryId,
     this.nodeId,
+    this.underMaintenance = false,
     this.isDestination = true,
     this.isActive = true,
   });
@@ -59,7 +61,8 @@ class IndoorMarker {
     artifactId: (json['artifactId'] as num?)?.toInt(),
     galleryId: (json['galleryId'] as num?)?.toInt(),
     nodeId: json['nodeId']?.toString(),
-    isDestination: json['isDestination'] == true,
+    underMaintenance: json['underMaintenance'] == true,
+    isDestination: json['isDestination'] == true && json['underMaintenance'] != true,
     isActive: json['isActive'] == true,
   );
 }
@@ -146,6 +149,7 @@ class PublishedIndoorMap {
   final List<IndoorMarker> markers;
   final List<IndoorEdge> edges;
   final List<IndoorRoom> rooms;
+  final Set<int> closedGalleryIds;
 
   const PublishedIndoorMap({
     required this.id,
@@ -161,6 +165,7 @@ class PublishedIndoorMap {
     required this.markers,
     required this.edges,
     this.rooms = const [],
+    this.closedGalleryIds = const {},
   });
 
   factory PublishedIndoorMap.fromJson(Map<String, dynamic> json) {
@@ -193,6 +198,7 @@ class PublishedIndoorMap {
       nodes: (json['nodes'] as List?)?.map((n) => IndoorNode.fromJson(n)).toList() ?? [],
       markers: (json['markers'] as List?)?.map((m) => IndoorMarker.fromJson(m)).toList() ?? [],
       rooms: rooms,
+      closedGalleryIds: (json['closedGalleryIds'] as List? ?? []).whereType<int>().toSet(),
       edges: (json['edges'] as List?)?.map((e) => IndoorEdge.fromJson(e)).toList() ?? [],
     );
   }

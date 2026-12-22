@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/material.dart' show BottomSheet;
 import 'package:flutter/widgets.dart' show Size, SizedBox;
 import 'package:smgs_mobile/models/indoor_map.dart';
 import 'package:smgs_mobile/screens/museum/crowd_routing.dart';
@@ -50,6 +51,12 @@ void main() {
     );
     expect(choices.map((o) => o.marker.galleryId), [5, 4, 6]);
     expect(choices[1].marker.nodeId, '4-0.65');
+    final closed = CrowdRouting(
+      PublishedIndoorMap.fromJson({...plan, 'closedGalleryIds': [4]}),
+      [], [], false,
+    );
+    expect(closed.options({4: 'low', 5: 'low'}, 9, nodeA, false)
+        .map((o) => o.gallery), [5]);
     int first() => routing
         .options({4: 'low', 5: 'low'}, 9, nodeA, false)
         .first
@@ -63,6 +70,11 @@ void main() {
   });
   for (final scenario in [
     'detour',
+    'maintenance',
+    'closedRoom',
+    'maintenanceAfterOpen',
+    'maintenanceAfterOffer',
+    'maintenanceWhileAway',
     'continue',
     'same',
     'unknown',
@@ -95,6 +107,7 @@ void main() {
       final registered = <String>[];
       final floors = scenario == 'floors';
       var level = 'high';
+      var expected = '2026-12-20T18:15:00Z';
       final crowded = [
         'tourBusy',
         'tourCross',
@@ -104,6 +117,7 @@ void main() {
       var alternateLevel = crowded ? 'high' : 'low';
       final plan = mapJson();
       plan['imageKey'] = null;
+      if (scenario == 'closedRoom') plan['closedGalleryIds'] = [4];
       plan['roomZones'] = [
         for (final (id, x, y) in [(3, 0.7, 0.6), (4, 0.4, 0.3)])
           {
@@ -151,6 +165,7 @@ void main() {
       if (scenario != 'nearby') {
         (plan['markers'] as List).add({
           'id': 'pot',
+          'underMaintenance': scenario == 'maintenance',
           'nodeId': 'c',
           'galleryId': 4,
           'artifactId': 12,
@@ -191,8 +206,39 @@ void main() {
             ),
           );
           await frames(tester);
+          if (scenario == 'closedRoom') {
+            await tester.tap(find.text('Đang bảo trì · Xem giờ dự kiến'));
+            await tester.pumpAndSettle();
+            expect(find.textContaining('01:15 · 21/12/2026'), findsOneWidget);
+            expected = '2026-12-20T19:45:00Z';
+            await tester.pump(const Duration(seconds: 30));
+            await frames(tester);
+            expect(find.textContaining('02:45 · 21/12/2026'), findsOneWidget);
+            await tester.tapAt(const Offset(10, 10));
+            await tester.pumpAndSettle();
+            expect(find.textContaining('5 · Đang bảo trì'), findsOneWidget);
+            expected = '2026-12-20T12:00:00Z';
+            await tester.tap(find.textContaining('5 · Đang bảo trì'));
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pumpAndSettle();
+            expect(find.textContaining('Đã quá giờ dự kiến'), findsOneWidget);
+            await tester.tapAt(const Offset(10, 10));
+            await tester.pumpAndSettle();
+          }
+          if (scenario == 'maintenanceAfterOpen') {
+            (plan['markers'] as List).firstWhere(
+              (marker) => marker['artifactId'] == 11,
+            )['underMaintenance'] = true;
+          }
           await tester.tap(find.text('Chỉ đường đến điểm này'));
           await frames(tester);
+          if (scenario == 'maintenanceAfterOpen') {
+            expect(find.textContaining('Hiện vật đang bảo trì'), findsOneWidget);
+            expect(find.text('Chỉ đường đến điểm này'), findsNothing);
+            expect(registered, isEmpty);
+            expect(routes, isEmpty);
+            return;
+          }
           if (['same', 'unknown', 'unavailable'].contains(scenario)) {
             expect(routes.single['artifactId'], 11);
             return;
@@ -207,6 +253,24 @@ void main() {
             ),
             findsOneWidget,
           );
+          if (scenario == 'closedRoom') {
+            expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(alternative)), findsNothing);
+            expect(registered, isEmpty);
+            return;
+          }
+          if (scenario == 'maintenance') {
+            expect(find.text(alternative), findsNothing);
+            expect(find.textContaining('hành lang gần phòng'), findsNothing);
+            await tester.tapAt(const Offset(10, 10));
+            await tester.pumpAndSettle();
+            await tester.tap(find.byTooltip('Bình gốm · Đang bảo trì'));
+            await frames(tester);
+            expect(find.textContaining('Hiện vật đang bảo trì'), findsOneWidget);
+            expect(find.text('Chỉ đường đến điểm này'), findsNothing);
+            expect(registered, isEmpty);
+            expect(routes, isEmpty);
+            return;
+          }
           if (crowded) {
             expect(find.textContaining('Khoảng 18 khách'), findsOneWidget);
             if (scenario == 'tourWait' || scenario == 'tourCancel') {
@@ -271,8 +335,17 @@ void main() {
             );
           }
           expect(find.textContaining('Đấu tranh cách mạng'), findsOneWidget);
+          if (scenario == 'maintenanceAfterOffer') {
+            (plan['markers'] as List).last['underMaintenance'] = true;
+          }
           await tester.tap(find.text(alternative));
           await frames(tester);
+          if (scenario == 'maintenanceAfterOffer') {
+            expect(find.textContaining('Đang bảo trì'), findsWidgets);
+            expect(registered, isEmpty);
+            expect(routes, isEmpty);
+            return;
+          }
           expect(registered.first, '4');
           if (scenario == 'race') {
             expect(routes, isEmpty);
@@ -292,8 +365,17 @@ void main() {
           await frames(tester);
           expect(find.text('Quay lại'), findsNothing);
           level = 'medium';
+          if (scenario == 'maintenanceWhileAway') {
+            (plan['markers'] as List).firstWhere(
+              (marker) => marker['artifactId'] == 11,
+            )['underMaintenance'] = true;
+          }
           await tester.pump(const Duration(seconds: 15));
           await frames(tester);
+          if (scenario == 'maintenanceWhileAway') {
+            expect(find.text('Quay lại'), findsNothing);
+            return;
+          }
           expect(find.text(original), findsOneWidget);
           await tester.tap(
             find.text(scenario == 'later' ? 'Để sau' : 'Quay lại'),
@@ -356,6 +438,14 @@ void main() {
               'galleryId': scenario == 'same' ? 3 : 1,
               'isFresh': true,
               'confirmedAt': DateTime.now().toUtc().toIso8601String(),
+            });
+          }
+          if (path.endsWith('/closed-galleries')) {
+            if (scenario != 'closedRoom') return data({'closedGalleryIds': []});
+            return data({
+              'now': '2026-12-20T16:15:00Z',
+              'closedGalleryIds': [4],
+              'closures': [{'galleryId': 4, 'expectedEnd': expected}],
             });
           }
           if (path.endsWith('/density')) {

@@ -136,7 +136,10 @@ class _RoomDensityLayerState extends State<RoomDensityLayer>
         ].join('. '),
         child: RepaintBoundary(
           child: CustomPaint(
-            painter: RoomDensityPainter(map.rooms, levels!, pulse),
+            painter: RoomDensityPainter(
+              map.rooms.where((r) => !map.closedGalleryIds.contains(r.galleryId)).toList(),
+              levels!, pulse,
+            ),
           ),
         ),
       ),

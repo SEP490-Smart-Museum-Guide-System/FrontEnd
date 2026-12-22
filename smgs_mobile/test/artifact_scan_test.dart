@@ -15,6 +15,17 @@ import 'package:smgs_mobile/core/network/api_config.dart';
 import 'package:smgs_mobile/services/artifact_scan_service.dart';
 
 void main() {
+  test('maintenance QR is distinct from a missing artifact', () async {
+    await http.runWithClient(
+      () => expectLater(
+        ArtifactScanService.scan('maintenance'),
+        throwsA(isA<ArtifactMaintenanceException>().having(
+          (error) => error.toString(), 'message', contains('đang bảo trì'),
+        )),
+      ),
+      () => MockClient((_) async => http.Response('{}', 409)),
+    );
+  });
   testWidgets('scan tab opens the QR camera directly', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));

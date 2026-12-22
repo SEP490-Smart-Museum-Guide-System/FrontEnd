@@ -1,7 +1,17 @@
+import '../core/localization/app_localizations.dart';
 import 'token_manager.dart';
 import 'package:http/http.dart' as http;
 import '../core/network/api_config.dart';
 import 'discovery_api_service.dart';
+
+class ArtifactMaintenanceException implements Exception {
+  const ArtifactMaintenanceException();
+
+  @override
+  String toString() => AppLocalizations.current.isEn
+      ? 'This exhibit is under maintenance. Please scan another exhibit.'
+      : 'Hiện vật này đang bảo trì. Bạn vui lòng quét mã của hiện vật khác.';
+}
 
 class ArtifactScanService {
   static String extractCode(String input) {
@@ -38,6 +48,7 @@ class ArtifactScanService {
           headers: TokenManager.authHeaders,
         )
         .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 409) throw const ArtifactMaintenanceException();
     return DiscoveryApiService.decodeResponse(response)['data']
         as Map<String, dynamic>;
   }

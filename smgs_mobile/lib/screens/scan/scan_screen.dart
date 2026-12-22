@@ -84,8 +84,11 @@ class _ScanScreenState extends State<ScanScreen>
     }
   }
 
+  String? _blockedQr;
+  DateTime? _retryQrAt;
+
   Future<void> _handleScannedValue(String rawValue) async {
-    if (_busy) return;
+    if (_busy || (_blockedQr == rawValue && DateTime.now().isBefore(_retryQrAt!))) return;
     setState(() {
       _busy = true;
       _statusText = 'Đang tra cứu thông tin hiện vật…';
@@ -146,16 +149,20 @@ class _ScanScreenState extends State<ScanScreen>
     } catch (e) {
       if (!mounted) return;
       final msg = e.toString().replaceFirst('Exception: ', '');
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(
           content: Text(
-            msg.contains('Không tìm thấy')
+            e is ArtifactMaintenanceException ? msg : msg.contains('Không tìm thấy')
                 ? 'Không tìm thấy dữ liệu hiện vật tương ứng mã này.'
                 : 'Lỗi tra cứu: $msg',
           ),
           backgroundColor: AppColors.deepBurgundy,
         ),
       );
+      if (e is ArtifactMaintenanceException) {
+        _blockedQr = rawValue;
+        _retryQrAt = DateTime.now().add(const Duration(seconds: 4));
+      }
     } finally {
       if (mounted) {
         setState(() {

@@ -50,8 +50,8 @@ export default function DensitySimulation({ path, galleries, data, setData }) {
     finally { setBusy(false); }
   }
 
-  return <details className="indoor-box" open={!!active}>
-    <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Giả lập mật độ khách{active && ' · Đang bật'}</summary>
+  return <section className="map-operation">
+    <h2>Giả lập mật độ khách{active && ' · Đang bật'}</h2>
     <p>Chỉ Visitor có email bên dưới thấy dữ liệu giả lập tại bảo tàng này. Mỗi lần bật kéo dài 10 phút.</p>
     <fieldset disabled={busy}>
       <div className="indoor-row">
@@ -80,10 +80,10 @@ export default function DensitySimulation({ path, galleries, data, setData }) {
         </li>)}</ul>
       </>}
       <div className="indoor-row">
-        <button type="button" disabled={!valid || !email.trim()} onClick={() => change(true)}>{active ? 'Thay phiên hiện tại' : 'Bật giả lập'}</button>
+        <button type="button" className="map-primary" disabled={!valid || !email.trim()} onClick={() => change(true)}>{active ? 'Thay phiên hiện tại' : 'Bật giả lập'}</button>
         {active && <button type="button" onClick={() => change(false)}>Tắt giả lập</button>}
       </div>
     </fieldset>
     <div role="status">{message}</div>
-  </details>;
+  </section>;
 }

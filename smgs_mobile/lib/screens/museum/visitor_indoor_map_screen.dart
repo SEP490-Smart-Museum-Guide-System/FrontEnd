@@ -1,5 +1,6 @@
 import 'room_density_layer.dart';
 import 'crowd_routing.dart';
+import 'maintenance_times_sheet.dart';
 import '../../services/backend_api.dart';
 import '../../widgets/earned_badges.dart';
 import '../../services/visitor_experience_api.dart';
@@ -97,6 +98,12 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   bool _includeArtifact(int? id) =>
       !_tourOnly || _tour == null || _tour!.byId.containsKey(id);
 
+  String get _maintenanceLabel => AppLocalizations.current.isEn
+      ? 'Under maintenance' : 'Đang bảo trì';
+
+  bool _blocked(IndoorMarker marker) => marker.underMaintenance ||
+      _tour?.byId[marker.artifactId]?.unavailable == true;
+
   bool _visibleMarker(IndoorMarker marker) =>
       marker.isActive &&
       (marker.type != 'artifact' || _includeArtifact(marker.artifactId));
@@ -139,6 +146,45 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     final artifact = _rows('artifacts').where((a) => a['id'] == id).firstOrNull;
     final maps = (artifact?['maps'] as List? ?? []).whereType<Map>();
     return (maps.where((m) => m['id'] == _currentMapId).firstOrNull ?? maps.firstOrNull)?['id'] as int?;
+  }
+
+  bool _checkingClosures = false;
+  Future<void> _checkClosures() async {
+    final map = _map;
+    if (_checkingClosures || map == null || _isLoading || _showQrScanner) return;
+    _checkingClosures = true;
+    try {
+      final result = await BackendApi.request(
+        'museums/${map.museumId}/density/closed-galleries',
+        timeout: const Duration(seconds: 5),
+      );
+      if (!mounted || map != _map || result['closedGalleryIds'] is! List) return;
+      final closed = (result['closedGalleryIds'] as List).whereType<int>().toSet();
+      final added = closed.difference(map.closedGalleryIds);
+      final opened = map.closedGalleryIds.difference(closed);
+      if (added.isEmpty && opened.isEmpty) return;
+      final en = AppLocalizations.current.isEn;
+      final changes = [
+        for (final id in {...added, ...opened})
+          '${CrowdRouting.roomLabel(map, _rows('galleries'), id, en)} · ${added.contains(id) ? _maintenanceLabel : en ? "Reopened" : "Đã mở lại"}',
+      ];
+      _releaseIntent();
+      _forgetStop();
+      _journeyDestination = null;
+      _journeyTargetMapId = null;
+      _routeRequest++;
+      setState(() {
+        _routeSegments = [];
+        _routeNodeIds = [];
+        _selectedDestination = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(changes.join('\n'))));
+      await _openMap();
+    } catch (_) {
+      // Retry on the next position refresh. Routing also validates the live map.
+    } finally {
+      _checkingClosures = false;
+    }
   }
 
   Future<void> _openMap() async {
@@ -253,6 +299,10 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     _openMap();
     _notifSub = NotificationController.instance.onNewNotification.listen((item) {
       if (!mounted) return;
+      if ((item.type == 'GALLERY_CLOSED' || item.type == 'GALLERY_REOPENED') &&
+          item.museumId == _map?.museumId) {
+        unawaited(_checkClosures());
+      }
       if (item.type == 'TOUR_ARTIFACT_MAINTENANCE' ||
           item.type == 'TOUR_WITHDRAWN') {
         unawaited(_handleRealtimeTourUpdate(item));
@@ -260,6 +310,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     });
     _positionTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
+      unawaited(_checkClosures());
       setState(() {
         if (!_manualStart &&
             _confirmedAt != null &&
@@ -428,6 +479,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       (_lastPosition?['source'] == 'checkpoint_qr' ||
           _confirmedAt == _locationScanAt);
   Future<void> _startDirections() async {
+    if (_selectedDestination case final target? when _blocked(target)) return;
     if (_manualStart || _hasLocationScan) return _recalculateRoute();
     if (!_hasFreshPosition) {
       _scan();
@@ -468,6 +520,27 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     _returnEstimate = '';
   }
 
+  // The published revision does not change when staff toggle maintenance.
+  Future<PublishedIndoorMap?> _currentPins(PublishedIndoorMap plan) async {
+    try {
+      final fresh = await IndoorMapApiService.fetchPublishedMap(plan.id)
+          .timeout(const Duration(seconds: 4));
+      if (fresh.id == plan.id && fresh.museumId == plan.museumId &&
+          fresh.revision == plan.revision) {
+        return fresh;
+      }
+    } catch (_) {
+      // Do not recommend an exhibit when availability cannot be verified.
+    }
+    return null;
+  }
+
+  bool _availableOn(PublishedIndoorMap? fresh, IndoorMarker marker) =>
+      fresh != null && !fresh.closedGalleryIds.contains(marker.galleryId) &&
+      (marker.type == 'corridor' || fresh.markers.any((m) =>
+          m.id == marker.id && m.artifactId == marker.artifactId &&
+          m.isActive && m.isDestination && !_blocked(m)));
+
   void _watchStop(PublishedIndoorMap plan, IndoorMarker target, int gallery, {List<RoomOption>? waitingFor}) {
     _forgetStop();
     _waiting = waitingFor != null;
@@ -484,11 +557,24 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       if (!mounted || !timer.isActive) return;
       final candidates = [original, for(final o in waitingFor ?? const <RoomOption>[])
           (plan:o.plan,target:o.marker,gallery:o.gallery)];
-      final ready = candidates.where((c){
+      final eligible = candidates.where((c){
+        if (_blocked(c.target)) return false;
         final stop=_tour?.byId[c.target.artifactId];
         if(_tour!=null && (stop==null||stop.visited||stop.unavailable))return false;
         return ['low','medium'].contains(levels[c.gallery]);
-      }).firstOrNull;
+      });
+      final checked = <int, PublishedIndoorMap?>{};
+      ({IndoorMarker target, int gallery, PublishedIndoorMap plan})? ready;
+      for (final candidate in eligible) {
+        if (!checked.containsKey(candidate.plan.id)) {
+          checked[candidate.plan.id] = await _currentPins(candidate.plan);
+          if (!mounted || !timer.isActive) return;
+        }
+        if (_availableOn(checked[candidate.plan.id], candidate.target)) {
+          ready = candidate;
+          break;
+        }
+      }
       final estimate=ready==null?'':routing.estimate(ready.gallery);
       if (_canReturn != (ready!=null) || estimate!=_returnEstimate || ready!=null && ready!=_savedStop) {
         setState((){
@@ -519,9 +605,36 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }
 
   Future<void> _recalculateRoute({Set<int> unavailable = const {}}) async {
-    final plan = _map;
+    final initialPlan = _map;
     final target = _selectedDestination;
-    if (plan == null || target == null) return;
+    if (initialPlan == null || target == null || _blocked(target)) return;
+    if (target.artifactId != null || target.galleryId != null) {
+      final ticket = ++_routeRequest;
+      final fresh = await _currentPins(initialPlan);
+      if (!mounted || ticket != _routeRequest || _selectedDestination != target) return;
+      if (fresh == null) {
+        setState(() => _routeError = AppLocalizations.current.isEn
+            ? 'Cannot verify the exhibit. Reload the map and try again.'
+            : 'Chưa kiểm tra được trạng thái hiện vật. Hãy tải lại sơ đồ và thử lại.');
+        return;
+      }
+      if (!_availableOn(fresh, target)) {
+        _releaseIntent();
+        setState(() {
+          _forgetStop();
+          _map = fresh;
+          _selectedDestination = fresh.markers.where((m) => m.id == target.id).firstOrNull;
+          _routeSegments = [];
+          _routeNodeIds = [];
+          _journeyDestination = null;
+          _journeyTargetMapId = null;
+          _routeError = null;
+        });
+        return;
+      }
+      setState(() => _map = fresh);
+    }
+    final plan = _map!;
     if (_tourLoadFailed || _savedStop != null && _journeyDestination?.id == target.id) {
       return _drawRoute();
     }
@@ -539,6 +652,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     final ticket = ++_routeRequest;
     bool valid() => mounted && ticket == _routeRequest && _map == plan && _selectedDestination == target;
     Future<void> navigate(IndoorMarker destination, {RoomOption? option, Map<String,dynamic>? preview}) async {
+      if (_blocked(destination)) return;
       final detour = option != null;
       final room = option?.gallery ?? id;
       final path = 'museums/${plan.museumId}/density/intent';
@@ -652,6 +766,29 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       if (!mounted || !valid()) return;
       final selected = await routing.choose(context, target, id, routing.shortlist(id,reachable));
       if (!valid() || selected == null) return;
+      if (selected != CrowdAction.wait) {
+        final chosen = selected is RoomOption ? selected.marker : target;
+        final floor = selected is RoomOption ? selected.plan : plan;
+        if (chosen.artifactId != null || chosen.galleryId != null) {
+          final fresh = await _currentPins(floor);
+          if (!mounted || !valid()) return;
+          if (!_availableOn(fresh, chosen)) {
+            if (fresh != null && fresh.id == plan.id) {
+              setState(() {
+                _map = fresh;
+                _selectedDestination = fresh.markers.where((m) => m.id == target.id).firstOrNull;
+              });
+            }
+            final maintenance = fresh?.markers.any((m) =>
+                m.id == chosen.id && m.underMaintenance) == true;
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+              maintenance ? '${chosen.label} · $_maintenanceLabel' : routing.en
+                ? 'Destination unavailable. Please choose another exhibit.'
+                : 'Điểm đến không còn khả dụng. Vui lòng chọn hiện vật khác.')));
+            return;
+          }
+        }
+      }
       if(selected==CrowdAction.wait){
         _releaseIntent();
         setState((){
@@ -670,6 +807,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
   }
 
   Future<void> _drawRoute({Map<String, dynamic>? preview}) async {
+    if (_selectedDestination case final target? when _blocked(target)) return;
     final request = ++_routeRequest;
     if (!_manualStart) {
       if (_map == null || _selectedDestination == null) return;
@@ -861,7 +999,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                             itemCount: matches.length,
                             itemBuilder: (_, i) => ListTile(
                               title: Text(matches[i]['name']),
-                              subtitle: Text(_location(matches[i])),
+                              subtitle: Text(_map?.closedGalleryIds.contains(
+                                  matches[i]['artifact'] == true ? matches[i]['galleryId'] : matches[i]['id']) == true
+                                  ? _maintenanceLabel : _location(matches[i])),
                               onTap: () => Navigator.pop(sheet, matches[i]),
                             ),
                           ),
@@ -956,6 +1096,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     required double size,
   }) {
     const blue = Color(0xFF155DE0);
+    final maintenance = _blocked(marker);
     final hasPhoto = marker.type == 'artifact' && marker.artifactId != null;
     final stop = _tour?.byId[marker.artifactId];
     final outline = isStart
@@ -966,7 +1107,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     return GestureDetector(
       onTap: () => _selectDestination(marker),
       child: Tooltip(
-        message: isStart ? (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn') : marker.label,
+        message: maintenance ? '${marker.label} · $_maintenanceLabel' : isStart ? (AppLocalizations.current.isEn ? 'Your current location' : 'Vị trí hiện tại của bạn') : marker.label,
         child: SizedBox.square(
           dimension: size,
           child: Stack(
@@ -1009,7 +1150,12 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(3),
-                    child: hasPhoto
+                    child: maintenance
+                        ? CircleAvatar(
+                            backgroundColor: const Color(0xFFFFE7BE),
+                            child: Icon(Icons.build_rounded, size: size * .48, color: const Color(0xFF854311)),
+                          )
+                        : hasPhoto
                         ? _thumbnail(
                             marker.artifactId,
                             size: size - 6,
@@ -1125,6 +1271,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
 
   Map? _selectedArtifact;
   Widget _controls(IndoorMarker? position) {
+    final map = _map;
     final floor = _floor;
     final maps = _rows('maps');
     final buildings = maps
@@ -1529,7 +1676,11 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _thumbnail(artifact?['id'] ?? selected.artifactId, size: 54),
+                  if (_blocked(selected))
+                    const CircleAvatar(radius: 27, backgroundColor: Color(0xFFFFE7BE),
+                      child: Icon(Icons.build_rounded, color: Color(0xFF854311)))
+                  else
+                    _thumbnail(artifact?['id'] ?? selected.artifactId, size: 54),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1593,7 +1744,21 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                   ),
                 ],
               ),
-              if (selected.isDestination && selected.nodeId != null) ...[
+              if (_blocked(selected)) ...[
+                const SizedBox(height: 10),
+                Text(map != null && map.closedGalleryIds.contains(
+                        selected.galleryId ?? artifact?['galleryId'])
+                    ? (AppLocalizations.current.isEn ? 'Room closed for maintenance.' : 'Phòng đang bảo trì. Vui lòng chọn phòng khác.')
+                    : AppLocalizations.current.isEn
+                    ? 'Under maintenance. Please choose another exhibit for directions.'
+                    : 'Hiện vật đang bảo trì. Vui lòng chọn hiện vật khác để được chỉ đường.',
+                    style: const TextStyle(color: Color(0xFF854311), fontWeight: FontWeight.w600)),
+                if (map != null && map.closedGalleryIds.contains(selected.galleryId ?? artifact?['galleryId']))
+                  TextButton(
+                    onPressed: () => _showMaintenance(selected.galleryId ?? artifact?['galleryId']),
+                    child: Text(AppLocalizations.current.isEn ? 'View estimated completion' : 'Xem giờ hoàn thành dự kiến'),
+                  ),
+              ] else if (selected.isDestination && selected.nodeId != null) ...[
                 const SizedBox(height: 12),
                 SizedBox(
                   height: 44,
@@ -1697,6 +1862,18 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
     if (detail != _showArtifacts) setState(() => _showArtifacts = detail);
   }
 
+  void _showMaintenance([int? galleryId]) {
+    final map = _map;
+    if (map == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => MaintenanceTimesSheet(
+        map: map, galleries: _rows('galleries'), galleryId: galleryId,
+      ),
+    );
+  }
+
   Future<void> _chooseRoom() async {
     final map = _map;
     if (map == null) return;
@@ -1714,7 +1891,9 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
               leading: Text(room.number?.toString() ?? '–'),
               title: Text(_rows('galleries').where((g) => g['id'] == room.galleryId)
                   .firstOrNull?['name'] ?? (room.name.isEmpty ? '${en ? "Room" : "Phòng"} #${room.galleryId}' : room.name)),
-              trailing: IconButton(
+              subtitle: map.closedGalleryIds.contains(room.galleryId) ? Text(_maintenanceLabel) : null,
+              trailing: map.closedGalleryIds.contains(room.galleryId)
+                  ? const Icon(Icons.build_rounded) : IconButton(
                 tooltip: en ? 'I am here' : 'Tôi đang ở đây',
                 icon: const Icon(Icons.person_pin_circle_outlined),
                 onPressed: () async {
@@ -1741,6 +1920,10 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
       ]),
     );
     if (!mounted || room == null || map != _map) return;
+    if (map.closedGalleryIds.contains(room.galleryId)) {
+      _showMaintenance(room.galleryId);
+      return;
+    }
     final bounds = room.bounds;
     final scale = 0.82 * math.min(_viewport.width / (bounds.width * map.imageWidth),
         _viewport.height / (bounds.height * map.imageHeight));
@@ -2092,9 +2275,21 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: _showQrScanner || map == null || (!_density && !_canReturn && !_waiting) ? null :
+      bottomNavigationBar: _showQrScanner || map == null || (!_density && !_canReturn && !_waiting && map.closedGalleryIds.isEmpty) ? null :
         SafeArea(top:false, child: Padding(padding: const EdgeInsets.all(8), child: Column(
           mainAxisSize: MainAxisSize.min, children: [
+            if (map.closedGalleryIds.isNotEmpty)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.build_rounded, color: Color(0xFF854311)),
+                title: Text(en ? 'Under maintenance · View estimates' : 'Đang bảo trì · Xem giờ dự kiến'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _showMaintenance(),
+                subtitle: Text([
+                  for (final id in map.closedGalleryIds)
+                    CrowdRouting.roomLabel(map, _rows('galleries'), id, en),
+                ].join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis),
+              ),
             if (_waiting && !_canReturn)
               ListTile(leading:const Icon(Icons.notifications_active_outlined),
                 title:Text(en?'Watching tour stops':'Đang chờ trạm trong tour bớt đông'),
@@ -2185,6 +2380,18 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                     maxScale: 4.0,
                     boundaryMargin: const EdgeInsets.all(double.infinity),
                     child: GestureDetector(
+                      onTapUp: (tap) {
+                        if (map == null) return;
+                        final point = Offset(tap.localPosition.dx / map.imageWidth,
+                            tap.localPosition.dy / map.imageHeight);
+                        for (final room in map.rooms) {
+                          if (map.closedGalleryIds.contains(room.galleryId) &&
+                              (Path()..addPolygon(room.points, true)).contains(point)) {
+                            _showMaintenance(room.galleryId);
+                            return;
+                          }
+                        }
+                      },
                       onDoubleTapDown: (tap) {
                         final plan = _map;
                         if (plan == null ||
@@ -2228,6 +2435,10 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                       ),
                                     ),
 
+                                  if (map != null && map.closedGalleryIds.isNotEmpty)
+                                    Positioned.fill(child: IgnorePointer(child: CustomPaint(
+                                      painter: ClosedGalleryPainter(map),
+                                    ))),
                                   // Route Path Painter
                                   Positioned.fill(
                                     child: CustomPaint(
@@ -2269,8 +2480,27 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                       );
                                     },
                                   ),
+                                  if (map != null)
+                                    for (final room in map.rooms.where((r) => map.closedGalleryIds.contains(r.galleryId)))
+                                      Positioned(
+                                        left: room.labelPoint.dx * map.imageWidth,
+                                        top: room.labelPoint.dy * map.imageHeight,
+                                        child: FractionalTranslation(
+                                          translation: const Offset(-0.5, -0.5),
+                                          child: GestureDetector(
+                                            onTap: () => _showMaintenance(room.galleryId),
+                                            child: DecoratedBox(
+                                            decoration: BoxDecoration(color: const Color(0xFF49443E), borderRadius: BorderRadius.circular(8)),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(5),
+                                              child: Text('${room.number ?? ""} · $_maintenanceLabel',
+                                                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                                            ),
+                                          ),
+                                        )),
+                                      ),
                                   if (!_density && !_showArtifacts && map != null)
-                                    for (final room in map.rooms.where((r) => r.number != null))
+                                    for (final room in map.rooms.where((r) => r.number != null && !map.closedGalleryIds.contains(r.galleryId)))
                                       Positioned(
                                         left: room.labelPoint.dx * map.imageWidth,
                                         top: room.labelPoint.dy * map.imageHeight,
@@ -2327,7 +2557,7 @@ class _VisitorIndoorMapScreenState extends State<VisitorIndoorMapScreen> {
                                                       vertical: 2,
                                                     ),
                                                 child: Text(
-                                                  marker.label,
+                                                  _blocked(marker) ? '$_maintenanceLabel · ${marker.label}' : marker.label,
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -2513,6 +2743,25 @@ class _LocationBadge extends StatelessWidget {
 }
 
 /// Draws the visitor's route above the floor plan.
+class ClosedGalleryPainter extends CustomPainter {
+  const ClosedGalleryPainter(this.map);
+  final PublishedIndoorMap map;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0x66504D48);
+    for (final room in map.rooms.where((r) => map.closedGalleryIds.contains(r.galleryId))) {
+      final path = Path()..addPolygon([
+        for (final p in room.points) Offset(p.dx * size.width, p.dy * size.height),
+      ], true);
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(ClosedGalleryPainter oldDelegate) => oldDelegate.map != map;
+}
+
 class _IndoorMapPainter extends CustomPainter {
   final PublishedIndoorMap map;
   final List<String> routeNodeIds;

@@ -1,18 +1,34 @@
-import { ChevronDown, ExternalLink, Landmark, Map as MapIcon } from 'lucide-react';
-import { mapLabel } from './mapLabel.js';
-import StructureManager from './StructureManager';
+import { ChevronDown, ExternalLink, Landmark, Map as MapIcon, Wrench, Users, FlaskConical, MapPin, Waypoints, Spline, Footprints, ArrowUpDown, Hand, Trash2, Save, Send, RotateCcw, Settings2, Pentagon, SlidersHorizontal, Route, Plus, MousePointer2 } from 'lucide-react';
 import { uploadMedia } from '../../services/mediaApi';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { confirmAppDialog } from '../common/appDialogs';
 import { indoorApi } from '../../services/indoorMapApi';
 import MapCanvas from './MapCanvas';
 import RoomDensity from './RoomDensity';
+import GalleryMaintenance from './GalleryMaintenance';
 import { validOutline, placementIssue } from './roomZones';
 import { hasOverlappingEdge, markerTypes, nodeTypes, removeObject } from './indoorGraph';
 import './indoorMaps.css';
+import './mapWorkspace.css';
 
-const tools = { marker: 'Thêm điểm đánh dấu', node: 'Thêm điểm dẫn đường', connect: 'Nối điểm', stair: 'Thêm cầu thang', elevator: 'Thêm thang máy', pan: 'Kéo sơ đồ' };
+const tools = [
+  ['', 'Chọn', 'Chọn đối tượng', MousePointer2],
+  ['pan', 'Kéo', 'Kéo sơ đồ', Hand],
+  ['marker', 'Ghim', 'Thêm điểm đánh dấu', MapPin],
+  ['node', 'Điểm', 'Thêm điểm dẫn đường', Waypoints],
+  ['connect', 'Nối', 'Nối điểm', Spline],
+  ['stair', 'Cầu thang', 'Thêm cầu thang', Footprints],
+  ['elevator', 'Thang máy', 'Thêm thang máy', ArrowUpDown],
+];
+const instructions = {
+  marker: 'Bấm trên sơ đồ để đặt ghim rồi liên kết với hiện vật hoặc phòng',
+  node: 'Bấm trên lối đi để đặt điểm dẫn đường',
+  stair: 'Đặt điểm cầu thang và nhập mã kết nối giữa các tầng',
+  elevator: 'Đặt điểm thang máy và nhập mã kết nối giữa các tầng',
+  pan: 'Giữ và kéo để di chuyển sơ đồ',
+  zone: 'Bấm lần lượt các góc phòng, kéo từng góc để chỉnh đường bao',
+};
 
 export default function IndoorMapManager() {
   const { currentRole, registerNavigationGuard } = useApp();
@@ -23,7 +39,8 @@ export default function IndoorMapManager() {
   const [maps, setMaps] = useState([]);
   const [map, setMap] = useState(null);
   const [links, setLinks] = useState({ artifacts: [], galleries: [] });
-  const [imageUrl, setImageUrl] = useState('');
+  const [image, setImage] = useState(null);
+  const imageUrl = image && image.id === map?.id && image.key === map?.imageKey ? image.url : '';
   const [uploadProgress, setUploadProgress] = useState(null);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('');
@@ -39,9 +56,9 @@ export default function IndoorMapManager() {
   const [accessible, setAccessible] = useState(false);
   const [floorId, setFloorId] = useState('');
   const [buildingId, setBuildingId] = useState('');
-  const [buildingName, setBuildingName] = useState('');
-  const [floorName, setFloorName] = useState('');
-  const [level, setLevel] = useState('0');
+  const [workspace, setWorkspace] = useState('editor');
+  const [settings, setSettings] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [mode, setMode] = useState('new');
   const alive = useRef(true);
   const [outline, setOutline] = useState(null);
@@ -59,9 +76,19 @@ export default function IndoorMapManager() {
     alive.current = true;
     const controller = new AbortController();
     indoorApi('me/museums', { signal: controller.signal }).then(items => {
-      setMuseums(items); if (items.length) setMuseumId(String(items[0].id));
-    }).catch(e => { if (e.name !== 'AbortError') setError(e.message); }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
+      if (controller.signal.aborted) return;
+      setMuseums(items);
+      if (items.length) setMuseumId(String(items[0].id));
+      else setBusy(false);
+    }).catch(e => { if (!controller.signal.aborted) { setError(e.message); setBusy(false); } });
     return () => { alive.current = false; controller.abort(); };
+  }, []);
+
+  const open = useCallback(async (id, signal) => {
+    const [document, options] = await Promise.all([indoorApi(`indoor-maps/${id}/draft`, { signal }), indoorApi(`indoor-maps/${id}/links`, { signal })]);
+    if (signal?.aborted) return;
+    setSettings(false); setTesting(false);
+    setMap(document); setLinks(options); setDirty(false); setSelected(null); setRoute(null); setConnectFrom(null); setTool(''); setFrom(''); setTo(''); setPreviewTarget(null);
   }, []);
 
   useEffect(() => {
@@ -70,18 +97,24 @@ export default function IndoorMapManager() {
     Promise.all([
       indoorApi(`museums/${museumId}/indoor-structure`, { signal: controller.signal }),
       indoorApi(`museums/${museumId}/indoor-maps`, { signal: controller.signal }),
-    ]).then(([s, list]) => { setStructure(s); setMaps(list); }).catch(e => {
+    ]).then(async ([s, list]) => {
+      if (controller.signal.aborted) return;
+      setStructure(s); setMaps(list);
+      setMode(list.length ? 'existing' : 'new');
+      const first = list.find(m => m.publishedAt) ?? list[0];
+      if (first) await open(first.id, controller.signal);
+    }).catch(e => {
       if (e.name !== 'AbortError') setError(e.message);
     }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
-  }, [museumId]);
+  }, [museumId, open]);
 
   useEffect(() => {
     if (!map?.imageKey) return;
     const controller = new AbortController(); let url;
     indoorApi(`indoor-maps/${map.id}/image?key=${encodeURIComponent(map.imageKey)}`, { blob: true, signal: controller.signal }).then(blob => {
       if (controller.signal.aborted) return;
-      url = URL.createObjectURL(blob); setImageUrl(url);
+      url = URL.createObjectURL(blob); setImage({ id: map.id, key: map.imageKey, url });
     }).catch(e => { if (e.name !== 'AbortError') setError(e.message); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [map?.id, map?.imageKey]);
@@ -103,10 +136,6 @@ export default function IndoorMapManager() {
     setOutline(null); return true;
   }
   async function refreshMaps() { setMaps(await indoorApi(`museums/${museumId}/indoor-maps`)); }
-  async function open(id) {
-    const [document, options] = await Promise.all([indoorApi(`indoor-maps/${id}/draft`), indoorApi(`indoor-maps/${id}/links`)]);
-    setImageUrl(''); setMap(document); setLinks(options); setDirty(false); setSelected(null); setRoute(null); setConnectFrom(null); setTool(''); setFrom(''); setTo(''); setPreviewTarget(null);
-  }
   function change(update) { setMap(prev => typeof update === 'function' ? update(prev) : update); setDirty(true); setRoute(null); }
   function update(kind, id, patch) { change(prev => ({ ...prev, [kind]: prev[kind].map(item => item.id === id ? { ...item, ...patch } : item) })); }
   async function save() {
@@ -129,7 +158,7 @@ export default function IndoorMapManager() {
     let next = 1;
     while (zones.some(z => z.roomNumber === next)) next++;
     setOutline({ galleryId, points: [], ...existing, roomNumber: existing?.roomNumber ?? next });
-    setTool('zone'); setConnectFrom(null); setSelected(null); setError('');
+    setTesting(false); setTool('zone'); setConnectFrom(null); setSelected(null); setError('');
   }
   async function deleteRoom(zone) {
     const name = links.galleries.find(g => g.id === zone.galleryId)?.name || '';
@@ -172,7 +201,7 @@ export default function IndoorMapManager() {
     setUploadProgress(0);
     try { uploaded = await uploadMedia(`indoor-maps/${map.id}/image`, form, setUploadProgress); }
     finally { setUploadProgress(null); }
-    setImageUrl(''); setMap(uploaded); setRoute(null); setMessage('Đã lưu ảnh sơ đồ.');
+    setMap(uploaded); setRoute(null); setMessage('Đã lưu ảnh sơ đồ.');
   }
   async function downloadQr() {
     const checkpoint = item.type === 'entrance' || item.type === 'gallery';
@@ -182,42 +211,57 @@ export default function IndoorMapManager() {
   }
   const item = selected && map?.[selected.kind].find(object => object.id === selected.id);
   const options = items => items.map(option => <option key={option.id} value={option.id}>{option.name || option.label}</option>);
+  const publishHint = outline ? 'Hoàn tất hoặc hủy đường bao trước khi lưu'
+    : issues.some(i => i.blocked) ? 'Sửa vị trí hiện vật trước khi xuất bản'
+    : dirty ? 'Lưu bản nháp trước khi xuất bản hoặc thử đường đi'
+    : !map?.imageKey ? 'Tải ảnh mặt bằng trước khi xuất bản' : '';
+  const tabs = [
+    ['editor', 'Sơ đồ', MapIcon],
+    ...(useMapLayout ? [['maintenance', 'Bảo trì phòng', Wrench]] : []),
+    ...(currentRole === 'administrator' ? [['density', 'Mật độ khách', Users], ['simulation', 'Giả lập', FlaskConical]] : []),
+  ];
 
-  return <section className="indoor-page" onKeyDown={e => { if (e.key === 'Escape' && !outline) { setTool(''); setConnectFrom(null); } }}>
-    {useMapLayout ? <header className="map-admin-heading">
-      <div><small>NỘI DUNG & TRẢI NGHIỆM</small><h1>Bản đồ trong bảo tàng</h1>
-        <p>Quản lý sơ đồ, điểm thông tin và đường đi trong phạm vi bảo tàng được phân công.</p></div>
-      <a className="btn btn-secondary" href={map ? `/visitor-map?map=${map.id}&preview=draft` : '/visitor-map'} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Xem thử phía khách</a>
-    </header> : <><h1>Bản đồ trong bảo tàng</h1>
-    <a href={map ? `/visitor-map?map=${map.id}&preview=draft` : '/visitor-map'} target="_blank" rel="noreferrer">Xem thử phía khách {map ? '(bản nháp đã lưu)' : '(bản đồ mẫu)'} ↗</a>
-    <p>Quản lý sơ đồ, điểm thông tin và đường đi trong phạm vi bảo tàng được phân công.</p></>}
+  return <section className="indoor-page map-workspace" onKeyDown={e => { if (e.key === 'Escape' && !outline) { setTool(''); setConnectFrom(null); } }}>
+    <header className="workspace-heading">
+      <h1>Bản đồ trong bảo tàng</h1>
+      <label className={useMapLayout ? 'map-museum-picker' : undefined}>{useMapLayout ? <>
+        <Landmark size={14} aria-hidden="true" />
+        <span>{museums.find(museum => String(museum.id) === String(museumId))?.name || 'Chọn bảo tàng'}</span>
+        <ChevronDown size={12} aria-hidden="true" />
+      </> : 'Bảo tàng'}<select disabled={busy} aria-label="Bảo tàng" value={museumId} onChange={async e => { if (await discard()) { setDirty(false); setStructure(null); setMap(null); setMaps([]); setFloorId(''); setBuildingId(''); setMode('new'); setWorkspace('editor'); setError(''); setBusy(!!e.target.value); setMuseumId(e.target.value); } }}><option value="">Chọn bảo tàng</option>{options(museums)}</select></label>
+    </header>
+    <fieldset disabled={busy}>
+      <nav className="workspace-nav" aria-label="Công việc trên bản đồ">
+        {tabs.map(([id, title, Icon]) => <button key={id} type="button" aria-pressed={workspace === id} onClick={() => setWorkspace(id)}>
+          <Icon size={18} aria-hidden="true" />{title}{id === 'editor' && unsaved && <span className="map-unsaved" title="Chưa lưu" />}
+        </button>)}
+      </nav>
     {error && <div className="indoor-error" role="alert">{error}</div>}
     {message && <div className="indoor-message" role="status">{message}</div>}
     {busy && <p role="status">Đang xử lý…</p>}
     {uploadProgress !== null && <progress value={uploadProgress} max="100" aria-label="Tiến trình tải sơ đồ" />}
     {!busy && !museums.length && <p>Bạn chưa được phân công quản lý bảo tàng. Liên hệ quản trị viên để được cấp quyền.</p>}
-    <fieldset disabled={busy}>
-      <label className={useMapLayout ? 'map-museum-picker' : undefined}>{useMapLayout ? <>
-        <Landmark size={14} aria-hidden="true" />
-        <span>{museums.find(museum => String(museum.id) === String(museumId))?.name || 'Chọn bảo tàng'}</span>
-        <ChevronDown size={12} aria-hidden="true" />
-      </> : 'Bảo tàng'}<select aria-label="Bảo tàng" value={museumId} onChange={async e => { if (await discard()) { setDirty(false); setStructure(null); setMap(null); setMaps([]); setFloorId(''); setBuildingId(''); setMode('new'); setError(''); setBusy(!!e.target.value); setMuseumId(e.target.value); } }}><option value="">Chọn bảo tàng</option>{options(museums)}</select></label>
-
+      <div hidden={workspace !== 'maintenance'}>
+      {structure && useMapLayout && <GalleryMaintenance key={'maintenance-' + museumId} museumId={museumId} galleries={structure.galleries ?? []} />}
+      </div>
+      <div hidden={!['density','simulation'].includes(workspace)}>
+      {structure && currentRole === 'administrator' && <RoomDensity simulation={workspace === 'simulation'} key={museumId} museumId={museumId} galleries={structure.galleries ?? []} />}
+      </div>
+      <div hidden={workspace !== 'editor'}>
       {structure && !structure.floors.length && <p>Vào Cấu trúc bảo tàng để thêm tòa nhà và tầng trước khi tạo sơ đồ.</p>}
-      {structure && currentRole === 'administrator' && <RoomDensity key={museumId} museumId={museumId} galleries={structure.galleries ?? []} />}
-      {structure && <div className="indoor-box indoor-management">
-        <h2>Quản lý sơ đồ bảo tàng</h2>
-        <div className="indoor-row" role="tablist" aria-label="Quản lý sơ đồ bảo tàng">{[['existing', 'Sơ đồ hiện có'], ['new', 'Tạo sơ đồ mới']].map(([value, label]) => <button type="button" role="tab" id={`map-tab-${value}`} aria-controls="map-management-panel" aria-selected={mode === value} key={value} onClick={async () => { if (mode !== value && await discard()) setMode(value); }}>{label}</button>)}</div>
+      {structure && <div className={'map-switcher ' + (mode === 'new' ? 'is-creating' : '')}>
+        <div className="map-mode" role="tablist" aria-label="Quản lý sơ đồ bảo tàng">{[['existing', 'Sơ đồ hiện có'], ['new', 'Tạo sơ đồ mới']].map(([value, label]) => <button type="button" role="tab" id={`map-tab-${value}`} aria-controls="map-management-panel" disabled={!!outline && mode !== value} aria-selected={mode === value} key={value} onClick={async () => { if (!outline || mode === value) setMode(value); }}>{value === 'new' && <Plus size={16} aria-hidden="true" />}{label}</button>)}</div>
         <div role="tabpanel" id="map-management-panel" aria-labelledby={`map-tab-${mode}`}>
           {mode === 'existing' ? <>
-            <label>Chọn sơ đồ cần chỉnh sửa<select value={map?.id ?? ''} onChange={e => {
+            <label><select aria-label="Chọn sơ đồ cần chỉnh sửa" value={map?.id ?? ''} onChange={e => {
               const id = e.currentTarget.value;
               run(async () => { if (await discard()) await open(id); });
             }}><option value="" disabled>Chọn sơ đồ</option>{maps.map(m => {
               const floor = structure.floors.find(f => f.id === m.floorId);
               const building = structure.buildings.find(b => b.id === floor?.buildingId);
-              return <option key={m.id} value={m.id}>{mapLabel(m, floor, building)}</option>;
+              return <option key={m.id} value={m.id}>{[building?.name, floor?.name, m.name].filter(Boolean).join(' · ')}</option>;
             })}</select></label>
+            {!maps.length && <p>Chưa có sơ đồ. Chọn “Tạo sơ đồ mới” để bắt đầu.</p>}
           </> : <>
             <div className="indoor-row">
               <label>Chọn tòa nhà<select value={buildingId} onChange={e => { setBuildingId(e.target.value); setFloorId(''); }}><option value="">Chọn tòa nhà</option>{options(structure.buildings)}</select></label>
@@ -237,34 +281,92 @@ export default function IndoorMapManager() {
           </>}
         </div>
       </div>}
-      {map && <>
-        <label>Tên sơ đồ tiếng Anh<input lang="en" maxLength={200} value={map.nameEn ?? ''} onChange={e => change({ ...map, nameEn: e.target.value })} /></label>
-        <div className="indoor-row"><h2>{map.name}</h2><span>{map.publishedAt ? 'Có bản đã xuất bản' : 'Bản nháp'} · Phiên bản {map.revision}{dirty ? ' · Chưa lưu' : ''}</span></div>
-        <div className="indoor-row indoor-box">
-          <label>Ảnh sơ đồ (PNG/JPG/WebP, tối đa 10 MB)<input type="file" accept=".png,.jpg,.jpeg,.webp" disabled={unsaved || busy} onChange={e => { const file = e.target.files[0]; e.target.value = ''; run(() => upload(file)); }} /></label>
-          <button type="button" disabled={!!outline} onClick={() => run(async () => { await save(); setMessage('Đã lưu bản nháp.'); })}>Lưu bản nháp</button>
-          <button type="button" onClick={async () => { if (await discard()) run(() => open(map.id)); }}>Tải lại</button>
-          <button type="button" disabled={unsaved || !map.imageKey || issues.some(i => i.blocked)} onClick={() => run(async () => {
+      {map && mode === 'existing' && <>
+        <div className="map-command">
+          <div className="map-file">
+            <h2>{map.name}</h2>
+            <span className={unsaved ? 'map-changed' : ''}>{unsaved ? 'Chưa lưu' : map.publishedAt ? 'Có bản đã xuất bản' : 'Bản nháp'} · Phiên bản {map.revision}</span>
+          </div>
+          <div className="map-actions">
+            <button type="button" aria-expanded={settings || !map.imageKey} aria-controls="map-settings" disabled={!map.imageKey} onClick={() => setSettings(!settings)}><Settings2 size={16} />Thiết lập</button>
+      <a className="map-preview" title="Xem bản nháp đã lưu phía khách" href={map ? `/visitor-map?map=${map.id}&preview=draft` : '/visitor-map'} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Xem thử</a>
+          <button type="button" disabled={!!outline} onClick={() => run(async () => { await save(); setMessage('Đã lưu bản nháp.'); })}><Save size={16} />Lưu bản nháp</button>
+          <button className="map-primary" title={publishHint || 'Xuất bản sơ đồ đã lưu'} type="button" disabled={unsaved || !map.imageKey || issues.some(i => i.blocked)} onClick={() => run(async () => {
             if (!await confirmAppDialog('Xuất bản cấu hình đã lưu để khách tham quan sử dụng?', { title: 'Xác nhận xuất bản sơ đồ', confirmText: 'Xuất bản' })) return;
             const result = await indoorApi(`indoor-maps/${map.id}/publish`, { method: 'POST', body: { revision: map.revision } }); setMap(result); await refreshMaps(); setMessage(`Đã xuất bản. ${result.warnings.join(' ')}`);
-          })}>Xuất bản</button>
-          <button type="button" disabled={dirty || !map.publishedAt} onClick={() => run(async () => {
+          })}><Send size={16} />Xuất bản</button>
+          </div>
+        </div>
+        {(settings || !map.imageKey) && <div className="indoor-box map-settings" id="map-settings">
+        <label>Tên sơ đồ tiếng Anh<input lang="en" maxLength={200} value={map.nameEn ?? ''} onChange={e => change({ ...map, nameEn: e.target.value })} /></label>
+          <label>Ảnh sơ đồ (PNG/JPG/WebP, tối đa 10 MB)<input type="file" accept=".png,.jpg,.jpeg,.webp" disabled={unsaved || busy} onChange={e => { const file = e.target.files[0]; e.target.value = ''; run(() => upload(file)); }} /></label>
+          <button type="button" onClick={async () => { if (await discard()) run(() => open(map.id)); }}><RotateCcw size={16}/>Tải lại</button>
+          <button type="button" className="map-danger" disabled={unsaved || !map.publishedAt} onClick={() => run(async () => {
             if (!await confirmAppDialog('Ngừng cung cấp sơ đồ đã xuất bản cho khách?', { title: 'Ngừng xuất bản sơ đồ?', destructive: true, confirmText: 'Ngừng xuất bản' })) return;
             setMap(await indoorApi(`indoor-maps/${map.id}/unpublish`, { method: 'POST', body: { revision: map.revision } })); await refreshMaps(); setMessage('Đã ngừng xuất bản.');
           })}>Ngừng xuất bản</button>
-        </div>
-        <p className="indoor-hint">Bản nháp không thay đổi bản đang phục vụ khách. Lưu trước khi xuất bản hoặc thử đường đi.</p>
-        {!map.imageKey ? <p>Tải ảnh mặt bằng để bắt đầu đặt điểm.</p> : <>
+        </div>}
+        {publishHint && <div className="map-notice">{publishHint}</div>}
+        {!map.imageKey ? <p>Chọn ảnh mặt bằng trong Thiết lập để bắt đầu đặt điểm.</p> : <>
           {map.markers.some(marker => marker.type === 'qr') && <p role="alert" className="indoor-error">Sơ đồ có điểm QR riêng từ phiên bản cũ. Hãy chọn từng điểm này, đổi loại sang hiện vật và liên kết hiện vật tương ứng, hoặc chọn loại điểm khác trước khi lưu/xuất bản.</p>}
-          <div className="indoor-row" role="toolbar" aria-label="Công cụ chỉnh sửa sơ đồ">{Object.entries(tools).map(([key, label]) => <button key={key} type="button" disabled={!!outline} aria-pressed={tool === key} onClick={() => { setTool(tool === key ? '' : key); setConnectFrom(null); setMessage(tool !== key && key === 'connect' ? 'Nhấn lần lượt hai điểm để nối; giữ và kéo để di chuyển điểm. Nhấn Esc để thoát.' : ''); }}>{label}</button>)}<button type="button" disabled={!selected} onClick={remove}>Xóa đối tượng</button></div>
-          <div className="indoor-box">
-            <label>Khoanh vùng phòng
+          <div className="map-tools" role="toolbar" aria-label="Công cụ chỉnh sửa sơ đồ">
+            {tools.map(([key, label, title, Icon]) =>
+              <button key={key} type="button" title={title} aria-label={title} disabled={!!outline}
+                aria-pressed={tool === key} onClick={() => { setTool(tool === key ? '' : key); setConnectFrom(null); setMessage(''); }}>
+                <Icon size={17} aria-hidden="true"/>{label}
+              </button>)}
+            <button className="map-danger" type="button" aria-label="Xóa đối tượng" title="Xóa đối tượng" disabled={!selected || !!outline} onClick={remove}><Trash2 size={17} />Xóa</button>
+            <button type="button" className="route-toggle" disabled={!!outline} aria-expanded={testing} onClick={() => setTesting(!testing)}><Route size={17}/>Thử đường đi</button>
+          </div>
+          {testing && <div className="route-check">
+          <form className="indoor-row indoor-box" onSubmit={e => { e.preventDefault(); run(async () => {
+            setRoute(null);
+            const result = await indoorApi(`indoor-maps/${map.id}/preview-route`, {
+              method: 'POST', body: { revision: map.revision, fromNodeId: from, toNodeId: to,
+                accessibleOnly: accessible, targetMapId: previewTarget?.id, targetRevision: previewTarget?.revision },
+            });
+            setRoute(result.segments ? { ...result.segments[0], segments: result.segments } : result);
+            setMessage('Đã hiển thị tuyến đường.');
+          }); }}>
+            <label>Điểm bắt đầu<select required value={from} onChange={e => { setFrom(e.target.value); setRoute(null); }}><option value="">Chọn điểm</option>{options(map.nodes)}</select></label>
+            {map.floorId && <label>Sơ đồ đích<select value={previewTarget?.id ?? ''} onChange={e => {
+              const id = e.target.value;
+              run(async () => {
+                setTo(''); setRoute(null);
+                setPreviewTarget(id ? await indoorApi(`indoor-maps/${id}/draft`) : null);
+              });
+            }}><option value="">Sơ đồ đang mở</option>{options(maps.filter(other => other.id !== map.id && other.floorId &&
+              structure?.floors.find(f => f.id === other.floorId)?.buildingId === structure?.floors.find(f => f.id === map.floorId)?.buildingId))}</select></label>}
+            <label>Điểm kết thúc<select required value={to} onChange={e => { setTo(e.target.value); setRoute(null); }}><option value="">Chọn điểm</option>{options((previewTarget ?? map).nodes)}</select></label>
+            <label className="indoor-check"><input type="checkbox" checked={accessible} onChange={e => { setAccessible(e.target.checked); setRoute(null); }} />Chỉ đường phù hợp xe lăn</label>
+            <button disabled={unsaved || !from || !to}>Xem thử đường đi</button>
+          </form>
+          {route?.segments && <ol aria-label="Các đoạn đường theo tầng">
+            {route.segments.map((segment, index) => <li key={index}>{segment.mapName}
+              {segment.connectorLabel ? ` · Qua ${segment.connectorLabel}` : ' · Đến đích'}
+            </li>)}
+          </ol>}
+          </div>}
+          {tool && <div className="tool-notice" role="status">
+            {tool === 'connect' ? (connectFrom ? 'Chọn điểm thứ hai để nối' : 'Chọn điểm dẫn đường đầu tiên') : instructions[tool]}
+            {!outline && <button type="button" onClick={() => { setTool(''); setConnectFrom(null); }}>Thoát · Esc</button>}
+          </div>}
+          <div className="indoor-editor">
+            <MapCanvas outline={outline} galleries={links.galleries} issues={issues} onVertexMove={(index, point) => setOutline(prev => ({ ...prev, points: prev.points.map((p, i) => i === index ? point : p) }))} key={map.id} document={map} imageUrl={imageUrl} tool={tool} selected={selected} onSelect={select} onPlace={place} onMove={update} route={route} disabled={busy} />
+            <aside className={'indoor-properties' + (item ? ' has-item' : '')} aria-label="Chỉnh sửa sơ đồ">
+          {issues.length > 0 && <div className="map-issues" aria-live="polite">
+            {issues.some(i => i.blocked) && <strong>Cần sửa vị trí hiện vật trước khi xuất bản.</strong>}
+            <ul>{issues.map(i => <li key={i.id}><button type="button" onClick={() => select('markers', i.id, false)}>{i.text}</button></li>)}</ul>
+          </div>}
+              <section className="map-zones">
+                <h3><Pentagon size={17} />Vùng phòng <span>{zones.length}/{links.galleries.length}</span></h3>
+            <label><span className="map-sr">Khoanh vùng phòng</span>
               <select value={outline?.galleryId || ''} disabled={!!outline} onChange={e => {
                 const galleryId = Number(e.target.value);
                 if (!galleryId) return;
                 editRoom(galleryId);
               }}>
-                <option value="">Chọn phòng để vẽ hoặc chỉnh đường bao</option>
+                <option value="">Chọn phòng để khoanh vùng</option>
                 {links.galleries.map(g => <option key={g.id} value={g.id}>{g.name}{zones.some(z => z.galleryId === g.id) ? ' · Đã khoanh vùng' : ''}</option>)}
               </select>
             </label>
@@ -272,14 +374,14 @@ export default function IndoorMapManager() {
               {zones.map(z => <li key={z.galleryId}>
                 <strong>{z.roomNumber ?? '–'}</strong>
                 <span>{links.galleries.find(g => g.id === z.galleryId)?.name || z.galleryName}</span>
-                <button type="button" onClick={() => editRoom(z.galleryId)}>Chỉnh sửa</button>
-                <button type="button" onClick={() => deleteRoom(z)}>Xóa vùng</button>
+                <button type="button" onClick={() => editRoom(z.galleryId)}>Sửa</button>
+                <button type="button" onClick={() => deleteRoom(z)} aria-label="Xóa vùng" title="Xóa vùng"><Trash2 size={16}/></button>
               </li>)}
             </ul>}
             {outline && <>
               <label>Số phòng<input type="number" min="1" max="9999" value={outline.roomNumber ?? ''}
                 onChange={e => setOutline({ ...outline, roomNumber: e.target.value === '' ? null : Number(e.target.value) })} /></label>
-              <p>Nhấp lần lượt các góc theo mép phòng, hoặc kéo góc để chỉnh. Đã chọn {outline.points.length} góc.</p>
+              <p>Đã chọn {outline.points.length} góc · Cần ít nhất 3 góc</p>
               <div className="indoor-row">
                 <button type="button" disabled={!outline.points.length} onClick={() => setOutline({ ...outline, points: outline.points.slice(0, -1) })}>Bỏ góc cuối</button>
                 <button type="button" disabled={outline.points.length < 3} onClick={() => {
@@ -295,18 +397,13 @@ export default function IndoorMapManager() {
               </div>
             </>}
             {!links.galleries.length && <p>Hãy thêm phòng cho mặt bằng này trong Cấu trúc bảo tàng.</p>}
-          </div>
-          {issues.length > 0 && <div className="indoor-box" aria-live="polite">
-            {issues.some(i => i.blocked) && <strong>Cần sửa vị trí hiện vật trước khi xuất bản.</strong>}
-            <ul>{issues.map(i => <li key={i.id}><button type="button" onClick={() => select('markers', i.id)}>{i.text}</button></li>)}</ul>
-          </div>}
-          <div className="indoor-editor">
-            <MapCanvas outline={outline} galleries={links.galleries} issues={issues} onVertexMove={(index, point) => setOutline(prev => ({ ...prev, points: prev.points.map((p, i) => i === index ? point : p) }))} key={map.id} document={map} imageUrl={imageUrl} tool={tool} selected={selected} onSelect={select} onPlace={place} onMove={update} route={route} disabled={busy} />
-            <aside className="indoor-properties"><h3>Thuộc tính</h3>
-              <label>Đối tượng<select value={selected ? `${selected.kind}:${selected.id}` : ''} onChange={e => { if (!e.target.value) setSelected(null); else { const [kind, id] = e.target.value.split(':'); select(kind, id); } }}><option value="">Chọn đối tượng</option>
+              </section>
+              {!outline && <section className="map-attributes">
+                <h3><SlidersHorizontal size={17}/>Thuộc tính</h3>
+              <label>Đối tượng<select value={selected ? `${selected.kind}:${selected.id}` : ''} onChange={e => { if (!e.target.value) setSelected(null); else { const [kind, id] = e.target.value.split(':'); select(kind, id, false); } }}><option value="">Chọn đối tượng</option>
                 {['nodes', 'markers', 'edges'].map(kind => <optgroup key={kind} label={{ nodes: 'Điểm dẫn đường', markers: 'Điểm đánh dấu', edges: 'Đoạn đường' }[kind]}>{map[kind].map((o, i) => <option key={o.id} value={`${kind}:${o.id}`}>{o.label || `Đoạn đường ${i + 1}`}</option>)}</optgroup>)}
               </select></label>
-              <p>{map.floorId ? `Tầng: ${structure?.floors.find(f => f.id === map.floorId)?.name || map.name}` : 'Mặt bằng chung của bảo tàng'}</p>
+                {!item && <p className="indoor-hint">Chọn một ghim, điểm hoặc đoạn đường trên sơ đồ để chỉnh sửa.</p>}
               {item && selected.kind !== 'edges' && <>
                 <label>Tên tiếng Anh<input lang="en" maxLength={200} value={item.labelEn ?? ''} onChange={e => update(selected.kind, item.id, { labelEn: e.target.value })} /></label>
                 <label>Tên<input maxLength={200} value={item.label} onChange={e => update(selected.kind, item.id, { label: e.target.value })} /></label>
@@ -338,39 +435,16 @@ export default function IndoorMapManager() {
                 <label className="indoor-check"><input type="checkbox" checked={item.bidirectional} onChange={e => update('edges', item.id, { bidirectional: e.target.checked })} />Đi được hai chiều</label>
                 <label className="indoor-check"><input type="checkbox" checked={item.isAccessible} onChange={e => update('edges', item.id, { isAccessible: e.target.checked })} />Phù hợp xe lăn</label>
               </>}
+                {!!tool && !['pan', 'connect'].includes(tool) && <>
               <p className="indoor-hint">Có thể chỉnh tọa độ bằng ô số. Để thêm điểm bằng bàn phím, chọn công cụ rồi dùng nút dưới đây.</p>
               <button type="button" disabled={!tool || ['pan', 'connect'].includes(tool)} onClick={() => place({ x: 0.5, y: 0.5 })}>Thêm điểm ở giữa sơ đồ</button>
+                </>}
+              </section>}
             </aside>
           </div>
-          <form className="indoor-row indoor-box" onSubmit={e => { e.preventDefault(); run(async () => {
-            setRoute(null);
-            const result = await indoorApi(`indoor-maps/${map.id}/preview-route`, {
-              method: 'POST', body: { revision: map.revision, fromNodeId: from, toNodeId: to,
-                accessibleOnly: accessible, targetMapId: previewTarget?.id, targetRevision: previewTarget?.revision },
-            });
-            setRoute(result.segments ? { ...result.segments[0], segments: result.segments } : result);
-            setMessage('Đã hiển thị tuyến đường.');
-          }); }}>
-            <label>Điểm bắt đầu<select required value={from} onChange={e => { setFrom(e.target.value); setRoute(null); }}><option value="">Chọn điểm</option>{options(map.nodes)}</select></label>
-            {map.floorId && <label>Sơ đồ đích<select value={previewTarget?.id ?? ''} onChange={e => {
-              const id = e.target.value;
-              run(async () => {
-                setTo(''); setRoute(null);
-                setPreviewTarget(id ? await indoorApi(`indoor-maps/${id}/draft`) : null);
-              });
-            }}><option value="">Sơ đồ đang mở</option>{options(maps.filter(other => other.id !== map.id && other.floorId &&
-              structure?.floors.find(f => f.id === other.floorId)?.buildingId === structure?.floors.find(f => f.id === map.floorId)?.buildingId))}</select></label>}
-            <label>Điểm kết thúc<select required value={to} onChange={e => { setTo(e.target.value); setRoute(null); }}><option value="">Chọn điểm</option>{options((previewTarget ?? map).nodes)}</select></label>
-            <label className="indoor-check"><input type="checkbox" checked={accessible} onChange={e => { setAccessible(e.target.checked); setRoute(null); }} />Chỉ đường phù hợp xe lăn</label>
-            <button disabled={dirty || !from || !to}>Xem thử đường đi</button>
-          </form>
-          {route?.segments && <ol aria-label="Các đoạn đường theo tầng">
-            {route.segments.map((segment, index) => <li key={index}>{segment.mapName}
-              {segment.connectorLabel ? ` · Qua ${segment.connectorLabel}` : ' · Đến đích'}
-            </li>)}
-          </ol>}
         </>}
       </>}
+      </div>
     </fieldset>
   </section>;
 }
