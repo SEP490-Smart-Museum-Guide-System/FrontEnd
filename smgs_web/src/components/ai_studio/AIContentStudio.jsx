@@ -642,9 +642,9 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
       } catch {
         // Keep polling across transient network hiccups.
       }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 2500);
+      if (!controller.signal.aborted) timer = setTimeout(poll, 1000);
     }
-    timer = setTimeout(poll, 2000);
+    timer = setTimeout(poll, 1000);
     return () => {
       controller.abort();
       clearTimeout(timer);
@@ -786,13 +786,13 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
         if (!canRetry) throw requestError;
         if (retry === 'busy') {
           busyRetries++;
-          setProgress(`Space đang bận khi tạo ${languageLabel}; thử lại sau ${busyRetries * 5}s…`);
+          setProgress(`Space đang bận khi tạo ${languageLabel}; thử lại sau ${busyRetries * 3}s…`);
         } else {
           transientRetries++;
           setProgress(`Kết nối tạo ${languageLabel} gặp lỗi tạm thời; thử lại lần ${transientRetries}/2…`);
         }
         await new Promise(resolve => {
-          const timer = setTimeout(done, retry === 'busy' ? busyRetries * 5000 : transientRetries * 1200);
+          const timer = setTimeout(done, retry === 'busy' ? busyRetries * 3000 : transientRetries * 1000);
           function done() {
             clearTimeout(timer);
             signal.removeEventListener('abort', done);
@@ -1068,23 +1068,32 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
 
       if (effectiveMode === 'narration') {
         setCurrentStep(3);
-        for (const { code, label, shortLabel } of languagesToRun) {
-          if (controller.signal.aborted) return;
+        const audioTargets = languagesToRun.filter(({ code }) => {
           const text = generatedOutputs[code]?.trim();
-          if (!text || startingAudio[code]) continue;
+          if (!text || startingAudio[code]) return false;
           const existingVersion = savedVersionFor(code);
-          if (!force && narrationTextOf(existingVersion) === text && existingVersion?.audioUrl) continue;
-          setProgress(`Đang tạo audio ${label}…`);
-          try {
-            const audioBlob = await createSpeechPreview(artifact.id, text, controller.signal, code);
+          return force || narrationTextOf(existingVersion) !== text || !existingVersion?.audioUrl;
+        });
+        if (audioTargets.length) {
+          setProgress(
+            audioTargets.length > 1
+              ? 'Đang tạo giọng đọc tiếng Việt và tiếng Anh song song…'
+              : `Đang tạo audio ${audioTargets[0].label}…`
+          );
+          await Promise.all(audioTargets.map(async ({ code, shortLabel }) => {
             if (controller.signal.aborted) return;
-            setNarrationAudioByLanguage(previous => ({ ...previous, [code]: audioBlob }));
-            setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' }));
-          } catch (speechError) {
-            if (controller.signal.aborted) return;
-            speechFailures.push(`${shortLabel}: ${speechError.message}`);
-            setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: speechError.message || 'Chưa tạo được audio.' }));
-          }
+            const text = generatedOutputs[code].trim();
+            try {
+              const audioBlob = await createSpeechPreview(artifact.id, text, controller.signal, code);
+              if (controller.signal.aborted) return;
+              setNarrationAudioByLanguage(previous => ({ ...previous, [code]: audioBlob }));
+              setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' }));
+            } catch (speechError) {
+              if (controller.signal.aborted) return;
+              speechFailures.push(`${shortLabel}: ${speechError.message}`);
+              setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: speechError.message || 'Chưa tạo được audio.' }));
+            }
+          }));
         }
       }
 
