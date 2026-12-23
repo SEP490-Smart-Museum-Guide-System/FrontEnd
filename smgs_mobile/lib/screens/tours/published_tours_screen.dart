@@ -9,6 +9,7 @@ import '../../widgets/backend_panel.dart';
 import '../../widgets/curated_tour_recommendation_card.dart';
 import '../../widgets/tour_duration_selector.dart';
 import '../../widgets/tour_pass_gate.dart';
+import '../../widgets/tour_withdrawn_dialog.dart';
 import '../../services/backend_api.dart';
 import '../../services/app_services.dart';
 import '../../services/personalized_tour_api.dart';
@@ -779,7 +780,33 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   int? _matchingActiveVisitId;
   int _passRefreshToken = 0;
   int _liveRefreshKey = 0;
+  bool _shownWithdrawnDialog = false;
   StreamSubscription<NotificationItem>? _notifSub;
+
+  Future<void> _presentSavedWithdrawnDialog({
+    required AppLocalizations l10n,
+    required bool hasLatestPublicVersion,
+    required String latestPublicTitle,
+  }) async {
+    if (!mounted) return;
+    final action = await showTourWithdrawnDialog(
+      context,
+      l10n: l10n,
+      hasLatestPublicTour: hasLatestPublicVersion,
+      isFromActiveVisit: false,
+      latestTourTitle: latestPublicTitle,
+    );
+    if (!mounted) return;
+    if (action == TourWithdrawnDialogAction.openLatest) {
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PublishedTourDetailScreen(tourId: widget.tourId),
+        ),
+      );
+    } else if (action == TourWithdrawnDialogAction.browseOthers) {
+      await Navigator.of(context).maybePop();
+    }
+  }
 
   Future<void> _saveRouteOnly(Map<String, dynamic> tour) async {
     if (_savingRoute) return;
@@ -1461,9 +1488,32 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
             : (rawUnavailableCount > 0 ? rawUnavailableCount : itemUnavailableCount);
         final isPaused = operationalStatus == 'paused';
         final isArchived = operationalStatus == 'archived';
+        final hasLatestPublicVersion =
+            rawTour['_tourUnavailable'] != true && !isArchived;
+        final latestPublicTitle = (rawTour['title'] ?? '').toString().trim();
+        final canSwitchToLatest =
+            (_savedVersionConflict && saved != null) ||
+            (isSavedWithdrawnOrUnavailable && hasLatestPublicVersion);
         final hasMaintenanceBlock = effectiveUnavailableCount > 0;
         final isBlockedForNewStart = _matchingActiveVisitId == null &&
-            (isPaused || isArchived || hasMaintenanceBlock || isSavedWithdrawnOrUnavailable);
+            !canSwitchToLatest &&
+            (isPaused ||
+                isArchived ||
+                hasMaintenanceBlock ||
+                isSavedWithdrawnOrUnavailable);
+
+        if (isSavedWithdrawnOrUnavailable && !_shownWithdrawnDialog) {
+          _shownWithdrawnDialog = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            unawaited(
+              _presentSavedWithdrawnDialog(
+                l10n: l10n,
+                hasLatestPublicVersion: hasLatestPublicVersion,
+                latestPublicTitle: latestPublicTitle,
+              ),
+            );
+          });
+        }
         String heroCoverUrl = '';
         for (final it in items) {
           final idStr = it['artifactId']?.toString() ?? '';
@@ -1664,9 +1714,13 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   isSavedWithdrawnOrUnavailable
-                                      ? (l10n.isEn
-                                          ? 'This saved version was withdrawn by the museum and is no longer available for new visits.'
-                                          : 'Phiên bản hành trình bạn đã lưu đã được bảo tàng thu hồi và không còn khả dụng để bắt đầu lượt mới.')
+                                      ? (hasLatestPublicVersion
+                                          ? (l10n.isEn
+                                              ? 'This saved version was withdrawn by the museum and replaced with an updated route. You can switch to the latest version below.'
+                                              : 'Phiên bản hành trình bạn đã lưu đã được bảo tàng thu hồi và thay bằng bản mới đã chỉnh sửa. Bạn có thể chuyển sang bản mới nhất ngay bên dưới.')
+                                          : (l10n.isEn
+                                              ? 'This saved version was withdrawn by the museum and is no longer available for new visits.'
+                                              : 'Phiên bản hành trình bạn đã lưu đã được bảo tàng thu hồi và không còn khả dụng để bắt đầu lượt mới.'))
                                       : isArchived
                                           ? (l10n.isEn
                                               ? 'This curated tour has been archived by the museum and no longer accepts new visits.'
@@ -1684,6 +1738,51 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                     color: Color(0xFF78350F),
                                   ),
                                 ),
+                                if (isSavedWithdrawnOrUnavailable &&
+                                    hasLatestPublicVersion) ...[
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.deepBurgundy,
+                                        foregroundColor: AppColors.antiqueIvory,
+                                        elevation: 0,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                      onPressed: () {
+                                        Navigator.of(context).pushReplacement(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                PublishedTourDetailScreen(
+                                              tourId: widget.tourId,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.update_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        l10n.isEn
+                                            ? 'Switch to Latest Version'
+                                            : 'Chuyển sang bản mới nhất',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -2336,7 +2435,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       onPressed: (_busy || isBlockedForNewStart)
                           ? null
                           : () {
-                              if (_savedVersionConflict && saved != null) {
+                              if (canSwitchToLatest) {
                                 Navigator.of(context).pushReplacement(
                                   MaterialPageRoute<void>(
                                     builder: (_) => PublishedTourDetailScreen(
@@ -2353,7 +2452,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                             ? Icons.hourglass_empty
                             : (_matchingActiveVisitId != null
                                 ? Icons.navigation_rounded
-                                : (_savedVersionConflict && saved != null
+                                : (canSwitchToLatest
                                     ? Icons.update_rounded
                                     : (isBlockedForNewStart
                                         ? Icons.pause_circle_outline_rounded
@@ -2365,17 +2464,19 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                             ? (l10n.isEn ? 'Starting…' : 'Đang bắt đầu…')
                             : (_matchingActiveVisitId != null
                                 ? (l10n.isEn ? 'Continue Curated Tour' : 'Tiếp tục hành trình đang đi')
-                                : (_savedVersionConflict && saved != null
-                                    ? (l10n.isEn ? 'Open Latest Version' : 'Mở phiên bản mới nhất')
-                                    : (isArchived
-                                        ? (l10n.isEn ? 'Tour Archived' : 'Tuyến đã lưu trữ')
-                                        : (isPaused
-                                            ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng')
-                                            : (hasMaintenanceBlock
-                                                ? (l10n.isEn
-                                                    ? 'Paused — Artifact Maintenance'
-                                                    : 'Tạm ngưng — Có hiện vật bảo trì')
-                                                : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan')))))),
+                                : (canSwitchToLatest
+                                    ? (l10n.isEn ? 'Switch to Latest Version' : 'Chuyển sang bản mới nhất')
+                                    : (isSavedWithdrawnOrUnavailable
+                                        ? (l10n.isEn ? 'Saved Route Withdrawn' : 'Hành trình đã bị thu hồi')
+                                        : (isArchived
+                                            ? (l10n.isEn ? 'Tour Archived' : 'Tuyến đã lưu trữ')
+                                            : (isPaused
+                                                ? (l10n.isEn ? 'Tour Temporarily Paused' : 'Tuyến đang tạm ngưng')
+                                                : (hasMaintenanceBlock
+                                                    ? (l10n.isEn
+                                                        ? 'Paused — Artifact Maintenance'
+                                                        : 'Tạm ngưng — Có hiện vật bảo trì')
+                                                    : (l10n.isEn ? 'Start Curated Tour' : 'Bắt đầu chuyến tham quan'))))))),
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                       ),
                     ),

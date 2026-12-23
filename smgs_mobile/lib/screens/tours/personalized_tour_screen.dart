@@ -18,6 +18,7 @@ import '../../widgets/curated_tour_recommendation_card.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/tour_duration_selector.dart';
 import '../../widgets/tour_pass_gate.dart';
+import '../../widgets/tour_withdrawn_dialog.dart';
 import '../museum/visit_progress_screen.dart';
 import '../museum/visitor_directory_screen.dart';
 import '../artifact/artifact_detail_screen.dart';
@@ -217,8 +218,75 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
           _activeVisitRefreshKey++;
           _saved = _loadSaved();
         });
+        if (item.type == 'TOUR_WITHDRAWN') {
+          unawaited(_handleRealtimeTourWithdrawnPopup(item));
+        }
       }
     });
+  }
+
+  int? _lastHandledWithdrawnNotifId;
+
+  Future<void> _handleRealtimeTourWithdrawnPopup(NotificationItem item) async {
+    if (!mounted) return;
+    if (_lastHandledWithdrawnNotifId == item.id) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+
+    final actionUrl = (item.actionUrl ?? '').trim();
+    if (!actionUrl.startsWith('/visits/')) return;
+    final visitId = int.tryParse(actionUrl.split('/').last);
+    if (visitId == null) return;
+
+    _lastHandledWithdrawnNotifId = item.id;
+    try {
+      final visit = await VisitorExperienceApi.getVisit(visitId);
+      if (!mounted || visit == null) return;
+      if (visit['status'] == 'InProgress') return;
+      if (visit['endReason']?.toString() != 'ended_by_museum') return;
+
+      final tourId = visit['tourId'] as int?;
+      var hasLatestPublicTour = false;
+      String? latestTourTitle;
+      if (tourId != null) {
+        try {
+          final latestTour = await BackendApi.request('tours/$tourId');
+          if (latestTour is Map &&
+              (latestTour['operationalStatus']?.toString().toLowerCase() ??
+                      'active') !=
+                  'archived') {
+            hasLatestPublicTour = true;
+            latestTourTitle = latestTour['title']?.toString();
+          }
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      final currentRoute = ModalRoute.of(context);
+      if (currentRoute != null && !currentRoute.isCurrent) return;
+
+      final action = await showTourWithdrawnDialog(
+        context,
+        l10n: context.l10n,
+        hasLatestPublicTour: hasLatestPublicTour && tourId != null,
+        isFromActiveVisit: true,
+        latestTourTitle: latestTourTitle,
+      );
+      if (!mounted) return;
+      if (action == TourWithdrawnDialogAction.openLatest && tourId != null) {
+        await _pushTourPage(
+          context,
+          PublishedTourDetailScreen(tourId: tourId),
+        );
+        if (mounted) {
+          final nextSaved = _loadSaved();
+          setState(() {
+            _saved = nextSaved;
+            _activeVisitRefreshKey++;
+            _passRefreshToken++;
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   void _onScrollChanged() {
@@ -3429,110 +3497,290 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       builder: (context, snapshot) {
         final isLoading = snapshot.connectionState != ConnectionState.done;
         final rows = snapshot.data ?? const <Map<String, dynamic>>[];
-        final latestTitle = rows.isNotEmpty
-            ? _formatSavedRouteTitle(rows.first, l10n)
+        final latestRow = rows.isNotEmpty ? rows.first : null;
+        final latestTitle = latestRow != null
+            ? _formatSavedRouteTitle(latestRow, l10n)
             : '';
+        final latestIsCurated = latestRow?['_itemKind'] == 'curated_saved';
+        final latestArtIds = latestRow == null
+            ? null
+            : (latestIsCurated
+                ? (latestRow['artifactIds'] as List?)
+                : (latestRow['stops'] as List?));
+        final latestStopCount = latestArtIds?.length ?? 0;
+        final latestEstMin = latestRow == null
+            ? 0
+            : (latestIsCurated
+                ? ((latestRow['estimatedMinutes'] ??
+                            latestRow['availableMinutes'] ??
+                            45) as num)
+                    .toInt()
+                : tourMinutes((latestRow['estimatedMinutes'] as num?) ?? 45));
+        final latestThumbUrl = latestRow != null
+            ? _resolveArtifactImageUrl(latestArtIds)
+            : '';
+        final latestWithdrawn =
+            (latestRow?['versionStatus'] ?? '').toString().toLowerCase() ==
+                'withdrawn';
 
         return Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFECE6DE)),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE7DACB)),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.darkBrown.withValues(alpha: 0.055),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
+              ),
+            ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: isLoading
-                  ? null
-                  : () => _openAllSavedRoutesSheet(context, l10n, rows),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppColors.deepBurgundy.withValues(alpha: 0.07),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.bookmarks_outlined,
-                        color: AppColors.deepBurgundy,
-                        size: 20,
-                      ),
-                    ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: isLoading
+                      ? null
+                      : () => _openAllSavedRoutesSheet(context, l10n, rows),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
+                    child: Row(
                       children: [
-                        Text(
-                          l10n.isEn ? 'Saved Journeys & History' : 'Hành trình đã lưu',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.darkBrown,
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFFF7ECE0), Color(0xFFEDD9C5)],
+                            ),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(color: const Color(0xFFE3CDB6)),
+                          ),
+                          child: const Icon(
+                            Icons.bookmarks_rounded,
+                            color: AppColors.deepBurgundy,
+                            size: 21,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isLoading
-                              ? (l10n.isEn ? 'Loading saved routes…' : 'Đang tải danh sách đã lưu…')
-                              : rows.isEmpty
-                                  ? (l10n.isEn
-                                      ? 'Tap to view your saved tour collection'
-                                      : 'Chưa có lộ trình nào được lưu')
-                                  : (latestTitle.isNotEmpty
-                                      ? (l10n.isEn
-                                          ? 'Latest: $latestTitle'
-                                          : 'Gần nhất: $latestTitle')
-                                      : (l10n.isEn
-                                          ? 'Tap to open saved routes list'
-                                          : 'Bấm để mở danh sách lộ trình đã lưu')),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.secondaryText,
-                            fontSize: 12.5,
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.isEn
+                                    ? 'Saved Journeys & History'
+                                    : 'Hành trình đã lưu',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.bodyMedium.copyWith(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.darkBrown,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isLoading
+                                    ? (l10n.isEn
+                                        ? 'Loading saved routes…'
+                                        : 'Đang tải danh sách đã lưu…')
+                                    : rows.isEmpty
+                                        ? (l10n.isEn
+                                            ? 'Tap to view your saved tour collection'
+                                            : 'Chưa có lộ trình nào được lưu')
+                                        : (l10n.isEn
+                                            ? '${rows.length} saved ${rows.length == 1 ? 'journey' : 'journeys'} ready'
+                                            : '${rows.length} lộ trình sẵn sàng mở lại'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 10),
+                        if (isLoading)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.deepBurgundy,
+                            ),
+                          )
+                        else ...[
+                          if (rows.isNotEmpty) ...[
+                            Container(
+                              constraints: const BoxConstraints(minWidth: 26),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.deepBurgundy,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '${rows.length}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.antiqueIvory,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF4EAE0),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: rows.isNotEmpty
+                                  ? AppColors.deepBurgundy
+                                  : AppColors.deepBurgundy.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  if (isLoading)
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else ...[
-                    if (rows.isNotEmpty)
-                      Text(
-                        '${rows.length}',
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.deepBurgundy,
-                        ),
-                      ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: AppColors.darkBrown.withValues(alpha: 0.45),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
+              if (!isLoading && latestRow != null && latestTitle.isNotEmpty) ...[
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF0E6DA),
+                ),
+                Material(
+                  color: const Color(0xFFFAF5EE),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      if (latestIsCurated) {
+                        _openOrStartSavedCuratedRoute(latestRow);
+                      } else {
+                        _openOrStartSavedAiRoute(latestRow);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+                      child: Row(
+                        children: [
+                          _buildTourThumbnail(
+                            latestThumbUrl,
+                            width: 42,
+                            height: 42,
+                            radius: 10,
+                            fallbackArtKind: 'artifact_1',
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  latestWithdrawn
+                                      ? (l10n.isEn
+                                          ? 'UPDATED · TAP TO SWITCH'
+                                          : 'ĐÃ CẬP NHẬT · XEM BẢN MỚI')
+                                      : (l10n.isEn
+                                          ? 'LATEST SAVED'
+                                          : 'LƯU GẦN NHẤT'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.55,
+                                    color: latestWithdrawn
+                                        ? const Color(0xFFB45309)
+                                        : AppColors.deepBurgundy,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  latestTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.bodyMedium.copyWith(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.darkBrown,
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  l10n.isEn
+                                      ? '$latestEstMin mins · $latestStopCount stops'
+                                      : '$latestEstMin phút · $latestStopCount điểm dừng',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption.copyWith(
+                                    fontSize: 11.5,
+                                    color: AppColors.secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.deepBurgundy.withValues(alpha: 0.09),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  l10n.isEn ? 'Open' : 'Mở',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.deepBurgundy,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 13,
+                                  color: AppColors.deepBurgundy,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-        ),
-      );
+        );
       },
     );
   }

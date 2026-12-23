@@ -12,6 +12,8 @@ import '../../services/visitor_experience_api.dart';
 import '../../services/app_services.dart';
 import '../artifact/artifact_detail_screen.dart';
 import '../artifact/artifact_qr_scanner.dart';
+import '../tours/published_tours_screen.dart';
+import '../../widgets/tour_withdrawn_dialog.dart';
 import 'visitor_directory_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -41,6 +43,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
   bool _busy = false;
   String? _error;
   int _liveRefreshVersion = 0;
+  bool _shownWithdrawnDialog = false;
   StreamSubscription<NotificationItem>? _notifSub;
 
   @override
@@ -60,6 +63,32 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
     _notifSub?.cancel();
     super.dispose();
   }
+  Future<void> _presentWithdrawnVisitDialog({
+    required AppLocalizations l10n,
+    required bool hasLatestPublicTour,
+    required int? tourId,
+    required String latestPublicTourTitle,
+  }) async {
+    if (!mounted) return;
+    final action = await showTourWithdrawnDialog(
+      context,
+      l10n: l10n,
+      hasLatestPublicTour: hasLatestPublicTour,
+      isFromActiveVisit: true,
+      latestTourTitle: latestPublicTourTitle,
+    );
+    if (!mounted) return;
+    if (action == TourWithdrawnDialogAction.openLatest && tourId != null) {
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PublishedTourDetailScreen(tourId: tourId),
+        ),
+      );
+    } else if (action == TourWithdrawnDialogAction.browseOthers) {
+      await Navigator.of(context).maybePop();
+    }
+  }
+
   Future<void> _openMap(Map<String, dynamic> visit, {int? nextArtifactId}) async {
     await openPage(
       context,
@@ -98,6 +127,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
           }
           final tourId = (progressMap['tourId'] ?? visitMap['tourId']) as int?;
           final pinnedVersionId = (progressMap['tourVersionId'] ?? visitMap['tourVersionId']) as int?;
+          Map<String, dynamic>? fetchedPublicTour;
           if (tourId != null && progressTitle.isEmpty) {
             var resolvedFromSaved = false;
             if (pinnedVersionId != null) {
@@ -123,13 +153,43 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
             if (!resolvedFromSaved) {
               try {
                 final tour = await BackendApi.request('tours/$tourId');
-                if (tour is Map && tour['title'] != null) {
-                  visitMap['_resolvedTourTitle'] = tour['title'].toString();
+                if (tour is Map) {
+                  fetchedPublicTour = Map<String, dynamic>.from(tour);
+                  if (tour['title'] != null) {
+                    visitMap['_resolvedTourTitle'] = tour['title'].toString();
+                  }
                   if (tour['description'] != null) {
                     visitMap['_resolvedTourDesc'] = tour['description'].toString();
                   }
                 }
               } catch (_) {}
+            }
+          }
+          final isEndedByMuseum = visitMap['status'] != 'InProgress' &&
+              (progressMap['endReason'] ?? visitMap['endReason'])?.toString() ==
+                  'ended_by_museum';
+          if (isEndedByMuseum && tourId != null) {
+            Map<String, dynamic>? latestTour = fetchedPublicTour;
+            if (latestTour == null) {
+              try {
+                final res = await BackendApi.request('tours/$tourId');
+                if (res is Map) {
+                  latestTour = Map<String, dynamic>.from(res);
+                }
+              } catch (_) {}
+            }
+            final opStatus =
+                (latestTour?['operationalStatus'] ?? 'active')
+                    .toString()
+                    .toLowerCase();
+            if (latestTour != null && opStatus != 'archived') {
+              visitMap['_hasLatestPublicTour'] = true;
+              if (latestTour['title'] != null) {
+                visitMap['_latestPublicTourTitle'] =
+                    latestTour['title'].toString();
+              }
+            } else {
+              visitMap['_hasLatestPublicTour'] = false;
             }
           }
           final rawStops = (progressMap['stops'] as List?) ?? const [];
@@ -159,6 +219,26 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
           final isAllCompleted = visitedCount > 0 && visitedCount >= effectiveTotal;
           final completionType = (progress['completionType'] ?? visit['completionType'])?.toString();
           final endReason = (progress['endReason'] ?? visit['endReason'])?.toString();
+          final isEndedByMuseum = !active && endReason == 'ended_by_museum';
+          final tourId = (progress['tourId'] ?? visit['tourId']) as int?;
+          final hasLatestPublicTour =
+              tourId != null && visit['_hasLatestPublicTour'] == true;
+          final latestPublicTourTitle =
+              (visit['_latestPublicTourTitle'] ?? '').toString().trim();
+
+          if (isEndedByMuseum && !_shownWithdrawnDialog) {
+            _shownWithdrawnDialog = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              unawaited(
+                _presentWithdrawnVisitDialog(
+                  l10n: l10n,
+                  hasLatestPublicTour: hasLatestPublicTour,
+                  tourId: tourId,
+                  latestPublicTourTitle: latestPublicTourTitle,
+                ),
+              );
+            });
+          }
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -369,27 +449,127 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                       ),
                     ],
                     if (!active && (completionType == 'with_exemptions' || endReason == 'ended_by_museum')) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.all(13),
                         decoration: BoxDecoration(
                           color: endReason == 'ended_by_museum' ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF3),
-                          borderRadius: BorderRadius.circular(VisitorRadius.md),
+                          borderRadius: BorderRadius.circular(VisitorRadius.lg),
                           border: Border.all(color: endReason == 'ended_by_museum' ? const Color(0xFFFECACA) : const Color(0xFFABEFC6)),
                         ),
-                        child: Text(
-                          endReason == 'ended_by_museum'
-                              ? (l10n.isEn
-                                  ? 'This visit was paused by the museum due to a route/version update. You can start the latest version anytime.'
-                                  : 'Chuyến đi này được bảo tàng tạm dừng do cập nhật/thu hồi phiên bản tuyến. Bạn có thể bắt đầu phiên bản mới nhất.')
-                              : (l10n.isEn
-                                  ? 'Completed with exempted maintenance exhibit(s).'
-                                  : 'Hoàn thành hành trình (có trạm bảo trì được miễn).'),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: endReason == 'ended_by_museum' ? const Color(0xFF991B1B) : const Color(0xFF065F46),
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  endReason == 'ended_by_museum'
+                                      ? Icons.update_rounded
+                                      : Icons.verified_outlined,
+                                  size: 18,
+                                  color: endReason == 'ended_by_museum'
+                                      ? const Color(0xFFB91C1C)
+                                      : const Color(0xFF065F46),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    endReason == 'ended_by_museum'
+                                        ? (hasLatestPublicTour
+                                            ? (l10n.isEn
+                                                ? 'This visit was stopped because the museum updated and withdrew this route. You can switch to the latest version now.'
+                                                : 'Chuyến đi này được bảo tàng tạm dừng do cập nhật/thu hồi tuyến. Bạn có thể chuyển sang bản mới nhất ngay bên dưới.')
+                                            : (l10n.isEn
+                                                ? 'This visit was stopped because the museum withdrew this route. You can explore another tour anytime.'
+                                                : 'Chuyến đi này được bảo tàng tạm dừng do tuyến đã bị thu hồi. Bạn có thể chọn hành trình khác để tiếp tục tham quan.'))
+                                        : (l10n.isEn
+                                            ? 'Completed with exempted maintenance exhibit(s).'
+                                            : 'Hoàn thành hành trình (có trạm bảo trì được miễn).'),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      fontWeight: FontWeight.w600,
+                                      color: endReason == 'ended_by_museum'
+                                          ? const Color(0xFF991B1B)
+                                          : const Color(0xFF065F46),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (endReason == 'ended_by_museum') ...[
+                              const SizedBox(height: 11),
+                              if (hasLatestPublicTour)
+                                SizedBox(
+                                  height: 42,
+                                  child: FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: AppColors.deepBurgundy,
+                                      foregroundColor: AppColors.antiqueIvory,
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      Navigator.of(context).pushReplacement(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              PublishedTourDetailScreen(
+                                            tourId: tourId,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.update_rounded,
+                                      size: 17,
+                                    ),
+                                    label: Text(
+                                      l10n.isEn
+                                          ? 'Switch to Latest Version'
+                                          : 'Chuyển sang bản mới nhất',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.deepBurgundy,
+                                      side: BorderSide(
+                                        color: AppColors.deepBurgundy
+                                            .withValues(alpha: 0.45),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                    ),
+                                    onPressed: () =>
+                                        Navigator.of(context).maybePop(),
+                                    icon: const Icon(
+                                      Icons.explore_outlined,
+                                      size: 17,
+                                    ),
+                                    label: Text(
+                                      l10n.isEn
+                                          ? 'Browse Other Tours'
+                                          : 'Khám phá hành trình khác',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ],
                         ),
                       ),
                     ],

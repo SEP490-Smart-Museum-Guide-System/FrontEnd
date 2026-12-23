@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:smgs_mobile/models/artifact.dart';
 import 'package:smgs_mobile/models/museum.dart';
 import 'package:smgs_mobile/services/app_services.dart';
 import 'package:smgs_mobile/services/visitor_experience_api.dart';
+import 'package:smgs_mobile/screens/museum/visit_progress_screen.dart';
 import 'package:smgs_mobile/screens/tours/personalized_tour_screen.dart';
 import 'package:smgs_mobile/screens/tours/published_tours_screen.dart';
 import 'package:smgs_mobile/widgets/curated_tour_recommendation_card.dart';
@@ -16,6 +18,26 @@ import 'widget_test.dart' show host, screenSize, tapText;
 class TestTourCatalog extends MockCatalogService {
   @override
   List<Museum> get museums => [super.museums.first.copyWith(id: '7')];
+
+  @override
+  List<Artifact> get artifacts => [
+    ...super.artifacts,
+    const Artifact(
+      id: '1',
+      exhibition: 'Di sản Việt cổ',
+      museumId: '7',
+      name: 'Vòng đeo tay',
+      category: 'Khảo cổ',
+      imageUrl: '',
+      modelUrl: '',
+      period: 'Văn hóa cổ',
+      location: 'Thiên nhiên – Khảo cổ',
+      summary: 'Hiện vật kiểm thử.',
+      story: 'Câu chuyện hiện vật kiểm thử.',
+      aiGuide: 'Gợi ý hiện vật kiểm thử.',
+      quizPrompt: 'Câu hỏi kiểm thử?',
+    ),
+  ];
 }
 
 http.Response response(dynamic value, {int status = 200}) => http.Response(
@@ -539,6 +561,185 @@ void main() {
       expect(find.text('Đã lưu'), findsOneWidget);
       expect(find.text('Quỹ thời gian hiện hơi ngắn'), findsOneWidget);
       expect(find.text('Hành trình Di sản'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'VisitProgressScreen shows withdrawal popup and switches to latest tour on ended_by_museum',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(320, 680));
+          await tester.pumpWidget(
+            host(const VisitProgressScreen(visitId: 77), scale: 1.2),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Hành trình đã được cập nhật'), findsOneWidget);
+          expect(find.text('Cheems 4 - Bản mới nhất'), findsOneWidget);
+          expect(find.text('Chuyển sang bản mới nhất'), findsWidgets);
+
+          await tester.tap(
+            find.descendant(
+              of: find.byType(Dialog),
+              matching: find.text('Chuyển sang bản mới nhất'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.byType(PublishedTourDetailScreen), findsOneWidget);
+          expect(find.text('Cheems 4 - Bản mới nhất'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/visits/77')) {
+            return response({
+              'id': 77,
+              'museumId': 7,
+              'tourId': 99,
+              'tourVersionId': 9903,
+              'status': 'Cancelled',
+              'endReason': 'ended_by_museum',
+              'startedAt': '2026-12-23T05:00:00Z',
+            });
+          }
+          if (path.endsWith('/visits/77/progress')) {
+            return response({
+              'visitId': 77,
+              'tourId': 99,
+              'tourVersionId': 9903,
+              'tourTitle': 'Cheems 3',
+              'status': 'Cancelled',
+              'endReason': 'ended_by_museum',
+              'stops': [
+                {
+                  'artifactId': 1,
+                  'orderNo': 1,
+                  'artifactName': 'Vòng đeo tay',
+                  'stopStatus': 'pending',
+                },
+              ],
+            });
+          }
+          if (path.endsWith('/tours/99')) {
+            return response({
+              'id': 99,
+              'museumId': 7,
+              'title': 'Cheems 4 - Bản mới nhất',
+              'description': 'Hành trình đã chỉnh sửa',
+              'estimatedMinutes': 45,
+              'operationalStatus': 'active',
+              'items': [
+                {'artifactId': 1, 'orderNo': 1, 'isAvailable': true},
+              ],
+            });
+          }
+          return response([]);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'PublishedTourDetailScreen shows update popup and enabled switch CTA for withdrawn saved route when latest version exists',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(
+            host(
+              const PublishedTourDetailScreen(
+                tourId: 99,
+                savedRoute: {
+                  'id': 502,
+                  'museumId': 7,
+                  'tourId': 99,
+                  'tourVersionId': 9903,
+                  'versionNo': 3,
+                  'title': 'Cheems 3',
+                  'description': 'Bản cũ đã thu hồi',
+                  'estimatedMinutes': 60,
+                  'artifactIds': [1],
+                  'versionStatus': 'withdrawn',
+                  'tourOperationalStatus': 'active',
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Hành trình đã có bản cập nhật mới'), findsOneWidget);
+          expect(find.text('Cheems 4 - Bản mới nhất'), findsOneWidget);
+
+          // Dismiss popup and confirm screen + sticky bottom CTA still let user switch
+          await tester.tap(find.text('Đóng'));
+          await tester.pumpAndSettle();
+          expect(find.text('Phiên bản đã lưu đã bị thu hồi'), findsOneWidget);
+          expect(find.text('Chuyển sang bản mới nhất'), findsNWidgets(2));
+
+          await tester.tap(find.text('Chuyển sang bản mới nhất').last);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Cheems 4 - Bản mới nhất'), findsOneWidget);
+          expect(find.text('Bắt đầu chuyến tham quan'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/tours/99')) {
+            return response({
+              'id': 99,
+              'museumId': 7,
+              'title': 'Cheems 4 - Bản mới nhất',
+              'description': 'Hành trình đã chỉnh sửa',
+              'estimatedMinutes': 45,
+              'operationalStatus': 'active',
+              'items': [
+                {'artifactId': 1, 'orderNo': 1, 'isAvailable': true},
+              ],
+            });
+          }
+          return response([]);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'Saved routes card renders warm latest preview strip without overflow on narrow screens',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(320, 680));
+          await tester.pumpWidget(
+            host(const PersonalizedTourBuilder(), scale: 1.3),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Hành trình đã lưu'), findsOneWidget);
+          expect(find.text('1 lộ trình sẵn sàng mở lại'), findsOneWidget);
+          expect(find.text('LƯU GẦN NHẤT'), findsOneWidget);
+          expect(find.text('Cheems 3'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/tours/saved-routes')) {
+            return response([
+              {
+                'id': 501,
+                'museumId': 7,
+                'tourId': 99,
+                'tourVersionId': 9903,
+                'title': 'Cheems 3',
+                'estimatedMinutes': 60,
+                'artifactIds': [1, 2],
+                'versionStatus': 'approved',
+                'tourOperationalStatus': 'active',
+              },
+            ]);
+          }
+          return response([]);
+        }),
+      );
     },
   );
 }
