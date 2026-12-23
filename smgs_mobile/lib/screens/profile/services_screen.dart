@@ -97,10 +97,12 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
   Map<String, dynamic>? _selectedAdmissionOffer;
   bool _includeDigitalPackage = true;
   Map<String, dynamic>? _selectedDigitalProduct;
+  int _digitalPackageQuantity = 1;
   bool _useCustomDigitalSeats = false;
   final TextEditingController _comboCustomSeatsCtrl = TextEditingController(text: '1');
   late bool _digitalOnlyMode = widget.initialDigitalOnly;
   bool _digitalOnlyCustomSelected = false;
+  int _digitalOnlyQuantity = 1;
 
   @override
   void initState() {
@@ -140,8 +142,10 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
       _loadedDigitalProducts = [];
       _selectedAdmissionOffer = null;
       _selectedDigitalProduct = null;
+      _digitalPackageQuantity = 1;
       _useCustomDigitalSeats = false;
       _digitalOnlyCustomSelected = false;
+      _digitalOnlyQuantity = 1;
       _comboCustomSeatsCtrl.text = '$_ticketQuantity';
     });
 
@@ -524,30 +528,57 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
         (hasAdmissions || hasDigitals);
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        foregroundColor: AppColors.darkBrown,
-        elevation: 0,
-        centerTitle: true,
-        title: Text(
-          isEn ? 'Tickets & Passes' : 'Vé & Gói dịch vụ',
-          style: AppTextStyles.titleMedium.copyWith(fontSize: 19),
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        bottom: !showBottomBar,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, showBottomBar ? 24 : 32),
-              children: [
-                _buildShopBody(isEn, hasAdmissions, hasDigitals, showDigitalOnly),
-              ],
-            ),
+      backgroundColor: const Color(0xFFFBF6F0),
+      body: CustomPaint(
+        painter: const _ServicesPagePainter(),
+        child: SafeArea(
+          bottom: !showBottomBar,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton.filledTonal(
+                        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFFCF8F2),
+                          foregroundColor: const Color(0xFF352326),
+                          elevation: 1,
+                        ),
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                    ),
+                    Text(
+                      isEn ? 'Book Tickets' : 'Đặt vé tham quan',
+                      style: const TextStyle(
+                        fontFamily: 'NotoSerif',
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF2B1717),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, showBottomBar ? 24 : 32),
+                      children: [
+                        _buildShopBody(isEn, hasAdmissions, hasDigitals, showDigitalOnly),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -600,70 +631,123 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Compact Museum Selector Pill
-        Material(
-          color: VisitorColors.surface1,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: _museums.length > 1 ? _showMuseumPickerSheet : null,
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: VisitorColors.border),
+        // 1. Hero Museum Selector Card (Voucher-inspired)
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF793532), Color(0xFF542220)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF542220).withValues(alpha: 0.18),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
-              child: Row(
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: _museums.length > 1 ? _showMuseumPickerSheet : null,
+              child: Stack(
+                alignment: Alignment.centerLeft,
                 children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: VisitorColors.surfaceBrand,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.account_balance_rounded,
-                      size: 17,
-                      color: AppColors.deepBurgundy,
+                  const Positioned(
+                    right: -22,
+                    top: -16,
+                    bottom: -16,
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          shape: CircleBorder(
+                            side: BorderSide(
+                              color: Color(0xFFB58058),
+                              width: 0.7,
+                            ),
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '✦',
+                            style: TextStyle(
+                              fontSize: 42,
+                              color: Color(0xFFDFB17D),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Row(
                       children: [
-                        Text(
-                          isEn ? 'MUSEUM' : 'ĐỊA ĐIỂM THAM QUAN',
-                          style: const TextStyle(
-                            fontFamily: AppTextStyles.sansFamily,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                            color: VisitorColors.secondaryText,
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD9B382).withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_rounded,
+                            size: 20,
+                            color: Color(0xFFEDC796),
                           ),
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          currentMuseum.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppTextStyles.sansFamily,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.darkBrown,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isEn ? 'MUSEUM' : 'ĐỊA ĐIỂM THAM QUAN',
+                                style: const TextStyle(
+                                  fontFamily: AppTextStyles.sansFamily,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.6,
+                                  color: Color(0xFFEBD6BE),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      currentMuseum.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: AppTextStyles.sansFamily,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_museums.length > 1) ...[
+                                    const SizedBox(width: 4),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: Color(0xFFD9B382),
+                                      size: 20,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 28),
                       ],
                     ),
                   ),
-                  if (_museums.length > 1)
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: AppColors.deepBurgundy,
-                      size: 22,
-                    ),
                 ],
               ),
             ),
@@ -721,12 +805,12 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             curve: Curves.easeOutCubic,
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             decoration: BoxDecoration(
-              color: active ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(11),
+              color: active ? const Color(0xFF5E2323) : Colors.transparent,
+              borderRadius: BorderRadius.circular(24),
               boxShadow: active
                   ? [
                       BoxShadow(
-                        color: AppColors.darkBrown.withValues(alpha: 0.08),
+                        color: const Color(0xFF5E2323).withValues(alpha: 0.18),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -739,7 +823,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                 Icon(
                   icon,
                   size: 16,
-                  color: active ? AppColors.deepBurgundy : VisitorColors.secondaryText,
+                  color: active ? Colors.white : const Color(0xFF5C4942),
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -751,7 +835,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                       fontFamily: AppTextStyles.sansFamily,
                       fontSize: 13,
                       fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                      color: active ? AppColors.deepBurgundy : VisitorColors.secondaryText,
+                      color: active ? Colors.white : const Color(0xFF5C4942),
                     ),
                   ),
                 ),
@@ -765,15 +849,15 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: VisitorColors.surface2,
-        borderRadius: BorderRadius.circular(14),
+        color: const Color(0xFFF2E3D5),
+        borderRadius: BorderRadius.circular(28),
       ),
       child: Row(
         children: [
           buildTab(
             active: !_digitalOnlyMode,
             icon: Icons.confirmation_number_outlined,
-            label: isEn ? 'Tickets + Pass' : 'Vé + Gói số',
+            label: isEn ? 'Admission' : 'Vé tham quan',
             onTap: () {
               if (_digitalOnlyMode) setState(() => _digitalOnlyMode = false);
             },
@@ -781,7 +865,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
           buildTab(
             active: _digitalOnlyMode,
             icon: Icons.headphones_rounded,
-            label: isEn ? 'Digital Pass' : 'Chỉ Gói số',
+            label: isEn ? 'Audio & 3D' : 'Chỉ Audio & 3D',
             onTap: () {
               if (!_digitalOnlyMode) setState(() => _digitalOnlyMode = true);
             },
@@ -858,6 +942,200 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     }
   }
 
+  Widget _buildTicketStubBadge({
+    required IconData icon,
+    String? countBadge,
+    required bool selected,
+  }) {
+    final bgColor = selected ? const Color(0xFFF3E4D3) : const Color(0xFFF7EFE5);
+    final iconColor = selected ? const Color(0xFF5E2323) : const Color(0xFFA67B48);
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: CustomPaint(
+        painter: _TicketStubBadgePainter(bgColor),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(icon, size: 21, color: iconColor),
+            if (countBadge != null)
+              Positioned(
+                bottom: 4,
+                right: 5,
+                child: Text(
+                  countBadge,
+                  style: const TextStyle(
+                    fontFamily: AppTextStyles.sansFamily,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF5E2323),
+                    height: 1.0,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSparkleDivider() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(child: Container(height: 1, color: const Color(0xFFE5D7C8))),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              '✦',
+              style: TextStyle(fontSize: 13, color: Color(0xFFD9B382)),
+            ),
+          ),
+          Expanded(child: Container(height: 1, color: const Color(0xFFE5D7C8))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPeopleSummaryBanner({
+    required bool isEn,
+    required int totalPeople,
+    required int quantity,
+    required int seatsPerUnit,
+    required String unitWord,
+    required double subtotal,
+    String currency = 'VND',
+  }) {
+    final summaryText = isEn
+        ? 'Total: $totalPeople ${totalPeople == 1 ? 'guest' : 'guests'} ($quantity × $seatsPerUnit)'
+        : 'Tổng: $totalPeople người ($quantity $unitWord × $seatsPerUnit người)';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5EBE0),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: const Color(0xFFD9B382)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.group_rounded, size: 17, color: Color(0xFF5E2323)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              summaryText,
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF5E2323),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${_formatPrice(subtotal)} $currency',
+            style: const TextStyle(
+              fontFamily: AppTextStyles.sansFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF5E2323),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuantityRow({
+    required String label,
+    required int value,
+    required VoidCallback? onDecrement,
+    required VoidCallback? onIncrement,
+    Color backgroundColor = Colors.white,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEADFD4)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: AppTextStyles.sansFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1F1A18),
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                onTap: onDecrement,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFAF4EC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2D4C6)),
+                  ),
+                  child: Icon(
+                    Icons.remove,
+                    size: 16,
+                    color: onDecrement != null
+                        ? const Color(0xFF5E2323)
+                        : const Color(0xFFCBBBAE),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 34,
+                child: Text(
+                  '$value',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: AppTextStyles.sansFamily,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1F1A18),
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: onIncrement,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFAF4EC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2D4C6)),
+                  ),
+                  child: Icon(
+                    Icons.add,
+                    size: 16,
+                    color: onIncrement != null
+                        ? const Color(0xFF5E2323)
+                        : const Color(0xFFCBBBAE),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildComboPurchaseView(
     bool isEn,
     List<Map<String, dynamic>> admissionOffers,
@@ -873,322 +1151,335 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     final offerSeats = _asInt(selectedOffer['seats'], fallback: 1).clamp(1, 1000);
     final totalAdmissionPeople = _ticketQuantity * offerSeats;
     final ticketSubtotal = ticketPrice * _ticketQuantity;
+
+    final selectedDigitalSeats = _asInt(selectedDigital?['seats'], fallback: 1).clamp(1, 1000);
+    final digitalUnitPrice = (selectedDigital?['price'] as num?)?.toDouble() ?? 0.0;
     final digitalPrice = _useCustomDigitalSeats
         ? (baseUnitPrice * (customSeatsVal ?? 0)).roundToDouble()
-        : (selectedDigital?['price'] as num?)?.toDouble() ?? 0.0;
-    final validityHours = _asInt(selectedDigital?['validityHours'], fallback: 24);
-    final selectedSeats = _asInt(selectedDigital?['seats'], fallback: 1);
+        : digitalUnitPrice * _digitalPackageQuantity;
+    final totalDigitalPeople = _useCustomDigitalSeats
+        ? (customSeatsVal ?? 0)
+        : _digitalPackageQuantity * selectedDigitalSeats;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Tactile Museum Admission Ticket Card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: VisitorColors.surface1,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: VisitorColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: VisitorColors.surfaceBrand,
-                      borderRadius: BorderRadius.circular(11),
+        // STEP 1 Header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isEn ? '1. Choose ticket type' : '1. Chọn loại vé',
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF2B1717),
+              ),
+            ),
+            Text(
+              isEn ? 'Tax included' : 'Giá đã gồm thuế',
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 12,
+                color: Color(0xFF7D6860),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // Admission Offer Radio Cards
+        ...admissionOffers.map((o) {
+          final active = o['id'] == selectedOffer['id'];
+          final p = (o['price'] as num?)?.toDouble() ?? 0.0;
+          final oSeats = _asInt(o['seats'], fallback: 1).clamp(1, 1000);
+          final title = o['name'] as String? ?? (isEn ? 'Admission Ticket' : 'Vé vào cổng');
+          final displayTitle = oSeats > 1
+              ? '$title ($oSeats ${isEn ? 'guests' : 'người'})'
+              : title;
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: active ? const Color(0xFFFDF6F5) : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => setState(() {
+                  _selectedAdmissionOffer = o;
+                  final maxQty = (1000 ~/ oSeats).clamp(1, 99);
+                  if (_ticketQuantity > maxQty) _ticketQuantity = maxQty;
+                }),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: active ? const Color(0xFF5E2323) : const Color(0xFFEADFD4),
+                      width: active ? 1.6 : 1.0,
                     ),
-                    child: const Icon(
-                      Icons.confirmation_number_rounded,
-                      color: AppColors.deepBurgundy,
-                      size: 19,
-                    ),
+                    boxShadow: active
+                        ? [
+                            BoxShadow(
+                              color: const Color(0xFF5E2323).withValues(alpha: 0.07),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
                   ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          selectedOffer['name'] as String? ??
-                              (isEn ? 'Admission Ticket' : 'Vé vào cổng'),
-                          style: const TextStyle(
-                            fontFamily: AppTextStyles.sansFamily,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                            color: AppColors.darkBrown,
-                          ),
-                        ),
-                        Text(
-                          isEn ? 'Shared QR for group' : '1 mã QR dùng chung',
-                          style: const TextStyle(
-                            fontFamily: AppTextStyles.sansFamily,
-                            fontSize: 11.5,
-                            color: VisitorColors.secondaryText,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  child: Row(
                     children: [
-                      Text(
-                        '${_formatPrice(ticketPrice)} VND',
-                        style: const TextStyle(
-                          fontFamily: AppTextStyles.sansFamily,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                          color: AppColors.deepBurgundy,
+                      _buildTicketStubBadge(
+                        icon: oSeats > 1
+                            ? Icons.style_rounded
+                            : Icons.confirmation_number_outlined,
+                        countBadge: oSeats > 1 ? '×$oSeats' : null,
+                        selected: active,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              displayTitle,
+                              style: const TextStyle(
+                                fontFamily: AppTextStyles.sansFamily,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF1F1A18),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              oSeats > 1
+                                  ? (isEn ? 'Shared 1 QR code' : 'Dùng chung 1 mã QR')
+                                  : (isEn ? '1 person · 1 QR code' : '1 người · 1 mã QR'),
+                              style: const TextStyle(
+                                fontFamily: AppTextStyles.sansFamily,
+                                fontSize: 12,
+                                color: Color(0xFF6E6560),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
-                        offerSeats > 1
-                            ? (isEn ? '/group ($offerSeats)' : '/nhóm $offerSeats người')
-                            : (isEn ? '/person' : '/người'),
-                        style: const TextStyle(
+                        '${_formatPrice(p)} VND',
+                        style: TextStyle(
                           fontFamily: AppTextStyles.sansFamily,
-                          fontSize: 11,
-                          color: VisitorColors.secondaryText,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: active ? const Color(0xFF5E2323) : const Color(0xFF1F1A18),
                         ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        active
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 21,
+                        color: active ? const Color(0xFF5E2323) : const Color(0xFFD4C3B4),
                       ),
                     ],
                   ),
-                ],
-              ),
-
-              if (admissionOffers.length > 1) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: admissionOffers.map((o) {
-                    final active = o['id'] == selectedOffer['id'];
-                    final p = (o['price'] as num?)?.toDouble() ?? 0.0;
-                    final oSeats = _asInt(o['seats'], fallback: 1).clamp(1, 1000);
-                    return ChoiceChip(
-                      selected: active,
-                      selectedColor: VisitorColors.surfaceBrand,
-                      backgroundColor: Colors.white,
-                      side: BorderSide(
-                        color: active ? AppColors.deepBurgundy : VisitorColors.border,
-                      ),
-                      label: Text(
-                        '${o['name']}${oSeats > 1 ? ' ($oSeats ${isEn ? 'guests' : 'người'})' : ''} · ${_formatPrice(p)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                          color: active ? AppColors.deepBurgundy : AppColors.darkBrown,
-                        ),
-                      ),
-                      onSelected: (_) => setState(() {
-                        _selectedAdmissionOffer = o;
-                        final maxQty = (1000 ~/ oSeats).clamp(1, 99);
-                        if (_ticketQuantity > maxQty) _ticketQuantity = maxQty;
-                      }),
-                    );
-                  }).toList(),
                 ),
-              ],
+              ),
+            ),
+          );
+        }),
 
-              const SizedBox(height: 14),
-              Divider(height: 1, color: AppColors.mutedGold.withValues(alpha: 0.28)),
-              const SizedBox(height: 12),
-
-              // Compact 2-Column Date + Guest Counter Row
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(13),
-                        child: InkWell(
-                          onTap: _pickVisitDate,
-                          borderRadius: BorderRadius.circular(13),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(13),
-                              border: Border.all(color: VisitorColors.border),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        isEn ? 'Date' : 'Ngày đi',
-                                        style: const TextStyle(
-                                          fontFamily: AppTextStyles.sansFamily,
-                                          fontSize: 11,
-                                          color: VisitorColors.secondaryText,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${_selectedVisitDate.day.toString().padLeft(2, '0')}/${_selectedVisitDate.month.toString().padLeft(2, '0')}/${_selectedVisitDate.year}',
-                                        style: const TextStyle(
-                                          fontFamily: AppTextStyles.sansFamily,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13.5,
-                                          color: AppColors.darkBrown,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.calendar_today_rounded,
-                                  size: 16,
-                                  color: AppColors.deepBurgundy,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        // Date + Quantity Row
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    onTap: _pickVisitDate,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: VisitorColors.border),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFEADFD4)),
                       ),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          IconButton(
-                            icon: const Icon(Icons.remove, size: 17),
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                            padding: EdgeInsets.zero,
-                            color: AppColors.deepBurgundy,
-                            onPressed: _ticketQuantity > 1
-                                ? () => setState(() => _ticketQuantity--)
-                                : null,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          Expanded(
                             child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  '$_ticketQuantity',
+                                  isEn ? 'Visit date' : 'Ngày đi',
                                   style: const TextStyle(
                                     fontFamily: AppTextStyles.sansFamily,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15.5,
-                                    color: AppColors.darkBrown,
-                                    height: 1.1,
+                                    fontSize: 11.5,
+                                    color: Color(0xFF6E6560),
                                   ),
                                 ),
+                                const SizedBox(height: 2),
                                 Text(
-                                  offerSeats > 1
-                                      ? (isEn ? 'packs' : 'vé nhóm')
-                                      : (isEn ? 'guests' : 'khách'),
+                                  '${_selectedVisitDate.day.toString().padLeft(2, '0')}/${_selectedVisitDate.month.toString().padLeft(2, '0')}/${_selectedVisitDate.year}',
                                   style: const TextStyle(
                                     fontFamily: AppTextStyles.sansFamily,
-                                    fontSize: 10,
-                                    color: VisitorColors.secondaryText,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                    color: Color(0xFF1F1A18),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.add, size: 17),
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                            padding: EdgeInsets.zero,
-                            color: AppColors.deepBurgundy,
-                            onPressed: _ticketQuantity < 99 &&
-                                    (_ticketQuantity + 1) * offerSeats <= 1000
-                                ? () => setState(() => _ticketQuantity++)
-                                : null,
+                          const Icon(
+                            Icons.calendar_today_rounded,
+                            size: 17,
+                            color: Color(0xFF5E2323),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-              if (_ticketQuantity > 1 || offerSeats > 1) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    isEn
-                        ? 'Admission ($totalAdmissionPeople guests): ${_formatPrice(ticketSubtotal)} VND'
-                        : 'Vé cổng ($totalAdmissionPeople người): ${_formatPrice(ticketSubtotal)} VND',
-                    style: const TextStyle(
-                      fontFamily: AppTextStyles.sansFamily,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: VisitorColors.secondaryText,
-                    ),
                   ),
                 ),
-              ],
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFEADFD4)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        isEn ? 'Ticket quantity' : 'Số lượng vé',
+                        style: const TextStyle(
+                          fontFamily: AppTextStyles.sansFamily,
+                          fontSize: 11.5,
+                          color: Color(0xFF6E6560),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          InkWell(
+                            onTap: _ticketQuantity > 1
+                                ? () => setState(() => _ticketQuantity--)
+                                : null,
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFAF4EC),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFFE2D4C6)),
+                              ),
+                              child: Icon(
+                                Icons.remove,
+                                size: 15,
+                                color: _ticketQuantity > 1
+                                    ? const Color(0xFF5E2323)
+                                    : const Color(0xFFCBBBAE),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '$_ticketQuantity',
+                            style: const TextStyle(
+                              fontFamily: AppTextStyles.sansFamily,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15.5,
+                              color: Color(0xFF1F1A18),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: _ticketQuantity < 99 &&
+                                    (_ticketQuantity + 1) * offerSeats <= 1000
+                                ? () => setState(() => _ticketQuantity++)
+                                : null,
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFAF4EC),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFFE2D4C6)),
+                              ),
+                              child: Icon(
+                                Icons.add,
+                                size: 15,
+                                color: _ticketQuantity < 99 &&
+                                        (_ticketQuantity + 1) * offerSeats <= 1000
+                                    ? const Color(0xFF5E2323)
+                                    : const Color(0xFFCBBBAE),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
 
+        const SizedBox(height: 10),
+        // Prominent Total People Highlight Banner
+        _buildPeopleSummaryBanner(
+          isEn: isEn,
+          totalPeople: totalAdmissionPeople,
+          quantity: _ticketQuantity,
+          seatsPerUnit: offerSeats,
+          unitWord: 'vé',
+          subtotal: ticketSubtotal,
+        ),
+
         if (digitalProducts.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          // 2. Visual AI Audio & 3D Add-on Card (No Dropdown, No Wall of Text!)
+          _buildSparkleDivider(),
+          Text(
+            isEn ? '2. Add digital experience (Optional)' : '2. Thêm trải nghiệm số (Tuỳ chọn)',
+            style: const TextStyle(
+              fontFamily: AppTextStyles.sansFamily,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF2B1717),
+            ),
+          ),
+          const SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: _includeDigitalPackage
-                  ? const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [VisitorColors.surface1, VisitorColors.surfaceGold],
-                    )
-                  : null,
-              color: _includeDigitalPackage ? null : VisitorColors.surface1,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _includeDigitalPackage
-                    ? AppColors.mutedGold.withValues(alpha: 0.75)
-                    : VisitorColors.border,
-                width: _includeDigitalPackage ? 1.4 : 1.0,
-              ),
+              border: Border.all(color: const Color(0xFFEADFD4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: _includeDigitalPackage
-                            ? AppColors.deepBurgundy.withValues(alpha: 0.12)
-                            : VisitorColors.surface2,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Icon(
-                        Icons.headphones_rounded,
-                        size: 19,
-                        color: _includeDigitalPackage
-                            ? AppColors.deepBurgundy
-                            : VisitorColors.secondaryText,
-                      ),
+                    _buildTicketStubBadge(
+                      icon: Icons.headphones_rounded,
+                      selected: _includeDigitalPackage,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: GestureDetector(
                         onTap: () => setState(() => _includeDigitalPackage = !_includeDigitalPackage),
@@ -1196,26 +1487,23 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              isEn ? 'Add AI Audio & 3D Pass' : 'Thêm Gói AI & 3D',
+                              isEn ? 'AI Audio & 3D Artifacts' : 'Thuyết minh AI & Hiện vật 3D',
                               style: const TextStyle(
                                 fontFamily: AppTextStyles.sansFamily,
                                 fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                                color: AppColors.deepBurgundy,
+                                fontSize: 14.5,
+                                color: Color(0xFF1F1A18),
                               ),
                             ),
-                            const SizedBox(height: 1),
+                            const SizedBox(height: 2),
                             Text(
-                              _includeDigitalPackage
-                                  ? '+${_formatPrice(digitalPrice)} VND'
-                                  : (isEn ? 'Optional · Audio, 3D & Map' : 'Tùy chọn · Audio, 3D & Bản đồ'),
-                              style: TextStyle(
+                              isEn
+                                  ? 'AI audio guide & 3D artifact models for 24h'
+                                  : 'Nghe thuyết minh AI & xem model 3D hiện vật trong 24h',
+                              style: const TextStyle(
                                 fontFamily: AppTextStyles.sansFamily,
                                 fontSize: 12,
-                                fontWeight: _includeDigitalPackage ? FontWeight.w700 : FontWeight.w500,
-                                color: _includeDigitalPackage
-                                    ? AppColors.darkBrown
-                                    : VisitorColors.secondaryText,
+                                color: Color(0xFF6E6560),
                               ),
                             ),
                           ],
@@ -1224,29 +1512,132 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     ),
                     Switch(
                       value: _includeDigitalPackage,
-                      activeThumbColor: AppColors.antiqueIvory,
-                      activeTrackColor: AppColors.deepBurgundy,
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: const Color(0xFF5E2323),
                       onChanged: (val) => setState(() => _includeDigitalPackage = val),
                     ),
                   ],
                 ),
 
                 if (_includeDigitalPackage) ...[
-                  const SizedBox(height: 10),
-                  _buildPerksIconStrip(isEn, validityHours: validityHours),
                   const SizedBox(height: 12),
+                  // Stacked Vertical Radio Rows matching Step 1
+                  ...digitalProducts.map((p) {
+                    final selected = !_useCustomDigitalSeats && selectedDigital?['id'] == p['id'];
+                    final seats = _asInt(p['seats'], fallback: 1).clamp(1, 1000);
+                    final price = (p['price'] as num?)?.toDouble() ?? 0.0;
+                    final hours = _asInt(p['validityHours'], fallback: 24);
+                    final perPerson = seats > 0 ? (price / seats).roundToDouble() : price;
+                    final savings = _savingsPercent(p, baseUnitPrice);
 
-                  // Clean 2-Column Tier Grid (Sorted 1 -> 2 -> 4 -> 5)
-                  _buildComboTierGrid(
-                    isEn: isEn,
-                    digitalProducts: digitalProducts,
-                    selectedDigital: selectedDigital,
-                    baseUnitPrice: baseUnitPrice,
-                  ),
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Material(
+                        color: selected ? const Color(0xFFFDF6F5) : Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => setState(() {
+                            _useCustomDigitalSeats = false;
+                            _selectedDigitalProduct = p;
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: selected ? const Color(0xFF5E2323) : const Color(0xFFEADFD4),
+                                width: selected ? 1.5 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                _buildTicketStubBadge(
+                                  icon: Icons.headphones_rounded,
+                                  countBadge: seats > 1 ? '×$seats' : null,
+                                  selected: selected,
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 3,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            p['name'] as String? ?? (isEn ? 'Digital Pass' : 'Gói số'),
+                                            style: const TextStyle(
+                                              fontFamily: AppTextStyles.sansFamily,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFF1F1A18),
+                                            ),
+                                          ),
+                                          if (savings > 0)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFF3E4D3),
+                                                borderRadius: BorderRadius.circular(20),
+                                              ),
+                                              child: Text(
+                                                isEn ? 'Save $savings%' : 'Tiết kiệm $savings%',
+                                                style: const TextStyle(
+                                                  fontFamily: AppTextStyles.sansFamily,
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Color(0xFF5E2323),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        seats > 1
+                                            ? '${_formatPrice(perPerson)} VND/${isEn ? 'pax' : 'người'} · $seats ${isEn ? 'devices' : 'thiết bị'}'
+                                            : (isEn
+                                                ? '1 device · AI & 3D models ${hours}h'
+                                                : '1 thiết bị · Nghe AI & xem model 3D ${hours}h'),
+                                        style: const TextStyle(
+                                          fontFamily: AppTextStyles.sansFamily,
+                                          fontSize: 12,
+                                          color: Color(0xFF6E6560),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${_formatPrice(price)} VND',
+                                  style: TextStyle(
+                                    fontFamily: AppTextStyles.sansFamily,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: selected ? const Color(0xFF5E2323) : const Color(0xFF1F1A18),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  selected
+                                      ? Icons.check_circle_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                  size: 20,
+                                  color: selected ? const Color(0xFF5E2323) : const Color(0xFFD4C3B4),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
 
-                  const SizedBox(height: 8),
-
-                  // Compact Custom Group Selector Tile
+                  // Custom Group Option
                   _buildCustomGroupOptionTile(
                     isEn: isEn,
                     selected: _useCustomDigitalSeats,
@@ -1256,7 +1647,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                         _useCustomDigitalSeats = true;
                         _selectedDigitalProduct = _baseCustomDigitalProduct(digitalProducts);
                         if (_parsedComboCustomSeats == null) {
-                          _comboCustomSeatsCtrl.text = '$_ticketQuantity';
+                          _comboCustomSeatsCtrl.text = '$totalAdmissionPeople';
                         }
                       });
                     },
@@ -1270,38 +1661,28 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                       baseUnitPrice: baseUnitPrice,
                       digitalPrice: digitalPrice,
                     ),
-                  ],
-
-                  if (!_useCustomDigitalSeats && selectedSeats < _ticketQuantity) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: AppColors.mutedGold.withValues(alpha: 0.55),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.info_outline_rounded, size: 15, color: AppColors.deepBurgundy),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: Text(
-                              isEn
-                                  ? 'Pass covers $selectedSeats guests (tickets: $_ticketQuantity)'
-                                  : 'Gói này áp dụng $selectedSeats người (vé cổng: $_ticketQuantity người)',
-                              style: const TextStyle(
-                                fontFamily: AppTextStyles.sansFamily,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.darkBrown,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                  ] else ...[
+                    const SizedBox(height: 10),
+                    _buildQuantityRow(
+                      label: isEn ? 'Pass quantity' : 'Số lượng gói',
+                      value: _digitalPackageQuantity,
+                      backgroundColor: const Color(0xFFFBF6F0),
+                      onDecrement: _digitalPackageQuantity > 1
+                          ? () => setState(() => _digitalPackageQuantity--)
+                          : null,
+                      onIncrement: _digitalPackageQuantity < 99 &&
+                              (_digitalPackageQuantity + 1) * selectedDigitalSeats <= 1000
+                          ? () => setState(() => _digitalPackageQuantity++)
+                          : null,
+                    ),
+                    const SizedBox(height: 10),
+                    _buildPeopleSummaryBanner(
+                      isEn: isEn,
+                      totalPeople: totalDigitalPeople,
+                      quantity: _digitalPackageQuantity,
+                      seatsPerUnit: selectedDigitalSeats,
+                      unitWord: 'gói',
+                      subtotal: digitalPrice,
                     ),
                   ],
                 ],
@@ -1669,63 +2050,46 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
 
     final baseUnitPrice = _baseUnitPrice(products);
     final selectedProduct = _selectedDigitalProduct ?? products.first;
-    final validityHours = _asInt(selectedProduct['validityHours'], fallback: 24);
+    final selectedSeats = _asInt(selectedProduct['seats'], fallback: 1).clamp(1, 1000);
+    final selectedPrice = (selectedProduct['price'] as num?)?.toDouble() ?? 0.0;
+    final selectedCurrency = (selectedProduct['currency']?.toString().trim().isNotEmpty == true)
+        ? selectedProduct['currency'].toString().trim()
+        : 'VND';
+    final totalDigitalPeople = _digitalOnlyQuantity * selectedSeats;
+    final totalDigitalPrice = selectedPrice * _digitalOnlyQuantity;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Compact Value Banner (shown ONCE at top instead of repeating on every card!)
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [VisitorColors.surface1, VisitorColors.surfaceGold],
-            ),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.mutedGold.withValues(alpha: 0.55)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.workspace_premium_rounded, size: 17, color: AppColors.deepBurgundy),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      isEn ? 'All-in-One Digital Guide Pass' : 'Trọn bộ trải nghiệm số tại bảo tàng',
-                      style: const TextStyle(
-                        fontFamily: AppTextStyles.sansFamily,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.deepBurgundy,
-                      ),
-                    ),
-                  ),
-                ],
+        // Step 1 Header (matching Admission tab)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isEn ? '1. Choose Audio & 3D Pass' : '1. Chọn gói Audio & Hiện vật 3D',
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF2B1717),
               ),
-              const SizedBox(height: 10),
-              _buildPerksIconStrip(isEn, validityHours: validityHours),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          isEn ? 'CHOOSE YOUR PASS' : 'CHỌN GÓI PHÙ HỢP',
-          style: const TextStyle(
-            fontFamily: AppTextStyles.sansFamily,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.6,
-            color: VisitorColors.secondaryText,
-          ),
+            ),
+            Text(
+              isEn ? 'Valid 24h' : 'Hiệu lực 24h',
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 12,
+                color: Color(0xFF7D6860),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
+
+        // Stacked Vertical Radio Cards
         ...products.map((p) {
           final selected = !_digitalOnlyCustomSelected && selectedProduct['id'] == p['id'];
-          final seats = _asInt(p['seats'], fallback: 1);
+          final seats = _asInt(p['seats'], fallback: 1).clamp(1, 1000);
           final hours = _asInt(p['validityHours'], fallback: 24);
           final price = (p['price'] as num?)?.toDouble() ?? 0.0;
           final currency = (p['currency']?.toString().trim().isNotEmpty == true)
@@ -1737,7 +2101,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Material(
-              color: selected ? VisitorColors.surface1 : Colors.white,
+              color: selected ? const Color(0xFFFDF6F5) : Colors.white,
               borderRadius: BorderRadius.circular(18),
               child: InkWell(
                 onTap: () => setState(() {
@@ -1747,25 +2111,18 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                 borderRadius: BorderRadius.circular(18),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
-                    gradient: selected
-                        ? const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [VisitorColors.surface1, VisitorColors.surfaceGold],
-                          )
-                        : null,
                     border: Border.all(
-                      color: selected ? AppColors.deepBurgundy : VisitorColors.border,
-                      width: selected ? 1.8 : 1.0,
+                      color: selected ? const Color(0xFF5E2323) : const Color(0xFFEADFD4),
+                      width: selected ? 1.6 : 1.0,
                     ),
                     boxShadow: selected
                         ? [
                             BoxShadow(
-                              color: AppColors.deepBurgundy.withValues(alpha: 0.08),
-                              blurRadius: 10,
+                              color: const Color(0xFF5E2323).withValues(alpha: 0.07),
+                              blurRadius: 8,
                               offset: const Offset(0, 3),
                             ),
                           ]
@@ -1773,10 +2130,10 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                        size: 22,
-                        color: selected ? AppColors.deepBurgundy : AppColors.mutedGold.withValues(alpha: 0.65),
+                      _buildTicketStubBadge(
+                        icon: Icons.headphones_rounded,
+                        countBadge: seats > 1 ? '×$seats' : null,
+                        selected: selected,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -1792,75 +2149,63 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                                   p['name'] as String? ?? (isEn ? 'Digital Pass' : 'Gói dịch vụ'),
                                   style: const TextStyle(
                                     fontFamily: AppTextStyles.sansFamily,
-                                    fontSize: 15.5,
+                                    fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.darkBrown,
+                                    color: Color(0xFF1F1A18),
                                   ),
                                 ),
                                 if (savings > 0)
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFE8F5E9),
-                                      borderRadius: BorderRadius.circular(VisitorRadius.full),
+                                      color: const Color(0xFFF3E4D3),
+                                      borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Text(
                                       isEn ? 'Save $savings%' : 'Tiết kiệm $savings%',
                                       style: const TextStyle(
                                         fontFamily: AppTextStyles.sansFamily,
                                         fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF2E7D32),
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF5E2323),
                                       ),
                                     ),
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Icon(
-                                  seats > 1 ? Icons.group_outlined : Icons.person_outline_rounded,
-                                  size: 13.5,
-                                  color: VisitorColors.secondaryText,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  isEn ? '$seats guests · ${hours}h' : '$seats người · $hours giờ',
-                                  style: const TextStyle(
-                                    fontFamily: AppTextStyles.sansFamily,
-                                    fontSize: 12,
-                                    color: VisitorColors.secondaryText,
-                                  ),
-                                ),
-                              ],
+                            const SizedBox(height: 2),
+                            Text(
+                              seats > 1
+                                  ? '${_formatPrice(perPerson)} $currency/${isEn ? 'pax' : 'người'} · $seats ${isEn ? 'devices' : 'thiết bị'}'
+                                  : (isEn
+                                      ? '1 device · AI & 3D models ${hours}h'
+                                      : '1 thiết bị · Nghe AI & xem model 3D ${hours}h'),
+                              style: const TextStyle(
+                                fontFamily: AppTextStyles.sansFamily,
+                                fontSize: 12,
+                                color: Color(0xFF6E6560),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '${_formatPrice(price)} $currency',
-                            style: const TextStyle(
-                              fontFamily: AppTextStyles.sansFamily,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.deepBurgundy,
-                            ),
-                          ),
-                          if (seats > 1)
-                            Text(
-                              '${_formatPrice(perPerson)}/${isEn ? 'pax' : 'người'}',
-                              style: const TextStyle(
-                                fontFamily: AppTextStyles.sansFamily,
-                                fontSize: 11,
-                                color: VisitorColors.secondaryText,
-                              ),
-                            ),
-                        ],
+                      const SizedBox(width: 8),
+                      Text(
+                        '${_formatPrice(price)} $currency',
+                        style: TextStyle(
+                          fontFamily: AppTextStyles.sansFamily,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: selected ? const Color(0xFF5E2323) : const Color(0xFF1F1A18),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        selected
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 21,
+                        color: selected ? const Color(0xFF5E2323) : const Color(0xFFD4C3B4),
                       ),
                     ],
                   ),
@@ -1869,12 +2214,208 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             ),
           );
         }),
-        // Compact Custom Group Tier Card (No 6-line paragraph!)
+
+        // Compact Custom Group Tier Card
         _buildCustomGroupOptionTile(
           isEn: isEn,
           selected: _digitalOnlyCustomSelected,
           baseUnitPrice: baseUnitPrice,
           onTap: () => setState(() => _digitalOnlyCustomSelected = true),
+        ),
+
+        if (!_digitalOnlyCustomSelected) ...[
+          const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      onTap: _pickVisitDate,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFEADFD4)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    isEn ? 'Use date' : 'Ngày sử dụng',
+                                    style: const TextStyle(
+                                      fontFamily: AppTextStyles.sansFamily,
+                                      fontSize: 11.5,
+                                      color: Color(0xFF6E6560),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${_selectedVisitDate.day.toString().padLeft(2, '0')}/${_selectedVisitDate.month.toString().padLeft(2, '0')}/${_selectedVisitDate.year}',
+                                    style: const TextStyle(
+                                      fontFamily: AppTextStyles.sansFamily,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                      color: Color(0xFF1F1A18),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.calendar_today_rounded,
+                              size: 17,
+                              color: Color(0xFF5E2323),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFEADFD4)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          isEn ? 'Pass quantity' : 'Số lượng gói',
+                          style: const TextStyle(
+                            fontFamily: AppTextStyles.sansFamily,
+                            fontSize: 11.5,
+                            color: Color(0xFF6E6560),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            InkWell(
+                              onTap: _digitalOnlyQuantity > 1
+                                  ? () => setState(() => _digitalOnlyQuantity--)
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFAF4EC),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFE2D4C6)),
+                                ),
+                                child: Icon(
+                                  Icons.remove,
+                                  size: 15,
+                                  color: _digitalOnlyQuantity > 1
+                                      ? const Color(0xFF5E2323)
+                                      : const Color(0xFFCBBBAE),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '$_digitalOnlyQuantity',
+                              style: const TextStyle(
+                                fontFamily: AppTextStyles.sansFamily,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15.5,
+                                color: Color(0xFF1F1A18),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: _digitalOnlyQuantity < 99 &&
+                                      (_digitalOnlyQuantity + 1) * selectedSeats <= 1000
+                                  ? () => setState(() => _digitalOnlyQuantity++)
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFAF4EC),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFE2D4C6)),
+                                ),
+                                child: Icon(
+                                  Icons.add,
+                                  size: 15,
+                                  color: _digitalOnlyQuantity < 99 &&
+                                          (_digitalOnlyQuantity + 1) * selectedSeats <= 1000
+                                      ? const Color(0xFF5E2323)
+                                      : const Color(0xFFCBBBAE),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          _buildPeopleSummaryBanner(
+            isEn: isEn,
+            totalPeople: totalDigitalPeople,
+            quantity: _digitalOnlyQuantity,
+            seatsPerUnit: selectedSeats,
+            unitWord: 'gói',
+            subtotal: totalDigitalPrice,
+            currency: selectedCurrency,
+          ),
+        ],
+
+        _buildSparkleDivider(),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFEADFD4)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isEn ? 'Digital experience benefits' : 'Quyền lợi gói trải nghiệm số',
+                style: const TextStyle(
+                  fontFamily: AppTextStyles.sansFamily,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF2B1717),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                isEn
+                    ? '• Auto AI audio guide near exhibits.\n• Interactive 3D artifact models for 24h.\n• Museum admission ticket is not included.'
+                    : '• Nghe thuyết minh AI tự động khi đứng gần hiện vật.\n• Xem & xoay model 3D hiện vật chi tiết trong 24h.\n• Chưa bao gồm vé vào cổng bảo tàng.',
+                style: const TextStyle(
+                  fontFamily: AppTextStyles.sansFamily,
+                  fontSize: 12,
+                  height: 1.5,
+                  color: Color(0xFF6E6560),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -1902,15 +2443,28 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
               initialCustomSeatsMode: true,
             );
       } else {
-        final seats = _asInt(selectedProduct['seats'], fallback: 1);
+        final seats = _asInt(selectedProduct['seats'], fallback: 1).clamp(1, 1000);
+        final totalPax = _digitalOnlyQuantity * seats;
+        final unitPrice = (selectedProduct['price'] as num?)?.toDouble() ?? 0.0;
+        final totalPrice = unitPrice * _digitalOnlyQuantity;
         final currency = (selectedProduct['currency']?.toString().trim().isNotEmpty == true)
             ? selectedProduct['currency'].toString().trim()
             : 'VND';
-        summaryLabel = '${selectedProduct['name'] ?? (isEn ? 'Digital Pass' : 'Gói số')} · '
-            '${isEn ? '$seats pax' : '$seats người'}';
-        priceText = '${_formatPrice(selectedProduct['price'])} $currency';
+        summaryLabel = '$_digitalOnlyQuantity ${selectedProduct['name'] ?? (isEn ? 'Digital Pass' : 'gói số')} '
+            '($totalPax ${isEn ? 'guests' : 'người'})';
+        priceText = '${_formatPrice(totalPrice)} $currency';
         buttonLabel = isEn ? 'Buy pass' : 'Mua gói ngay';
-        onSubmit = () => _onSelectProduct(selectedProduct);
+        onSubmit = () {
+          if (_digitalOnlyQuantity > 1) {
+            final baseProduct = Map<String, dynamic>.from(
+              _baseCustomDigitalProduct(_loadedDigitalProducts),
+            );
+            baseProduct['seats'] = totalPax;
+            _onSelectProduct(baseProduct, initialCustomSeatsMode: true);
+          } else {
+            _onSelectProduct(selectedProduct);
+          }
+        };
       }
     } else {
       if (!hasAdmissions) return const SizedBox.shrink();
@@ -1921,18 +2475,23 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
       final ticketPrice = (selectedOffer['price'] as num?)?.toDouble() ?? 0.0;
       final offerSeats = _asInt(selectedOffer['seats'], fallback: 1).clamp(1, 1000);
       final totalPeople = _ticketQuantity * offerSeats;
+      final selectedDigitalSeats = _asInt(selectedDigital?['seats'], fallback: 1).clamp(1, 1000);
+      final digitalUnitPrice = (selectedDigital?['price'] as num?)?.toDouble() ?? 0.0;
       final digitalPrice = _useCustomDigitalSeats
           ? (baseUnitPrice * (customSeatsVal ?? 0)).roundToDouble()
-          : (selectedDigital?['price'] as num?)?.toDouble() ?? 0.0;
+          : digitalUnitPrice * _digitalPackageQuantity;
+      final totalDigitalPeople = _useCustomDigitalSeats
+          ? (customSeatsVal ?? 0)
+          : _digitalPackageQuantity * selectedDigitalSeats;
       final totalAmount = (ticketPrice * _ticketQuantity) +
           (_includeDigitalPackage && hasDigitals ? digitalPrice : 0.0);
 
       final ticketSummary = offerSeats > 1
           ? (isEn ? 'Group × $_ticketQuantity ($totalPeople guests)' : '$_ticketQuantity vé nhóm ($totalPeople người)')
-          : (isEn ? 'Tickets × $_ticketQuantity' : '$_ticketQuantity vé cổng');
+          : (isEn ? '$_ticketQuantity tickets' : '$_ticketQuantity vé ($totalPeople người)');
       summaryLabel = isEn
-          ? '$ticketSummary${_includeDigitalPackage && hasDigitals ? (_useCustomDigitalSeats ? ' + Pass (${customSeatsVal ?? 0})' : ' + ${selectedDigital?['name'] ?? 'Pass'}') : ''}'
-          : '$ticketSummary${_includeDigitalPackage && hasDigitals ? (_useCustomDigitalSeats ? ' + Gói số (${customSeatsVal ?? 0} ng)' : ' + ${selectedDigital?['name'] ?? 'Gói số'}') : ''}';
+          ? '$ticketSummary${_includeDigitalPackage && hasDigitals ? ' + $_digitalPackageQuantity Audio AI ($totalDigitalPeople pax)' : ''}'
+          : '$ticketSummary${_includeDigitalPackage && hasDigitals ? ' + $_digitalPackageQuantity Audio AI ($totalDigitalPeople người)' : ''}';
       priceText = '${_formatPrice(totalAmount)} VND';
       buttonLabel = isEn ? 'Book tickets' : 'Đặt vé ngay';
       onSubmit = () {
@@ -1948,13 +2507,19 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
           );
           return;
         }
+        final useMultiQtySeats = !_useCustomDigitalSeats && _digitalPackageQuantity > 1;
         _startComboCheckout(
           admissionOffer: selectedOffer,
           digitalProduct: _includeDigitalPackage && hasDigitals
-              ? (_useCustomDigitalSeats ? _baseCustomDigitalProduct(_loadedDigitalProducts) : selectedDigital)
+              ? ((_useCustomDigitalSeats || useMultiQtySeats)
+                  ? _baseCustomDigitalProduct(_loadedDigitalProducts)
+                  : selectedDigital)
               : null,
-          digitalCustomSeats:
-              _includeDigitalPackage && hasDigitals && _useCustomDigitalSeats ? customSeatsVal : null,
+          digitalCustomSeats: _includeDigitalPackage && hasDigitals
+              ? (_useCustomDigitalSeats
+                  ? customSeatsVal
+                  : (useMultiQtySeats ? totalDigitalPeople : null))
+              : null,
           visitDate: _selectedVisitDate,
           quantity: _ticketQuantity,
         );
@@ -2013,8 +2578,8 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
               const SizedBox(width: 12),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.deepBurgundy,
-                  foregroundColor: AppColors.antiqueIvory,
+                  backgroundColor: const Color(0xFF5E2323),
+                  foregroundColor: Colors.white,
                   minimumSize: const Size(0, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   shape: const StadiumBorder(),
@@ -4785,4 +5350,80 @@ class PaymentFailureScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ServicesPagePainter extends CustomPainter {
+  const _ServicesPagePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final maroon = Paint()..color = const Color(0xFF682A29);
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 0)
+        ..lineTo(w * 0.34, 0)
+        ..cubicTo(w * 0.29, 52, w * 0.1, 24, 0, 60)
+        ..close(),
+      maroon,
+    );
+
+    final x = w - 28;
+    canvas.drawPath(
+      Path()
+        ..moveTo(x, 56)
+        ..quadraticBezierTo(x, 63, x + 8, 64)
+        ..quadraticBezierTo(x, 64, x, 73)
+        ..quadraticBezierTo(x, 65, x - 8, 64)
+        ..quadraticBezierTo(x, 63, x, 56),
+      Paint()..color = const Color(0xFFD3A375),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ServicesPagePainter oldDelegate) => false;
+}
+
+class _TicketStubBadgePainter extends CustomPainter {
+  const _TicketStubBadgePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final r = 10.0;
+    final notchR = 4.5;
+    final midY = h / 2;
+
+    final path = Path()
+      ..moveTo(r, 0)
+      ..lineTo(w - r, 0)
+      ..quadraticBezierTo(w, 0, w, r)
+      ..lineTo(w, midY - notchR)
+      ..arcToPoint(
+        Offset(w, midY + notchR),
+        radius: Radius.circular(notchR),
+        clockwise: false,
+      )
+      ..lineTo(w, h - r)
+      ..quadraticBezierTo(w, h, w - r, h)
+      ..lineTo(r, h)
+      ..quadraticBezierTo(0, h, 0, h - r)
+      ..lineTo(0, midY + notchR)
+      ..arcToPoint(
+        Offset(0, midY - notchR),
+        radius: Radius.circular(notchR),
+        clockwise: false,
+      )
+      ..lineTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..close();
+
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_TicketStubBadgePainter oldDelegate) => oldDelegate.color != color;
 }
