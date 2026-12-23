@@ -202,8 +202,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.text('Hành trình Di sản v1'), findsOneWidget);
-          expect(find.text('v1'), findsOneWidget);
-          expect(find.textContaining('TRẠM TIẾP THEO #0'), findsNothing);
+          expect(find.text('v1'), findsNothing);
+          expect(find.textContaining('TRẠM TIẾP THEO · #0'), findsNothing);
           expect(
             find.textContaining('Hiện không còn trạm dừng khả dụng'),
             findsOneWidget,

@@ -1123,7 +1123,6 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     final museumId = visit['museumId'] as int;
     final museumName = AppServices.catalog.museumName(museumId.toString());
     final tourTitle = (visit['_resolvedTourTitle'] ?? progress?['tourTitle'] ?? visit['tourTitle'] ?? '').toString();
-    final tourVersionNo = (progress?['tourVersionNo'] ?? visit['tourVersionNo']) as num?;
     final isAiTour = visit['personalizedTourId'] != null;
 
     final stops = (progress?['stops'] as List?)?.cast<Map<String, dynamic>>() ?? [];
@@ -1202,387 +1201,582 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Container(
-                    padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: VisitorColors.surface1,
-            borderRadius: BorderRadius.circular(VisitorRadius.xl),
-            border: Border.all(
-              color: AppColors.mutedGold.withValues(alpha: 0.5),
-              width: 1.5,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.deepBurgundy.withValues(alpha: 0.06),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Live Status Header
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
-                      borderRadius: BorderRadius.circular(VisitorRadius.full),
-                      border: Border.all(
-                        color: const Color(0xFF81C784).withValues(alpha: 0.5),
-                      ),
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: const Color(0xFFEADFD4)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF2B1612).withValues(alpha: 0.09),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                        BoxShadow(
+                          color: const Color(0xFF2B1612).withValues(alpha: 0.04),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // TOP BAND: Deep Heritage Burgundy Boarding Header
                         Container(
-                          width: 8,
-                          height: 8,
                           decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Color(0xFF2E7D32),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            l10n.isEn ? 'TRIP IN PROGRESS' : 'TOUR ĐANG DIỄN RA',
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF1B5E20),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.6,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFF662626), Color(0xFF4A1A1A)],
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (visit['startedAt'] != null)
-                    Text(
-                      _formatTime(visit['startedAt']),
-                      style: AppTextStyles.caption.copyWith(
-                        color: AppColors.darkBrown.withValues(alpha: 0.6),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Museum Name
-              Row(
-                children: [
-                  const Icon(
-                    Icons.account_balance_outlined,
-                    size: 16,
-                    color: AppColors.deepBurgundy,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      museumName,
-                      style: AppTextStyles.cardTitle.copyWith(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              // Tour Title
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(
-                    isAiTour ? Icons.auto_awesome_rounded : Icons.route_rounded,
-                    size: 16,
-                    color: isAiTour ? AppColors.mutedGold : AppColors.deepBurgundy,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      isAiTour
-                          ? (l10n.isEn ? 'AI Personalized Journey' : 'Hành trình cá nhân AI hóa')
-                          : (tourTitle.isNotEmpty
-                              ? tourTitle
-                              : (l10n.isEn ? 'Museum Curated Tour' : 'Tour tham quan bảo tàng')),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.deepBurgundy,
-                      ),
-                    ),
-                  ),
-                  if (!isAiTour && tourVersionNo != null) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.deepBurgundy.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: AppColors.deepBurgundy.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: Text(
-                        'v${tourVersionNo.toInt()}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.deepBurgundy,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-
-              // Progress Bar
-              if (totalCount > 0) ...[
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        unavailableCount > 0
-                            ? (l10n.isEn
-                                ? 'Explored $visitedCount / $effectiveTotal active ($unavailableCount exempted)'
-                                : 'Đã khám phá $visitedCount / $effectiveTotal trạm khả dụng ($unavailableCount miễn)')
-                            : (l10n.isEn
-                                ? 'Explored $visitedCount of $totalCount stations'
-                                : 'Đã khám phá $visitedCount / $totalCount trạm'),
-                        style: AppTextStyles.caption.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.darkBrown,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${(progressRatio * 100).toInt()}%',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.deepBurgundy,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(VisitorRadius.full),
-                  child: LinearProgressIndicator(
-                    value: progressRatio,
-                    minHeight: 7,
-                    backgroundColor: VisitorColors.surface2,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.deepBurgundy,
-                    ),
-                  ),
-                ),
-                if (unavailableCount > 0) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(VisitorRadius.md),
-                      border: Border.all(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.build_circle_outlined,
-                          size: 15,
-                          color: Color(0xFFB45309),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            l10n.isEn
-                                ? '$unavailableCount stop(s) under maintenance — automatically exempted.'
-                                : 'Có $unavailableCount trạm tạm bảo trì — đã tự động miễn quét.',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF92400E),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-
-              // Next Stop highlight or All Finished banner
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isAllCompleted
-                      ? const Color(0xFFF1F8E9)
-                      : VisitorColors.surface2,
-                  borderRadius: BorderRadius.circular(VisitorRadius.lg),
-                  border: Border.all(
-                    color: isAllCompleted
-                        ? const Color(0xFFAED581)
-                        : AppColors.mutedGold.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: isAllCompleted
-                    ? Row(
-                        children: [
-                          const Icon(
-                            Icons.celebration_rounded,
-                            size: 22,
-                            color: Color(0xFF33691E),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              l10n.isEn
-                                  ? 'Congratulations! You have completed all stops in this journey.'
-                                  : 'Chúc mừng! Bạn đã khám phá toàn bộ các trạm trong hành trình.',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF33691E),
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : !hasNextStop
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Stack(
                             children: [
-                              const Icon(
-                                Icons.build_circle_outlined,
-                                size: 20,
-                                color: Color(0xFFB45309),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  l10n.isEn
-                                      ? 'No remaining active stops are available (all remaining stops are currently under maintenance). Open Journey Progress for details.'
-                                      : 'Hiện không còn trạm dừng khả dụng (các trạm còn lại đang tạm bảo trì). Bạn có thể mở Xem hành trình để kiểm tra hoặc kết thúc lượt đi.',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF92400E),
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.deepBurgundy.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(VisitorRadius.xs),
-                                ),
-                                child: Text(
-                                  l10n.isEn
-                                      ? 'NEXT STOP #${nextStopIndex + 1}'
-                                      : 'TRẠM TIẾP THEO #${nextStopIndex + 1}',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.deepBurgundy,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                              if (nextLocation.isNotEmpty) ...[
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    nextLocation,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyles.caption.copyWith(
-                                      color: AppColors.darkBrown.withValues(alpha: 0.7),
-                                      fontWeight: FontWeight.w500,
+                              Positioned(
+                                right: -26,
+                                top: -34,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    width: 132,
+                                    height: 132,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Colors.white.withValues(alpha: 0.045),
+                                      border: Border.all(
+                                        color: const Color(0xFFE7C896).withValues(alpha: 0.16),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ],
+                              ),
+                              Positioned(
+                                right: 8,
+                                bottom: -44,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    width: 96,
+                                    height: 96,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: const Color(0xFFE7C896).withValues(alpha: 0.05),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    // Live Status Pill + Started Timestamp
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      alignment: WrapAlignment.spaceBetween,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(alpha: 0.13),
+                                            borderRadius: BorderRadius.circular(VisitorRadius.full),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(alpha: 0.2),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Container(
+                                                width: 7,
+                                                height: 7,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: const Color(0xFF4ADE80),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: const Color(0xFF4ADE80).withValues(alpha: 0.55),
+                                                      blurRadius: 6,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  l10n.isEn ? 'IN PROGRESS' : 'ĐANG THAM QUAN',
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 0.8,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (visit['startedAt'] != null)
+                                          Text(
+                                            _formatTime(visit['startedAt']),
+                                            style: AppTextStyles.caption.copyWith(
+                                              color: Colors.white.withValues(alpha: 0.78),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              fontFeatures: const [FontFeature.tabularFigures()],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+
+                                    // Main Tour Title + Museum + Gold Progress Badge
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.center,
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                crossAxisAlignment: CrossAxisAlignment.center,
+                                                children: [
+                                                  if (isAiTour) ...[
+                                                    const Icon(
+                                                      Icons.auto_awesome_rounded,
+                                                      size: 17,
+                                                      color: Color(0xFFE8C996),
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                  ],
+                                                  Expanded(
+                                                    child: Text(
+                                                      isAiTour
+                                                          ? (l10n.isEn ? 'AI Personalized Journey' : 'Hành trình cá nhân AI')
+                                                          : (tourTitle.isNotEmpty
+                                                              ? tourTitle
+                                                              : (l10n.isEn ? 'Museum Curated Tour' : 'Hành trình bảo tàng')),
+                                                      maxLines: 2,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: AppTextStyles.sectionTitle.copyWith(
+                                                        fontSize: 20,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: Colors.white,
+                                                        height: 1.22,
+                                                        letterSpacing: -0.25,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 5),
+                                              Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.account_balance_outlined,
+                                                    size: 13.5,
+                                                    color: Color(0xFFE8C996),
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  Expanded(
+                                                    child: Text(
+                                                      museumName,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: AppTextStyles.caption.copyWith(
+                                                        fontSize: 12.5,
+                                                        color: Colors.white.withValues(alpha: 0.84),
+                                                        fontWeight: FontWeight.w500,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (totalCount > 0) ...[
+                                          const SizedBox(width: 12),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(alpha: 0.11),
+                                              borderRadius: BorderRadius.circular(14),
+                                              border: Border.all(
+                                                color: const Color(0xFFE8C996).withValues(alpha: 0.32),
+                                              ),
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  '${(progressRatio * 100).toInt()}%',
+                                                  style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Color(0xFFF4D9A6),
+                                                    height: 1.1,
+                                                    fontFeatures: [FontFeature.tabularFigures()],
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '$visitedCount/${unavailableCount > 0 ? effectiveTotal : totalCount} ${l10n.isEn ? 'stops' : 'trạm'}',
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.white.withValues(alpha: 0.82),
+                                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+
+                                    // Champagne-Gold Progress Bar
+                                    if (totalCount > 0) ...[
+                                      const SizedBox(height: 15),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(VisitorRadius.full),
+                                        child: LinearProgressIndicator(
+                                          value: progressRatio,
+                                          minHeight: 5.5,
+                                          backgroundColor: Colors.white.withValues(alpha: 0.18),
+                                          valueColor: AlwaysStoppedAnimation<Color>(
+                                            isAllCompleted
+                                                ? const Color(0xFF4ADE80)
+                                                : const Color(0xFFE8C996),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 7),
+                                      Text(
+                                        unavailableCount > 0
+                                            ? (l10n.isEn
+                                                ? 'Explored $visitedCount / $effectiveTotal active stops ($unavailableCount exempted)'
+                                                : 'Đã khám phá $visitedCount / $effectiveTotal trạm khả dụng ($unavailableCount trạm tạm bảo trì được miễn)')
+                                            : (l10n.isEn
+                                                ? 'Explored $visitedCount of $totalCount stops'
+                                                : 'Đã khám phá $visitedCount / $totalCount điểm dừng'),
+                                        style: AppTextStyles.caption.copyWith(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: unavailableCount > 0
+                                              ? const Color(0xFFFDE68A)
+                                              : Colors.white.withValues(alpha: 0.78),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            nextArtifactName.isNotEmpty
-                                ? nextArtifactName
-                                : (l10n.isEn ? 'Scan next exhibit QR' : 'Quét QR trạm kế tiếp'),
-                            style: AppTextStyles.cardTitle.copyWith(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
+                        ),
 
-              // Primary Continue Navigation Button / Complete Button
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isAllCompleted ? const Color(0xFF2E7D32) : AppColors.deepBurgundy,
-                    foregroundColor: AppColors.antiqueIvory,
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                        // LOWER BODY: Crisp White Next-Stop Spotlight & Primary CTA
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (unavailableCount > 0 && hasNextStop) ...[
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFBEB),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.build_circle_outlined,
+                                        size: 15,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          l10n.isEn
+                                              ? '$unavailableCount stop(s) under maintenance — automatically exempted.'
+                                              : 'Có $unavailableCount trạm tạm bảo trì — đã tự động miễn quét.',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF92400E),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+
+                              // Next Stop / Status Tile
+                              Material(
+                                color: isAllCompleted
+                                    ? const Color(0xFFF1F8E9)
+                                    : (!hasNextStop
+                                        ? const Color(0xFFFFFBEB)
+                                        : const Color(0xFFFBF7F2)),
+                                borderRadius: BorderRadius.circular(16),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap: () async {
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => VisitProgressScreen(visitId: visitId),
+                                      ),
+                                    );
+                                    reload();
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isAllCompleted
+                                            ? const Color(0xFFAED581)
+                                            : (!hasNextStop
+                                                ? const Color(0xFFFCD34D)
+                                                : const Color(0xFFEADFD4)),
+                                      ),
+                                    ),
+                                    child: isAllCompleted
+                                        ? Row(
+                                            children: [
+                                              Container(
+                                                width: 40,
+                                                height: 40,
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFDCEDC8),
+                                                  borderRadius: BorderRadius.circular(12),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.emoji_events_rounded,
+                                                  size: 21,
+                                                  color: Color(0xFF2E7D32),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Text(
+                                                  l10n.isEn
+                                                      ? 'Congratulations! You have completed all stops in this journey.'
+                                                      : 'Chúc mừng! Bạn đã khám phá toàn bộ các điểm dừng trong hành trình.',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF2E7D32),
+                                                    height: 1.35,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          )
+                                        : !hasNextStop
+                                            ? Row(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Container(
+                                                    width: 40,
+                                                    height: 40,
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xFFFEF3C7),
+                                                      borderRadius: BorderRadius.circular(12),
+                                                    ),
+                                                    child: const Icon(
+                                                      Icons.build_circle_outlined,
+                                                      size: 20,
+                                                      color: Color(0xFFB45309),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Text(
+                                                      l10n.isEn
+                                                          ? 'No remaining active stops are available (all remaining stops are currently under maintenance). Open Journey Progress for details.'
+                                                          : 'Hiện không còn trạm dừng khả dụng (các trạm còn lại đang tạm bảo trì). Bạn có thể mở Xem hành trình để kiểm tra hoặc kết thúc lượt đi.',
+                                                      style: const TextStyle(
+                                                        fontSize: 12.5,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: Color(0xFF92400E),
+                                                        height: 1.4,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              )
+                                            : Row(
+                                                children: [
+                                                  Container(
+                                                    width: 42,
+                                                    height: 42,
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xFFF3E7DA),
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      border: Border.all(
+                                                        color: const Color(0xFFE4D3C0),
+                                                      ),
+                                                    ),
+                                                    child: const Icon(
+                                                      Icons.place_outlined,
+                                                      size: 21,
+                                                      color: Color(0xFF5E2323),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                                      children: [
+                                                        Text(
+                                                          l10n.isEn
+                                                              ? 'NEXT STOP · #${nextStopIndex + 1}'
+                                                              : 'TRẠM TIẾP THEO · #${nextStopIndex + 1}',
+                                                          style: const TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight: FontWeight.w800,
+                                                            color: Color(0xFF5E2323),
+                                                            letterSpacing: 0.7,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(height: 2),
+                                                        Text(
+                                                          nextArtifactName.isNotEmpty
+                                                              ? nextArtifactName
+                                                              : (l10n.isEn ? 'Scan next exhibit QR' : 'Quét QR trạm kế tiếp'),
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          style: AppTextStyles.cardTitle.copyWith(
+                                                            fontSize: 15,
+                                                            fontWeight: FontWeight.w700,
+                                                            color: const Color(0xFF1F1A18),
+                                                            height: 1.25,
+                                                          ),
+                                                        ),
+                                                        if (nextLocation.isNotEmpty) ...[
+                                                          const SizedBox(height: 2),
+                                                          Text(
+                                                            nextLocation,
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: AppTextStyles.caption.copyWith(
+                                                              fontSize: 12,
+                                                              color: const Color(0xFF6E6560),
+                                                              fontWeight: FontWeight.w500,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  const Icon(
+                                                    Icons.chevron_right_rounded,
+                                                    size: 20,
+                                                    color: Color(0xFF9C857A),
+                                                  ),
+                                                ],
+                                              ),
+                                  ),
+                                ),
+                              ),
+
+                              // Primary Continue Navigation / Complete Button
+                              const SizedBox(height: 14),
+                              Container(
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  gradient: isAllCompleted
+                                      ? const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [Color(0xFF348E39), Color(0xFF256D29)],
+                                        )
+                                      : const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [Color(0xFF6F2A2A), Color(0xFF531D1D)],
+                                        ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: (isAllCompleted
+                                              ? const Color(0xFF256D29)
+                                              : const Color(0xFF531D1D))
+                                          .withValues(alpha: 0.24),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 5),
+                                    ),
+                                  ],
+                                ),
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                    shadowColor: Colors.transparent,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  onPressed: isAllCompleted
+                                      ? () => _completeActiveVisit(context, l10n, visitId, reload)
+                                      : () async {
+                                          await Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => VisitProgressScreen(visitId: visitId),
+                                            ),
+                                          );
+                                          reload();
+                                        },
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      if (isAllCompleted) ...[
+                                        const Icon(Icons.emoji_events_outlined, size: 19),
+                                        const SizedBox(width: 8),
+                                      ],
+                                      Flexible(
+                                        child: Text(
+                                          isAllCompleted
+                                              ? (l10n.isEn ? 'Complete Tour & Claim Rewards' : 'Hoàn thành hành trình & Nhận thưởng')
+                                              : (l10n.isEn ? 'View Journey' : 'Xem hành trình'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.1,
+                                          ),
+                                        ),
+                                      ),
+                                      if (!isAllCompleted) ...[
+                                        const SizedBox(width: 8),
+                                        const Icon(Icons.arrow_forward_rounded, size: 18),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  icon: Icon(isAllCompleted ? Icons.emoji_events_outlined : Icons.navigation_rounded, size: 20),
-                  label: Text(
-                    isAllCompleted
-                        ? (l10n.isEn ? 'Complete Tour & Claim Rewards' : 'Hoàn thành hành trình & Nhận thưởng')
-                        : (l10n.isEn ? 'View Journey' : 'Xem hành trình'),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  onPressed: isAllCompleted
-                      ? () => _completeActiveVisit(context, l10n, visitId, reload)
-                      : () async {
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => VisitProgressScreen(visitId: visitId),
-                            ),
-                          );
-                          reload();
-                        },
                 ),
-              ),
-            ],
-          ),
-        ),
-        ),
 
         const SizedBox(height: 26),
 

@@ -147,7 +147,6 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
           final active = visit['status'] == 'InProgress';
           final museumName = AppServices.catalog.museumName(visit['museumId'].toString());
           final tourTitle = (visit['_resolvedTourTitle'] ?? progress['tourTitle'] ?? visit['tourTitle'] ?? '').toString();
-          final tourVersionNo = (progress['tourVersionNo'] ?? visit['tourVersionNo']) as num?;
           final visitedCount = stops
               .where((s) => s['stopStatus'] == 'visited' || (s['stopStatus'] == null && s['lastVisitedAt'] != null))
               .length;
@@ -255,27 +254,6 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                               ),
                             ),
                           ),
-                          if (tourVersionNo != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.deepBurgundy.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: AppColors.deepBurgundy.withValues(alpha: 0.2),
-                                ),
-                              ),
-                              child: Text(
-                                'v${tourVersionNo.toInt()}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.deepBurgundy,
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ],
