@@ -102,6 +102,108 @@ export function tourView(t) {
     reviewsCount: null
   };
 }
+
+export function getLiveApprovedVersion(versions = [], nowMs = Date.now()) {
+  return (Array.isArray(versions) ? versions : [])
+    .filter(v => {
+      if (v?.status !== 'approved') return false;
+      if (!v.publicAt) return true;
+      const ms = new Date(v.publicAt).getTime();
+      return Number.isFinite(ms) && ms <= nowMs;
+    })
+    .sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0))[0] || null;
+}
+
+export function summarizeTourActiveVersions(versions = [], liveVersionId = null, options = {}) {
+  const liveLabel = options.liveLabel || 'công khai';
+  const liveRoleLabel = options.liveRoleLabel || (
+    liveLabel === 'tạm ngưng'
+      ? 'tạm ngưng'
+      : (liveLabel === 'lưu trữ' ? 'đã lưu trữ' : 'đang công khai')
+  );
+
+  const activeVersions = (Array.isArray(versions) ? versions : [])
+    .filter(v => (v?.activeVisitorCount || 0) > 0)
+    .slice()
+    .sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
+
+  const liveActiveVersion = liveVersionId != null
+    ? (activeVersions.find(v => v.id === liveVersionId) || null)
+    : null;
+  const liveActiveCount = liveActiveVersion?.activeVisitorCount || 0;
+  const nonLiveActiveVersions = activeVersions.filter(v => v.id !== liveVersionId);
+  const nonLiveActiveCount = nonLiveActiveVersions.reduce((sum, v) => sum + (v.activeVisitorCount || 0), 0);
+  const withdrawnActiveCount = nonLiveActiveVersions
+    .filter(v => v.status === 'withdrawn')
+    .reduce((sum, v) => sum + (v.activeVisitorCount || 0), 0);
+  const supersededActiveCount = nonLiveActiveCount - withdrawnActiveCount;
+  const totalActiveCount = activeVersions.reduce((sum, v) => sum + (v.activeVisitorCount || 0), 0);
+  const hasNonLiveActive = nonLiveActiveCount > 0;
+
+  let cardNotice = '';
+  if (hasNonLiveActive) {
+    const allWithdrawn = withdrawnActiveCount === nonLiveActiveCount;
+    const allSuperseded = withdrawnActiveCount === 0;
+    const nonLiveLabel = allWithdrawn
+      ? 'bản đã thu hồi'
+      : (allSuperseded ? 'bản cũ' : 'bản cũ/thu hồi');
+    const formatNonLiveEntry = (v) => {
+      if (allWithdrawn || allSuperseded) return `v${v.versionNo} (${v.activeVisitorCount})`;
+      return `v${v.versionNo} ${v.status === 'withdrawn' ? 'thu hồi' : 'bản cũ'} (${v.activeVisitorCount})`;
+    };
+
+    if (liveActiveVersion && liveActiveCount > 0) {
+      if (nonLiveActiveVersions.length === 1) {
+        const oldVer = nonLiveActiveVersions[0];
+        const singleTag = oldVer.status === 'withdrawn' ? 'bản đã thu hồi' : 'bản cũ';
+        cardNotice = `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${singleTag} v${oldVer.versionNo}: ${oldVer.activeVisitorCount}`;
+      } else if (nonLiveActiveVersions.length === 2) {
+        const oldList = nonLiveActiveVersions.map(formatNonLiveEntry).join(', ');
+        cardNotice = (allWithdrawn || allSuperseded)
+          ? `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${nonLiveLabel}: ${oldList}`
+          : `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${oldList}`;
+      } else {
+        cardNotice = `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${nonLiveActiveVersions.length} ${nonLiveLabel} (${nonLiveActiveCount} khách)`;
+      }
+    } else if (nonLiveActiveVersions.length === 1) {
+      const oldVer = nonLiveActiveVersions[0];
+      const singleTag = oldVer.status === 'withdrawn' ? 'bản đã thu hồi' : 'bản cũ';
+      cardNotice = `Có ${nonLiveActiveCount} khách đang đi ${singleTag} v${oldVer.versionNo}`;
+    } else if (nonLiveActiveVersions.length <= 3) {
+      const oldList = nonLiveActiveVersions.map(formatNonLiveEntry).join(', ');
+      cardNotice = (allWithdrawn || allSuperseded)
+        ? `Có ${nonLiveActiveCount} khách đang đi ${nonLiveLabel}: ${oldList}`
+        : `Có ${nonLiveActiveCount} khách đang đi: ${oldList}`;
+    } else {
+      cardNotice = `Có ${nonLiveActiveCount} khách đang đi trên ${nonLiveActiveVersions.length} ${nonLiveLabel}`;
+    }
+  }
+
+  const tooltip = activeVersions.length > 0
+    ? `Đang tham quan theo phiên bản: ${activeVersions
+        .map(v => {
+          const role = v.id === liveVersionId
+            ? liveRoleLabel
+            : (v.status === 'withdrawn' ? 'đã thu hồi' : 'phiên bản cũ');
+          return `v${v.versionNo} (${role}): ${v.activeVisitorCount} khách`;
+        })
+        .join(' · ')}. Bấm để xem chi tiết trong Lịch sử.`
+    : undefined;
+
+  return {
+    activeVersions,
+    liveActiveVersion,
+    liveActiveCount,
+    nonLiveActiveVersions,
+    nonLiveActiveCount,
+    supersededActiveCount,
+    withdrawnActiveCount,
+    totalActiveCount,
+    hasNonLiveActive,
+    cardNotice,
+    tooltip
+  };
+}
 export function accountView(a) {
   return { ...a, name: a.fullName, phone: a.phoneNumber || '',
     role: Object.keys(apiRoles).find(key => apiRoles[key] === a.roles?.[0]) || '',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allPages, backend, artifactView, latestArtifactReviews, museumView, reviewView, complaintView, tourView } from '../src/services/backend.js';
+import { allPages, backend, artifactView, latestArtifactReviews, museumView, reviewView, complaintView, tourView, getLiveApprovedVersion, summarizeTourActiveVersions } from '../src/services/backend.js';
 
 globalThis.localStorage = { getItem: () => null };
 const response = data => new Response(JSON.stringify({ data }));
@@ -184,4 +184,76 @@ test('tourView displays live approved version instead of future-scheduled versio
   });
   assert.equal(withDraft.title, 'Bản nháp v3');
   assert.equal(withDraft.latestVersionNo, 3);
+});
+
+test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versions cleanly', () => {
+  const onlyLive = summarizeTourActiveVersions([
+    { id: 3, versionNo: 3, status: 'approved', activeVisitorCount: 2 },
+    { id: 2, versionNo: 2, status: 'approved', activeVisitorCount: 0 },
+    { id: 1, versionNo: 1, status: 'approved', activeVisitorCount: 0 }
+  ], 3);
+  assert.equal(onlyLive.hasNonLiveActive, false);
+  assert.equal(onlyLive.liveActiveCount, 2);
+  assert.equal(onlyLive.cardNotice, '');
+
+  // Teacher scenario: v3 is public (0 active), v1 still has 1 active visitor
+  const oldOnly = summarizeTourActiveVersions([
+    { id: 3, versionNo: 3, status: 'approved', activeVisitorCount: 0 },
+    { id: 2, versionNo: 2, status: 'approved', activeVisitorCount: 0 },
+    { id: 1, versionNo: 1, status: 'approved', activeVisitorCount: 1 }
+  ], 3);
+  assert.equal(oldOnly.hasNonLiveActive, true);
+  assert.equal(oldOnly.nonLiveActiveCount, 1);
+  assert.equal(oldOnly.cardNotice, 'Có 1 khách đang đi bản cũ v1');
+
+  // Mixed: both v3 (live) and v1 (older) have active visitors
+  const mixed = summarizeTourActiveVersions([
+    { id: 3, versionNo: 3, status: 'approved', activeVisitorCount: 2 },
+    { id: 1, versionNo: 1, status: 'approved', activeVisitorCount: 1 }
+  ], 3);
+  assert.equal(mixed.hasNonLiveActive, true);
+  assert.equal(mixed.cardNotice, 'v3 (công khai): 2 · bản cũ v1: 1');
+
+  // Paused tour: v3 is paused (not public!) and v1 still has active visitors
+  const pausedMixed = summarizeTourActiveVersions([
+    { id: 3, versionNo: 3, status: 'approved', activeVisitorCount: 2 },
+    { id: 1, versionNo: 1, status: 'approved', activeVisitorCount: 1 }
+  ], 3, { liveLabel: 'tạm ngưng' });
+  assert.equal(pausedMixed.cardNotice, 'v3 (tạm ngưng): 2 · bản cũ v1: 1');
+
+  // Mixed withdrawn (v2) + superseded (v1) when v3 is public with 0 visitors
+  const mixedNonLive = summarizeTourActiveVersions([
+    { id: 3, versionNo: 3, status: 'approved', activeVisitorCount: 0 },
+    { id: 2, versionNo: 2, status: 'withdrawn', activeVisitorCount: 1 },
+    { id: 1, versionNo: 1, status: 'approved', activeVisitorCount: 1 }
+  ], 3);
+  assert.equal(mixedNonLive.supersededActiveCount, 1);
+  assert.equal(mixedNonLive.withdrawnActiveCount, 1);
+  assert.equal(mixedNonLive.cardNotice, 'Có 2 khách đang đi: v2 thu hồi (1), v1 bản cũ (1)');
+
+  // Legacy approved version without publicAt is still recognized consistently
+  assert.equal(getLiveApprovedVersion([
+    { id: 1, versionNo: 1, status: 'approved', publicAt: null },
+    { id: 2, versionNo: 2, status: 'draft', publicAt: null }
+  ])?.id, 1);
+
+  // Withdrawn version still has active visitors (no live version)
+  const withdrawn = summarizeTourActiveVersions([
+    { id: 1, versionNo: 1, status: 'withdrawn', activeVisitorCount: 2 }
+  ], null);
+  assert.equal(withdrawn.hasNonLiveActive, true);
+  assert.equal(withdrawn.cardNotice, 'Có 2 khách đang đi bản đã thu hồi v1');
+
+  // Scalable summary for many older versions (e.g. 5 older versions with 12 visitors)
+  const manyOlder = summarizeTourActiveVersions([
+    { id: 6, versionNo: 6, status: 'approved', activeVisitorCount: 0 },
+    { id: 5, versionNo: 5, status: 'approved', activeVisitorCount: 3 },
+    { id: 4, versionNo: 4, status: 'approved', activeVisitorCount: 2 },
+    { id: 3, versionNo: 3, status: 'approved', activeVisitorCount: 4 },
+    { id: 2, versionNo: 2, status: 'approved', activeVisitorCount: 1 },
+    { id: 1, versionNo: 1, status: 'approved', activeVisitorCount: 2 }
+  ], 6);
+  assert.equal(manyOlder.hasNonLiveActive, true);
+  assert.equal(manyOlder.nonLiveActiveCount, 12);
+  assert.equal(manyOlder.cardNotice, 'Có 12 khách đang đi trên 5 bản cũ');
 });

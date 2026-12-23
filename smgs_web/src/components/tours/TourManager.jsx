@@ -4,7 +4,7 @@ import WithdrawVersionModal from './WithdrawVersionModal';
 import { createPortal } from 'react-dom';
 import { alertAppDialog, confirmAppDialog } from '../common/appDialogs';
 import { useApp, formatCurationDate } from '../../context/AppContext';
-import { allPages, backend } from '../../services/backend';
+import { allPages, backend, getLiveApprovedVersion, summarizeTourActiveVersions } from '../../services/backend';
 import {
   getIndoorMapsApi,
   getIndoorMapDraftApi,
@@ -469,10 +469,34 @@ export default function TourManager() {
           : (statusSummary.totalTours ?? 0);
         const totalActiveVisitors = museumTours.reduce((sum, t) => sum + (t.activeVisitorCount || 0), 0);
         const totalCompletedVisits = museumTours.reduce((sum, t) => sum + (t.completedVisitCount || 0), 0);
+        const kpiNowMs = Date.now();
+        let totalSupersededActive = 0;
+        let totalWithdrawnActive = 0;
+        museumTours.forEach(t => {
+          const liveVer = getLiveApprovedVersion(t.versions, kpiNowMs);
+          const summary = summarizeTourActiveVersions(t.versions, liveVer?.id ?? null);
+          totalSupersededActive += summary.supersededActiveCount;
+          totalWithdrawnActive += summary.withdrawnActiveCount;
+        });
+        const totalNonLiveActive = totalSupersededActive + totalWithdrawnActive;
+        const activeSubNote = totalNonLiveActive > 0
+          ? (totalWithdrawnActive === totalNonLiveActive
+            ? `gồm ${totalNonLiveActive} khách bản đã thu hồi`
+            : (totalWithdrawnActive === 0
+              ? `gồm ${totalNonLiveActive} khách bản cũ`
+              : `gồm ${totalNonLiveActive} khách bản cũ/thu hồi`))
+          : null;
 
         const tourAndVisitorStats = [
           { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', dot: '#6F221F', color: '#2C1810' },
-          { label: 'Tổng khách đang đi', value: totalActiveVisitors, unit: 'khách', dot: '#16A34A', color: totalActiveVisitors > 0 ? '#15803D' : '#2C1810' },
+          {
+            label: 'Tổng khách đang đi',
+            value: totalActiveVisitors,
+            unit: 'khách',
+            subNote: activeSubNote,
+            dot: '#16A34A',
+            color: totalActiveVisitors > 0 ? '#15803D' : '#2C1810'
+          },
           { label: 'Tổng lượt hoàn thành', value: totalCompletedVisits, unit: 'lượt', dot: '#9A6B2F', color: '#2C1810' }
         ];
 
@@ -546,13 +570,20 @@ export default function TourManager() {
                       {stat.label}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
-                      {stat.value}
-                    </span>
-                    <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
-                      {stat.unit}
-                    </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
+                        {stat.value}
+                      </span>
+                      <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
+                        {stat.unit}
+                      </span>
+                    </div>
+                    {stat.subNote && (
+                      <span style={{ fontSize: '0.68rem', fontWeight: '700', color: '#B45309', lineHeight: 1.25 }}>
+                        {stat.subNote}
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -679,12 +710,7 @@ export default function TourManager() {
                   const sortedVersions = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
                   const draftVersion = sortedVersions.find(v => v.status === 'draft');
                   const submittedVersion = sortedVersions.find(v => v.status === 'submitted');
-                  const liveApprovedVersion = sortedVersions.find(v => {
-                    if (v.status !== 'approved') return false;
-                    if (!v.publicAt) return true;
-                    const ms = new Date(v.publicAt).getTime();
-                    return Number.isFinite(ms) && ms <= nowMs;
-                  }) || null;
+                  const liveApprovedVersion = getLiveApprovedVersion(sortedVersions, nowMs);
                   const scheduledApprovedVersion = sortedVersions.find(v => {
                     if (v.status !== 'approved' || !v.publicAt) return false;
                     const ms = new Date(v.publicAt).getTime();
@@ -888,40 +914,77 @@ export default function TourManager() {
                           {(() => {
                             const activeCount = tour.activeVisitorCount || 0;
                             const completedCount = tour.completedVisitCount || 0;
-                            const activeByVersion = sortedVersions
-                              .filter(v => (v.activeVisitorCount || 0) > 0)
-                              .sort((a, b) => (a.versionNo || 0) - (b.versionNo || 0));
-                            const activeTooltip = activeByVersion.length > 0
-                              ? `Đang tham quan theo phiên bản: ${activeByVersion.map(v => `v${v.versionNo} (${v.activeVisitorCount} khách)`).join(', ')}. Bấm để xem chi tiết trong Lịch sử.`
-                              : undefined;
+                            const liveLabel = isArchivedTour
+                              ? 'lưu trữ'
+                              : ((isManualPaused || hasMaintenancePause) ? 'tạm ngưng' : 'công khai');
+                            const activeSummary = summarizeTourActiveVersions(
+                              sortedVersions,
+                              liveApprovedVersion?.id ?? null,
+                              { liveLabel }
+                            );
+                            const liveOnlySuffix = !activeSummary.hasNonLiveActive && activeSummary.liveActiveVersion
+                              ? ` (v${activeSummary.liveActiveVersion.versionNo})`
+                              : '';
                             return (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-                                <Users size={14} color={activeCount > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
-                                <span style={{ lineHeight: 1.35 }}>
-                                  <span>{completedCount} lượt hoàn thành · </span>
-                                  {activeCount > 0 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => openVersionHistory(tour)}
-                                      title={activeTooltip}
-                                      style={{
-                                        background: 'none',
-                                        border: 'none',
-                                        padding: 0,
-                                        margin: 0,
-                                        font: 'inherit',
-                                        fontWeight: '700',
-                                        color: '#15803D',
-                                        cursor: 'pointer'
-                                      }}
-                                    >
-                                      {activeCount} khách đang đi
-                                    </button>
-                                  ) : (
-                                    <span>0 khách đang đi</span>
-                                  )}
-                                </span>
-                              </div>
+                              <>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                  <Users size={14} color={activeCount > 0 ? '#16A34A' : 'var(--color-burgundy-700)'} style={{ flexShrink: 0 }} />
+                                  <span style={{ lineHeight: 1.35 }}>
+                                    <span>{completedCount} lượt hoàn thành · </span>
+                                    {activeCount > 0 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openVersionHistory(tour)}
+                                        title={activeSummary.tooltip}
+                                        style={{
+                                          background: 'none',
+                                          border: 'none',
+                                          padding: 0,
+                                          margin: 0,
+                                          font: 'inherit',
+                                          fontWeight: '700',
+                                          color: '#15803D',
+                                          cursor: 'pointer'
+                                        }}
+                                      >
+                                        {activeCount} khách đang đi{liveOnlySuffix}
+                                      </button>
+                                    ) : (
+                                      <span>0 khách đang đi</span>
+                                    )}
+                                  </span>
+                                </div>
+                                {activeSummary.hasNonLiveActive && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openVersionHistory(tour)}
+                                    title={activeSummary.tooltip}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      gap: '8px',
+                                      width: '100%',
+                                      padding: '6px 9px',
+                                      borderRadius: '6px',
+                                      border: '1px solid #FCD34D',
+                                      background: '#FFFBEB',
+                                      color: '#92400E',
+                                      fontSize: '0.73rem',
+                                      fontWeight: '600',
+                                      textAlign: 'left',
+                                      cursor: 'pointer',
+                                      lineHeight: 1.35
+                                    }}
+                                  >
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#D97706', flexShrink: 0 }} />
+                                      <span style={{ wordBreak: 'break-word' }}>{activeSummary.cardNotice}</span>
+                                    </span>
+                                    <span style={{ flexShrink: 0, fontWeight: '700', color: '#B45309' }}>Xem ›</span>
+                                  </button>
+                                )}
+                              </>
                             );
                           })()}
                         </div>
@@ -2116,7 +2179,9 @@ export default function TourManager() {
       )}
 
       {/* Version History & Diff Comparison Modal (WF-02 F04) */}
-      {versionModalTour && typeof document !== 'undefined' && createPortal(
+      {versionModalTour && typeof document !== 'undefined' && (() => {
+        const activeModalTour = museumTours.find(t => t.id === versionModalTour.id) || versionModalTour;
+        return createPortal(
         <div className="modal-overlay" onClick={() => setVersionModalTour(null)}>
           <div
             className="modal-dialog"
@@ -2133,10 +2198,10 @@ export default function TourManager() {
             <div className="modal-header">
               <div>
                 <span style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-burgundy-700)' }}>
-                  QUẢN TRỊ VÒNG ĐỜI PHIÊN BẢN · TUYẾN #{versionModalTour.id}
+                  QUẢN TRỊ VÒNG ĐỜI PHIÊN BẢN · TUYẾN #{activeModalTour.id}
                 </span>
                 <h3 className="modal-title font-serif" style={{ marginTop: '2px' }}>
-                  {versionModalTour.title}
+                  {activeModalTour.title}
                 </h3>
               </div>
               <button aria-label="Đóng" type="button" onClick={() => setVersionModalTour(null)} className="dialog-icon-close btn btn-secondary btn-sm">✕</button>
@@ -2144,14 +2209,21 @@ export default function TourManager() {
 
             <div className="modal-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '20px', background: '#FAF8F6' }}>
               {(() => {
-                const allVersions = (versionModalTour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
+                const allVersions = (activeModalTour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
                 const nowMs = Date.now();
-                const liveVersion = allVersions.find(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() <= nowMs);
+                const liveVersion = getLiveApprovedVersion(allVersions, nowMs);
                 const liveVersionId = liveVersion?.id ?? null;
+                const modalOpStatus = activeModalTour.operationalStatus || 'active';
 
                 const getVersionBadge = (v) => {
                   if (v.status === 'approved') {
                     if (v.id === liveVersionId) {
+                      if (modalOpStatus === 'archived') {
+                        return { text: 'Đã lưu trữ', bg: '#F3F4F6', color: '#374151', border: '#D1D5DB' };
+                      }
+                      if (modalOpStatus === 'paused' || (v.unavailableStopCount || 0) > 0) {
+                        return { text: 'Tạm ngưng', bg: '#FEF3C7', color: '#92400E', border: '#FCD34D' };
+                      }
                       return { text: 'Đang công khai', bg: '#ECFDF3', color: '#027A48', border: '#ABEFC6' };
                     }
                     if (v.publicAt && new Date(v.publicAt).getTime() > nowMs) {
@@ -2305,9 +2377,62 @@ export default function TourManager() {
                           Danh sách phiên bản ({allVersions.length})
                         </h4>
                         <span style={{ fontSize: '0.78rem', color: '#6B564D', fontWeight: '600' }}>
-                          Tổng tuyến: <strong style={{ color: (versionModalTour.activeVisitorCount || 0) > 0 ? '#15803D' : '#2C1810' }}>{versionModalTour.activeVisitorCount || 0} khách đang đi</strong> · {versionModalTour.completedVisitCount || 0} lượt hoàn thành
+                          Tổng tuyến: <strong style={{ color: (activeModalTour.activeVisitorCount || 0) > 0 ? '#15803D' : '#2C1810' }}>{activeModalTour.activeVisitorCount || 0} khách đang đi</strong> · {activeModalTour.completedVisitCount || 0} lượt hoàn thành
                         </span>
                       </div>
+                      {(() => {
+                        const modalLiveLabel = modalOpStatus === 'archived'
+                          ? 'lưu trữ'
+                          : ((modalOpStatus === 'paused' || (liveVersion?.unavailableStopCount || 0) > 0) ? 'tạm ngưng' : 'công khai');
+                        const modalActiveSummary = summarizeTourActiveVersions(allVersions, liveVersionId, { liveLabel: modalLiveLabel });
+                        if (modalActiveSummary.activeVersions.length === 0) return null;
+                        return (
+                          <div style={{
+                            marginBottom: '12px',
+                            padding: '10px 14px',
+                            borderRadius: '10px',
+                            background: modalActiveSummary.hasNonLiveActive ? '#FFFBEB' : '#ECFDF3',
+                            border: `1px solid ${modalActiveSummary.hasNonLiveActive ? '#FCD34D' : '#ABEFC6'}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: '8px'
+                          }}>
+                            <span style={{ fontSize: '0.76rem', fontWeight: '700', color: modalActiveSummary.hasNonLiveActive ? '#92400E' : '#027A48', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                              <Users size={13} />
+                              Phiên bản đang có khách tham quan:
+                            </span>
+                            {modalActiveSummary.activeVersions.map(av => {
+                              const isAvLive = av.id === liveVersionId;
+                              const avBadge = getVersionBadge(av);
+                              return (
+                                <button
+                                  key={av.id}
+                                  type="button"
+                                  onClick={() => {
+                                    document.getElementById(`tour-version-card-${av.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    padding: '3px 10px',
+                                    borderRadius: '999px',
+                                    background: '#FFFFFF',
+                                    border: `1px solid ${isAvLive ? '#86EFAC' : '#F59E0B'}`,
+                                    color: isAvLive ? '#15803D' : '#92400E',
+                                    fontSize: '0.74rem',
+                                    fontWeight: '700',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  v{av.versionNo} ({avBadge.text}): {av.activeVisitorCount} khách
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {allVersions.map(v => {
                           const st = getVersionBadge(v);
@@ -2322,11 +2447,14 @@ export default function TourManager() {
                           return (
                             <article
                               key={v.id}
+                              id={`tour-version-card-${v.id}`}
                               style={{
                                 padding: '16px 18px',
                                 borderRadius: '12px',
                                 background: '#FFFFFF',
-                                border: isLive ? '1.5px solid #ABEFC6' : '1px solid #E7DDD5',
+                                border: isLive
+                                  ? '1.5px solid #ABEFC6'
+                                  : (verActive > 0 ? '1.5px solid #FCD34D' : '1px solid #E7DDD5'),
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: '10px'
@@ -2351,7 +2479,7 @@ export default function TourManager() {
                                 </div>
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  {canAuthorTour && (versionModalTour.operationalStatus || 'active') !== 'archived' && v.status === 'draft' && (
+                                  {canAuthorTour && (activeModalTour.operationalStatus || 'active') !== 'archived' && v.status === 'draft' && (
                                     <button
                                       type="button"
                                       className="btn btn-primary btn-sm"
@@ -2370,7 +2498,7 @@ export default function TourManager() {
                                       style={{ color: '#B42318', borderColor: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                       onClick={() => {
                                         setWithdrawTarget({
-                                          tourTitle: versionModalTour.title,
+                                          tourTitle: activeModalTour.title,
                                           versionId: v.id,
                                           versionNo: v.versionNo,
                                           activeVisitorCount: v.activeVisitorCount || 0
@@ -2380,13 +2508,13 @@ export default function TourManager() {
                                       <RotateCcw size={12} /> Thu hồi v{v.versionNo}
                                     </button>
                                   )}
-                                  {canAuthorTour && (versionModalTour.operationalStatus || 'active') !== 'archived' && (
+                                  {canAuthorTour && (activeModalTour.operationalStatus || 'active') !== 'archived' && (
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm"
                                       title="Mở trình soạn thảo bản nháp mới sao chép từ phiên bản này"
                                       onClick={() => {
-                                        const targetTour = versionModalTour;
+                                        const targetTour = activeModalTour;
                                         setVersionModalTour(null);
                                         openTourEditor(targetTour, v);
                                       }}
@@ -2488,7 +2616,8 @@ export default function TourManager() {
           </div>
         </div>,
         document.body
-      )}
+      );
+      })()}
       {/* Enterprise Withdraw Version Modal */}
       {withdrawTarget && (
         <WithdrawVersionModal

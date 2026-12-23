@@ -954,35 +954,92 @@ export default function CurationCenter() {
                           </p>
                         ) : null}
 
-                        {!isSubRow && older.length > 0 && (
-                          <div style={{ marginTop: '7px' }}>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleGroupExpand(groupKey);
-                              }}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                padding: '3px 10px',
-                                borderRadius: '999px',
-                                border: '1px solid #E5D4CC',
-                                background: isExpanded ? '#F5EDE8' : '#FAF7F4',
-                                color: '#6F221F',
-                                fontSize: '0.73rem',
-                                fontWeight: '700',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                              {isExpanded
-                                ? `Thu gọn ${older.length} phiên bản trước`
-                                : `Xem thêm ${older.length} phiên bản trước`}
-                            </button>
-                          </div>
-                        )}
+                        {!isSubRow && older.length > 0 && (() => {
+                          const olderActiveRows = isTour
+                            ? older.filter(o => (o.activeVisitorCount || 0) > 0)
+                            : [];
+                          const olderActiveTotal = olderActiveRows.reduce((sum, o) => sum + (o.activeVisitorCount || 0), 0);
+                          const describeCollapsedRow = (o) => {
+                            const b = getRowStatusBadge(o);
+                            const vNo = o.versionNo || 1;
+                            if (o.status === 'withdrawn') return `v${vNo} đã thu hồi (${o.activeVisitorCount})`;
+                            if (b.label === 'Đang công khai') return `v${vNo} đang công khai (${o.activeVisitorCount})`;
+                            if (b.label === 'Tạm ngưng') return `v${vNo} tạm ngưng (${o.activeVisitorCount})`;
+                            if (b.label === 'Đã lưu trữ') return `v${vNo} lưu trữ (${o.activeVisitorCount})`;
+                            return `v${vNo} bản cũ (${o.activeVisitorCount})`;
+                          };
+                          const hasNonLiveCollapsed = olderActiveRows.some(o => getRowStatusBadge(o).label !== 'Đang công khai');
+                          const olderActiveTag = olderActiveRows.length === 1
+                            ? (() => {
+                                const only = olderActiveRows[0];
+                                const lbl = getRowStatusBadge(only).label;
+                                const roleText = only.status === 'withdrawn'
+                                  ? 'bản đã thu hồi'
+                                  : (lbl === 'Đang công khai'
+                                    ? 'bản đang công khai'
+                                    : (lbl === 'Tạm ngưng'
+                                      ? 'bản tạm ngưng'
+                                      : (lbl === 'Đã lưu trữ' ? 'bản lưu trữ' : 'bản cũ')));
+                                return `Có ${olderActiveTotal} khách đang đi ${roleText} v${only.versionNo || 1}`;
+                              })()
+                            : olderActiveRows.length <= 3
+                              ? `Có ${olderActiveTotal} khách đang đi: ${olderActiveRows.map(describeCollapsedRow).join(', ')}`
+                              : `Có ${olderActiveTotal} khách đang đi trên ${olderActiveRows.length} phiên bản khác`;
+                          return (
+                            <div style={{ marginTop: '7px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleGroupExpand(groupKey);
+                                }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '3px 10px',
+                                  borderRadius: '999px',
+                                  border: '1px solid #E5D4CC',
+                                  background: isExpanded ? '#F5EDE8' : '#FAF7F4',
+                                  color: '#6F221F',
+                                  fontSize: '0.73rem',
+                                  fontWeight: '700',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                                {isExpanded
+                                  ? `Thu gọn ${older.length} phiên bản trước`
+                                  : `Xem thêm ${older.length} phiên bản trước`}
+                              </button>
+                              {olderActiveTotal > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!isExpanded) toggleGroupExpand(groupKey);
+                                  }}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    padding: '3px 10px',
+                                    borderRadius: '999px',
+                                    border: `1px solid ${hasNonLiveCollapsed ? '#FCD34D' : '#86EFAC'}`,
+                                    background: hasNonLiveCollapsed ? '#FFFBEB' : '#ECFDF3',
+                                    color: hasNonLiveCollapsed ? '#92400E' : '#15803D',
+                                    fontSize: '0.72rem',
+                                    fontWeight: '700',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  <Users size={11} />
+                                  {olderActiveTag}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
