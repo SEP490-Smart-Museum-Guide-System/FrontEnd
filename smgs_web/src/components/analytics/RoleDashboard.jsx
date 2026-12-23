@@ -112,14 +112,6 @@ export default function RoleDashboard({ onNavigate }) {
     return combined.sort((a, b) => b.netRevenue - a.netRevenue);
   })();
 
-  const museumStaffRevNote = (() => {
-    const list = d?.commerce?.revenueByCurrency;
-    if (Array.isArray(list) && list.length === 1 && (list[0].grossRevenue > 0 || list[0].refundedAmount > 0)) {
-      return `Tổng thu ${formatNumber(list[0].grossRevenue)} · Hoàn trả ${formatNumber(list[0].refundedAmount)}`;
-    }
-    return '';
-  })();
-
   const config = currentRole === 'administrator' ? {
     eyebrow: 'Quản trị toàn hệ thống',
     title: 'Tổng quan hệ thống',
@@ -209,17 +201,10 @@ export default function RoleDashboard({ onNavigate }) {
     primary: ['Quản lý hiện vật', 'artifacts'],
     secondary: ['Xưởng nội dung AI', 'ai_studio'],
     metrics: [
-      [Layers, formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length), 'Hiện vật', `${d?.catalog?.premiumArtifacts || 0} hiện vật cao cấp`, 'burgundy'],
-      [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', (() => {
-        const ve = d?.visitsAndEngagement;
-        if (!ve) return '0 lượt hành trình';
-        const guidedTotal = ve.guidedVisits ?? ve.totalVisits ?? 0;
-        const hasGuidedDone = ve.curatedCompletedVisits !== undefined || ve.personalizedCompletedVisits !== undefined;
-        const guidedDone = hasGuidedDone ? (ve.curatedCompletedVisits || 0) + (ve.personalizedCompletedVisits || 0) : (ve.completedVisits || 0);
-        return `${guidedTotal} lượt hành trình · ${guidedDone} hoàn thành`;
-      })(), 'green'],
-      [Sparkles, formatNumber(d?.visitsAndEngagement?.totalChatbotQuestions ?? 0), 'Câu hỏi AI tại chỗ', `${d?.visitsAndEngagement?.supportedChatbotAnswers || 0} trả lời tốt`, 'gold'],
-      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : '0 VND') : fallbackRevenueText, 'Doanh thu thực thu', museumStaffRevNote, 'blue']
+      [Layers, formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length), 'Hiện vật', '', 'burgundy'],
+      [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', '', 'green'],
+      [Sparkles, formatNumber(d?.visitsAndEngagement?.totalChatbotQuestions ?? 0), 'Câu hỏi AI tại chỗ', '', 'gold'],
+      [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : '0 VND') : fallbackRevenueText, 'Doanh thu thực thu', '', 'blue']
     ],
     listTitle: d?.visitsAndEngagement?.topScannedArtifacts?.length ? 'Top hiện vật quét nhiều nhất' : 'Hiện vật đang quản lý',
     listAction: ['Xem kho hiện vật', 'artifacts'],
