@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:smgs_mobile/services/app_preferences.dart';
 import 'package:smgs_mobile/services/backend_api.dart';
 import 'package:smgs_mobile/services/visitor_experience_api.dart';
+import 'package:smgs_mobile/screens/artifact/daily_quiz_screen.dart';
 import 'package:smgs_mobile/screens/museum/visit_progress_screen.dart';
 import 'package:smgs_mobile/screens/profile/order_detail_screen.dart';
 import 'package:smgs_mobile/screens/profile/profile_screen.dart';
@@ -459,4 +461,65 @@ void main() {
       }),
     );
   });
+
+  testWidgets(
+    'DailyQuizScreen separates Vietnamese and English quiz sets by active language',
+    (tester) async {
+      final requestedLangs = <String?>[];
+      AppPreferences.instance.setLanguage('vi', syncRemote: false);
+      addTearDown(() => AppPreferences.instance.setLanguage('vi', syncRemote: false));
+
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(host(const DailyQuizScreen()));
+          await tester.pumpAndSettle();
+
+          expect(requestedLangs, ['vi']);
+          expect(find.textContaining('Bộ câu đố Tiếng Việt'), findsOneWidget);
+          expect(find.textContaining('English Heritage Quiz'), findsNothing);
+          expect(find.text('Bắt đầu làm bài'), findsOneWidget);
+
+          AppPreferences.instance.setLanguage('en', syncRemote: false);
+          await tester.pumpAndSettle();
+
+          expect(requestedLangs, ['vi', 'en']);
+          expect(find.textContaining('English Heritage Quiz'), findsOneWidget);
+          expect(find.textContaining('Bộ câu đố Tiếng Việt'), findsNothing);
+          expect(find.text('Start quiz'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/api/daily-quizzes/today') {
+            final lang = request.url.queryParameters['languageCode'];
+            requestedLangs.add(lang);
+            if (lang == 'en') {
+              return reply([
+                {
+                  'id': 202,
+                  'quizId': 12,
+                  'artifactId': 11,
+                  'status': 'pending',
+                  'languageCode': 'en',
+                  'quizTitle': 'English Heritage Quiz',
+                  'questionsPerAttempt': 5,
+                },
+              ]);
+            }
+            return reply([
+              {
+                'id': 101,
+                'quizId': 11,
+                'artifactId': 11,
+                'status': 'pending',
+                'languageCode': 'vi',
+                'quizTitle': 'Bộ câu đố Tiếng Việt',
+                'questionsPerAttempt': 5,
+              },
+            ]);
+          }
+          return reply([]);
+        }),
+      );
+    },
+  );
 }

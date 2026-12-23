@@ -34,10 +34,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _deferredQuizCount = 0;
   int _walletBalance = 0;
 
+  String _loadedLanguage = AppPreferences.instance.language;
+
   @override
   void initState() {
     super.initState();
+    AppPreferences.instance.addListener(_onPrefsChanged);
     _loadStats();
+  }
+
+  @override
+  void dispose() {
+    AppPreferences.instance.removeListener(_onPrefsChanged);
+    super.dispose();
+  }
+
+  void _onPrefsChanged() {
+    final nextLang = AppPreferences.instance.language;
+    if (nextLang != _loadedLanguage && mounted) {
+      _loadedLanguage = nextLang;
+      _loadStats();
+    }
   }
 
   Future<void> _loadStats() async {
@@ -52,11 +69,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (user != null) {
       try {
+        final lang = AppPreferences.instance.language == 'en' ? 'en' : 'vi';
         final results = await Future.wait([
           BackendApi.request('gamification/me/points').catchError((_) => {'points': points}),
           BackendApi.request('recognitions/collection?page=1&pageSize=4').catchError((_) => <String, dynamic>{}),
           BackendApi.list('visits/me').catchError((_) => <Map<String, dynamic>>[]),
-          BackendApi.list('daily-quizzes/today').catchError((_) => <Map<String, dynamic>>[]),
+          BackendApi.list('daily-quizzes/today?languageCode=$lang').catchError((_) => <Map<String, dynamic>>[]),
           BackendApi.request('commerce/wallet/me').catchError((_) => <String, dynamic>{}),
         ]);
 

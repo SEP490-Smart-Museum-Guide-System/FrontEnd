@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_localizations.dart';
+import '../../services/app_preferences.dart';
 import '../../services/app_services.dart';
 import '../../services/backend_api.dart';
 import '../../services/discovery_api_service.dart';
@@ -22,20 +24,43 @@ class DailyQuizScreen extends StatefulWidget {
 class _DailyQuizScreenState extends State<DailyQuizScreen> {
   late Future<dynamic> _entries;
   late bool _showDeferredOnly;
+  late String _loadedLanguage;
   String? _error;
   bool _busy = false;
+
+  String get _activeLanguage =>
+      AppPreferences.instance.language == 'en' ? 'en' : 'vi';
+
+  bool get _isEn => _activeLanguage == 'en';
 
   @override
   void initState() {
     super.initState();
     _showDeferredOnly = widget.deferredOnly;
-    _entries = BackendApi.request('daily-quizzes/today');
+    _loadedLanguage = _activeLanguage;
+    _entries = BackendApi.request('daily-quizzes/today?languageCode=$_loadedLanguage');
+    AppPreferences.instance.addListener(_onPreferencesChanged);
+  }
+
+  @override
+  void dispose() {
+    AppPreferences.instance.removeListener(_onPreferencesChanged);
+    super.dispose();
+  }
+
+  void _onPreferencesChanged() {
+    final nextLang = _activeLanguage;
+    if (nextLang != _loadedLanguage && mounted) {
+      _reload();
+    }
   }
 
   void _reload() {
+    final nextLang = _activeLanguage;
     setState(() {
       _error = null;
-      _entries = BackendApi.request('daily-quizzes/today');
+      _loadedLanguage = nextLang;
+      _entries = BackendApi.request('daily-quizzes/today?languageCode=$nextLang');
     });
   }
 
@@ -67,7 +92,16 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
         _reload();
       }
     } catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
+      if (mounted) {
+        setState(
+          () => _error = apiErrorMessage(
+            e,
+            _isEn
+                ? 'Unable to open quiz. Please try again.'
+                : 'Không thể cập nhật quiz. Vui lòng thử lại.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -90,14 +124,27 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
         SnackBar(
           content: Text(
             deferred
-                ? 'Đã lưu câu hỏi vào danh sách Trả lời sau.'
-                : 'Đã đưa câu hỏi trở lại danh sách hôm nay.',
+                ? (_isEn
+                    ? 'Saved quiz to Answer Later.'
+                    : 'Đã lưu câu hỏi vào danh sách Trả lời sau.')
+                : (_isEn
+                    ? 'Moved quiz back to today’s list.'
+                    : 'Đã đưa câu hỏi trở lại danh sách hôm nay.'),
           ),
           duration: const Duration(seconds: 2),
         ),
       );
     } catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
+      if (mounted) {
+        setState(
+          () => _error = apiErrorMessage(
+            e,
+            _isEn
+                ? 'Unable to update quiz. Please try again.'
+                : 'Không thể cập nhật quiz. Vui lòng thử lại.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -105,11 +152,18 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEn = AppLocalizations.of(context).isEn;
+    final activeLang = isEn ? 'en' : 'vi';
+
     return MuseumPage(
       back: true,
-      title: _showDeferredOnly ? 'Trả lời sau' : 'Câu hỏi trong ngày',
-      eyebrow: 'Thử tài khám phá',
-      subtitle: 'Kiểm tra kiến thức lịch sử & mở khóa huy hiệu vinh danh qua các câu đố di sản.',
+      title: _showDeferredOnly
+          ? (isEn ? 'Answer Later' : 'Trả lời sau')
+          : (isEn ? 'Daily Quizzes' : 'Câu hỏi trong ngày'),
+      eyebrow: isEn ? 'Heritage Challenge' : 'Thử tài khám phá',
+      subtitle: isEn
+          ? 'Test your historical knowledge in English and unlock heritage badges.'
+          : 'Kiểm tra kiến thức lịch sử & mở khóa huy hiệu vinh danh qua các câu đố di sản.',
       children: [
         // Tab filter switch
         Container(
@@ -124,7 +178,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
             children: [
               Expanded(
                 child: _buildTabButton(
-                  title: 'Tất cả câu hỏi',
+                  title: isEn ? 'All quizzes' : 'Tất cả câu hỏi',
                   icon: Icons.auto_awesome_outlined,
                   isSelected: !_showDeferredOnly,
                   onTap: () => setState(() => _showDeferredOnly = false),
@@ -132,7 +186,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
               ),
               Expanded(
                 child: _buildTabButton(
-                  title: 'Đã lưu làm sau',
+                  title: isEn ? 'Saved for later' : 'Đã lưu làm sau',
                   icon: Icons.bookmark_added_outlined,
                   isSelected: _showDeferredOnly,
                   onTap: () => setState(() => _showDeferredOnly = true),
@@ -161,10 +215,17 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
             if (snapshot.hasError) {
               return Column(
                 children: [
-                  Notice(apiErrorMessage(snapshot.error!, 'Không thể tải quiz. Vui lòng thử lại.')),
+                  Notice(
+                    apiErrorMessage(
+                      snapshot.error!,
+                      isEn
+                          ? 'Unable to load quizzes. Please try again.'
+                          : 'Không thể tải quiz. Vui lòng thử lại.',
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   PrimaryButton(
-                    label: 'Thử lại',
+                    label: isEn ? 'Retry' : 'Thử lại',
                     icon: Icons.refresh,
                     onPressed: _reload,
                   ),
@@ -176,10 +237,16 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
             final entries = rawList
                 .cast<Map<String, dynamic>>()
                 .where(
-                  (e) =>
-                      (widget.artifactId == null ||
-                          e['artifactId'].toString() == widget.artifactId) &&
-                      (!_showDeferredOnly || e['status'] == 'deferred'),
+                  (e) {
+                    final entryLang = e['languageCode']?.toString().toLowerCase();
+                    final matchesLang = entryLang == null ||
+                        entryLang.isEmpty ||
+                        entryLang.startsWith(activeLang);
+                    return matchesLang &&
+                        (widget.artifactId == null ||
+                            e['artifactId'].toString() == widget.artifactId) &&
+                        (!_showDeferredOnly || e['status'] == 'deferred');
+                  },
                 )
                 .toList();
 
@@ -210,14 +277,23 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      _showDeferredOnly ? 'Không có câu hỏi đã lưu' : 'Chưa có câu hỏi hôm nay',
+                      _showDeferredOnly
+                          ? (isEn ? 'No saved quizzes' : 'Không có câu hỏi đã lưu')
+                          : (isEn
+                              ? 'No English quizzes available today'
+                              : 'Chưa có câu hỏi tiếng Việt hôm nay'),
                       style: AppTextStyles.sectionTitle.copyWith(color: AppColors.darkBrown),
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
                     Text(
                       _showDeferredOnly
-                          ? 'Bạn chưa lưu câu hỏi nào vào mục Trả lời sau trong ngày.'
-                          : 'Hãy quét mã QR tại các hiện vật trưng bày để kích hoạt các câu đố di sản hấp dẫn.',
+                          ? (isEn
+                              ? 'You haven’t saved any English quizzes for later today.'
+                              : 'Bạn chưa lưu câu hỏi nào vào mục Trả lời sau trong ngày.')
+                          : (isEn
+                              ? 'Scan exhibit QR codes to unlock English heritage quizzes for this artifact.'
+                              : 'Hãy quét mã QR tại các hiện vật trưng bày để kích hoạt bộ câu đố tiếng Việt.'),
                       textAlign: TextAlign.center,
                       style: AppTextStyles.bodySmall.copyWith(color: AppColors.secondaryText),
                     ),
@@ -229,7 +305,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
             return Column(
               children: [
                 for (final e in entries) ...[
-                  _buildQuizCard(e),
+                  _buildQuizCard(e, isEn: isEn),
                   const SizedBox(height: 14),
                 ],
               ],
@@ -242,7 +318,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
           child: TextButton.icon(
             onPressed: _busy ? null : _reload,
             icon: const Icon(Icons.refresh, size: 16),
-            label: const Text('Làm mới danh sách'),
+            label: Text(isEn ? 'Refresh list' : 'Làm mới danh sách'),
           ),
         ),
       ],
@@ -292,33 +368,46 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
     );
   }
 
-  Widget _buildQuizCard(Map<String, dynamic> entry) {
+  Widget _buildQuizCard(Map<String, dynamic> entry, {required bool isEn}) {
     final artifactId = entry['artifactId']?.toString() ?? '';
     final artifact = AppServices.catalog.artifacts
         .where((a) => a.id == artifactId)
         .firstOrNull;
-    final artifactName = artifact?.name ?? 'Hiện vật #$artifactId';
+    final artifactName = artifact?.name ?? (isEn ? 'Artifact #$artifactId' : 'Hiện vật #$artifactId');
+    final quizTitle = entry['quizTitle']?.toString().trim();
+    final questionsPerAttempt = (entry['questionsPerAttempt'] as num?)?.toInt() ?? 0;
+    final langCode = (entry['languageCode']?.toString().toLowerCase().startsWith('en') ?? isEn) ? 'en' : 'vi';
     final status = entry['status']?.toString() ?? 'pending';
     final isDeferred = status == 'deferred';
     final isCompleted = status == 'completed';
 
     Color statusBgColor = Colors.grey.shade100;
     Color statusTextColor = Colors.grey.shade800;
-    String statusLabel = 'Chưa làm';
+    String statusLabel = isEn ? 'Not started' : 'Chưa làm';
 
     if (isCompleted) {
       statusBgColor = Colors.green.shade50;
       statusTextColor = Colors.green.shade800;
-      statusLabel = 'Đã hoàn thành';
+      statusLabel = isEn ? 'Completed' : 'Đã hoàn thành';
     } else if (isDeferred) {
       statusBgColor = AppColors.deepBurgundy.withValues(alpha: 0.1);
       statusTextColor = AppColors.deepBurgundy;
-      statusLabel = 'Đã lưu làm sau';
+      statusLabel = isEn ? 'Saved for later' : 'Đã lưu làm sau';
     } else if (status == 'in_progress') {
       statusBgColor = Colors.amber.shade50;
       statusTextColor = Colors.amber.shade900;
-      statusLabel = 'Đang thực hiện';
+      statusLabel = isEn ? 'In progress' : 'Đang thực hiện';
     }
+
+    final quizSubtitle = [
+      if (quizTitle != null && quizTitle.isNotEmpty)
+        quizTitle
+      else
+        (isEn ? 'Quiz #${entry['quizId']}' : 'Bộ câu đố #${entry['quizId']}'),
+      if (questionsPerAttempt > 0)
+        (isEn ? '$questionsPerAttempt questions' : '$questionsPerAttempt câu hỏi'),
+      isEn ? 'Up to 100 pts' : 'Tối đa 100 điểm',
+    ].join(' · ');
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -330,7 +419,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row: Status chip + Defer bookmark button
+          // Header row: Status chip + Language chip + Defer bookmark button
           Row(
             children: [
               Container(
@@ -348,10 +437,32 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: langCode == 'en'
+                      ? Colors.indigo.shade50
+                      : AppColors.deepBurgundy.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(VisitorRadius.xs),
+                ),
+                child: Text(
+                  langCode == 'en' ? 'English' : 'Tiếng Việt',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: langCode == 'en'
+                        ? Colors.indigo.shade800
+                        : AppColors.deepBurgundy,
+                  ),
+                ),
+              ),
               const Spacer(),
               if (status == 'pending' || isDeferred)
                 IconButton(
-                  tooltip: isDeferred ? 'Bỏ lưu' : 'Lưu làm sau',
+                  tooltip: isDeferred
+                      ? (isEn ? 'Remove bookmark' : 'Bỏ lưu')
+                      : (isEn ? 'Save for later' : 'Lưu làm sau'),
                   icon: Icon(
                     isDeferred ? Icons.bookmark_added : Icons.bookmark_add_outlined,
                     color: isDeferred ? AppColors.deepBurgundy : AppColors.secondaryText,
@@ -397,7 +508,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Bộ câu đố #${entry['quizId']} · Tối đa 100 điểm di sản',
+                      quizSubtitle,
                       style: AppTextStyles.caption.copyWith(color: AppColors.secondaryText),
                     ),
                   ],
@@ -424,7 +535,9 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                 size: 18,
               ),
               label: Text(
-                isCompleted ? 'Xem lại kết quả' : 'Bắt đầu làm bài',
+                isCompleted
+                    ? (isEn ? 'Review results' : 'Xem lại kết quả')
+                    : (isEn ? 'Start quiz' : 'Bắt đầu làm bài'),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
             ),
@@ -448,6 +561,14 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
   bool _busy = false;
   String? _error;
 
+  bool get _isEn {
+    final attemptLang = _attempt['languageCode']?.toString().toLowerCase();
+    if (attemptLang != null && attemptLang.isNotEmpty) {
+      return attemptLang.startsWith('en');
+    }
+    return AppPreferences.instance.language == 'en';
+  }
+
   Future<void> _answer(int questionId, int optionId) async {
     setState(() {
       _busy = true;
@@ -464,7 +585,16 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
         showEarnedBadges(context, result['newBadges']);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
+      if (mounted) {
+        setState(
+          () => _error = apiErrorMessage(
+            e,
+            _isEn
+                ? 'Unable to submit answer. Please try again.'
+                : 'Không thể cập nhật quiz. Vui lòng thử lại.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -480,28 +610,43 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
       final data = await BackendApi.request('quiz-attempts/${_attempt['id']}');
       if (mounted) setState(() => _attempt = Map<String, dynamic>.from(data));
     } catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
+      if (mounted) {
+        setState(
+          () => _error = apiErrorMessage(
+            e,
+            _isEn
+                ? 'Unable to refresh quiz. Please try again.'
+                : 'Không thể cập nhật quiz. Vui lòng thử lại.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _resetAttempt() async {
+    final isEn = _isEn;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Bắt đầu lượt mới?'),
-        content: const Text(
-          'Lượt làm hiện tại sẽ được dừng. Điểm số sẽ được tính lại theo quy tắc của hệ thống.',
+        title: Text(isEn ? 'Start a new attempt?' : 'Bắt đầu lượt mới?'),
+        content: Text(
+          isEn
+              ? 'The current attempt will stop and a fresh set of questions will be drawn if available.'
+              : 'Lượt làm hiện tại sẽ được dừng. Điểm số sẽ được tính lại theo quy tắc của hệ thống.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Hủy'),
+            child: Text(isEn ? 'Cancel' : 'Hủy'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Bắt đầu', style: TextStyle(color: AppColors.deepBurgundy)),
+            child: Text(
+              isEn ? 'Start' : 'Bắt đầu',
+              style: const TextStyle(color: AppColors.deepBurgundy),
+            ),
           ),
         ],
       ),
@@ -519,7 +664,16 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
       );
       if (mounted) setState(() => _attempt = Map<String, dynamic>.from(data));
     } catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e, 'Không thể cập nhật quiz. Vui lòng thử lại.'));
+      if (mounted) {
+        setState(
+          () => _error = apiErrorMessage(
+            e,
+            isEn
+                ? 'Unable to start a new attempt. Please try again.'
+                : 'Không thể cập nhật quiz. Vui lòng thử lại.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -527,19 +681,25 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEn = _isEn;
     final questions = (_attempt['questions'] as List?)?.cast<Map<String, dynamic>>() ?? [];
     final correctCount = _attempt['correctCount'] ?? 0;
     final totalQuestions = _attempt['totalQuestions'] ?? questions.length;
     final score = _attempt['score'] ?? 0;
     final pointsEarned = _attempt['pointsEarned'] ?? 0;
+    final quizTitle = _attempt['quizTitle']?.toString().trim();
     final status = _attempt['status']?.toString() ?? 'in_progress';
     final isCompleted = status == 'completed';
 
     return MuseumPage(
       back: true,
-      title: 'Thử tài khám phá',
-      eyebrow: 'Câu hỏi di sản',
-      subtitle: 'Trả lời đúng để nhận điểm cống hiến và mở khóa các huy hiệu quý giá.',
+      title: (quizTitle != null && quizTitle.isNotEmpty)
+          ? quizTitle
+          : (isEn ? 'Heritage Challenge' : 'Thử tài khám phá'),
+      eyebrow: isEn ? 'Heritage Quiz · English' : 'Câu hỏi di sản · Tiếng Việt',
+      subtitle: isEn
+          ? 'Answer correctly to earn heritage points and unlock badges.'
+          : 'Trả lời đúng để nhận điểm cống hiến và mở khóa các huy hiệu quý giá.',
       children: [
         // Scoreboard Banner
         Container(
@@ -584,7 +744,9 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isCompleted ? 'Hoàn thành lượt làm bài' : 'Đang thực hiện bài kiểm tra',
+                          isCompleted
+                              ? (isEn ? 'Attempt completed' : 'Hoàn thành lượt làm bài')
+                              : (isEn ? 'Quiz in progress' : 'Đang thực hiện bài kiểm tra'),
                           style: AppTextStyles.bodyMedium.copyWith(
                             fontWeight: FontWeight.bold,
                             color: AppColors.darkBrown,
@@ -600,7 +762,7 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
-                                'Điểm: $score/100',
+                                isEn ? 'Score: $score/100' : 'Điểm: $score/100',
                                 style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
@@ -642,14 +804,17 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
                   TextButton.icon(
                     onPressed: _busy ? null : _reloadAttempt,
                     icon: const Icon(Icons.refresh, size: 15),
-                    label: const Text('Cập nhật kết quả', style: TextStyle(fontSize: 12)),
+                    label: Text(
+                      isEn ? 'Refresh' : 'Cập nhật kết quả',
+                      style: const TextStyle(fontSize: 12),
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: _busy ? null : _resetAttempt,
                     icon: const Icon(Icons.restart_alt, size: 15, color: Colors.brown),
-                    label: const Text(
-                      'Bắt đầu lượt mới',
-                      style: TextStyle(fontSize: 12, color: Colors.brown),
+                    label: Text(
+                      isEn ? 'New attempt' : 'Bắt đầu lượt mới',
+                      style: const TextStyle(fontSize: 12, color: Colors.brown),
                     ),
                   ),
                 ],
@@ -667,14 +832,14 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
 
         // Questions List
         for (int i = 0; i < questions.length; i++) ...[
-          _buildQuestionCard(questions[i], index: i + 1, total: questions.length),
+          _buildQuestionCard(questions[i], index: i + 1, total: questions.length, isEn: isEn),
           const SizedBox(height: 18),
         ],
 
         const SizedBox(height: 12),
         if (isCompleted)
           PrimaryButton(
-            label: 'Hoàn tất & Quay về danh sách',
+            label: isEn ? 'Done & Back to list' : 'Hoàn tất & Quay về danh sách',
             icon: Icons.check_circle_outline,
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -686,6 +851,7 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
     Map<String, dynamic> q, {
     required int index,
     required int total,
+    required bool isEn,
   }) {
     final questionId = q['id'] as int;
     final selectedOptionId = q['selectedOptionId'] as int?;
@@ -720,7 +886,7 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
           Row(
             children: [
               Text(
-                'CÂU HỎI $index TRÊN $total'.toUpperCase(),
+                (isEn ? 'QUESTION $index OF $total' : 'CÂU HỎI $index TRÊN $total').toUpperCase(),
                 style: AppTextStyles.caption.copyWith(
                   letterSpacing: 1.5,
                   fontWeight: FontWeight.bold,
@@ -745,7 +911,9 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        isCorrect == true ? 'Chính xác' : 'Chưa đúng',
+                        isCorrect == true
+                            ? (isEn ? 'Correct' : 'Chính xác')
+                            : (isEn ? 'Incorrect' : 'Chưa đúng'),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -807,9 +975,9 @@ class _BackendQuizAttemptScreenState extends State<BackendQuizAttemptScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Kiến thức di sản bổ sung:',
-                          style: TextStyle(
+                        Text(
+                          isEn ? 'Additional heritage knowledge:' : 'Kiến thức di sản bổ sung:',
+                          style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: AppColors.deepBurgundy,
