@@ -181,7 +181,7 @@ export default function WithdrawVersionModal({
             >
               <AlertTriangle size={16} color="#B45309" style={{ flexShrink: 0 }} />
               <div>
-                <strong style={{ color: '#92400E' }}>Gỡ công khai v{versionNo}</strong> — tuyến tự động lùi về bản đã duyệt gần nhất (nếu có).
+                <strong style={{ color: '#92400E' }}>Thu hồi v{versionNo}</strong> — tuyến sẽ áp dụng <strong>bản đã duyệt mới nhất còn lại</strong> (giữ bản mới hơn nếu có, hoặc tự động lùi về bản trước đó).
               </div>
             </div>
 
@@ -212,7 +212,7 @@ export default function WithdrawVersionModal({
                   <span>Đang có {activeVisitorCount} khách tham quan v{versionNo}</span>
                 </div>
                 <div style={{ fontSize: '0.78rem', color: '#7F1D1D', lineHeight: 1.45 }}>
-                  Xác nhận sẽ <strong>dừng ngay lượt đi này</strong> và gửi thông báo để khách chuyển sang bản mới nhất (nếu có).
+                  Xác nhận sẽ <strong>dừng ngay lượt đi này</strong> và gửi thông báo để khách chuyển sang <strong>bản đang công khai hiện tại</strong> (bản mới hơn hoặc bản lùi về, nếu có).
                 </div>
               </div>
             ) : (
