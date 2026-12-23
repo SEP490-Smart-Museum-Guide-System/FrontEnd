@@ -20,6 +20,7 @@ import { Field, Modal, PageTitle, LoadState, ErrorNotice, Empty, useData, useAct
 import { findContentWarnings, inappropriateContentWarning } from '../../utils/contentModeration';
 import {
   getQuestionStatusMeta,
+  groupQuizzesByLanguage,
   normalizeQuestionStatus,
   sortAndFilterQuestions,
   summarizeQuestionCounts,
@@ -66,6 +67,15 @@ export default function QuestionBank({ imported, onOpenAI }) {
   const allQuizzes = data.data[1] || EMPTY_LIST;
 
   const counts = useMemo(() => summarizeQuestionCounts(allQuestions), [allQuestions]);
+  const quizGroups = useMemo(
+    () => groupQuizzesByLanguage(allQuizzes, allQuestions),
+    [allQuizzes, allQuestions]
+  );
+  const visibleQuizLangs = languageFilter === 'vi'
+    ? ['vi']
+    : languageFilter === 'en'
+      ? ['en']
+      : ['vi', 'en'];
   const visibleQuestions = useMemo(
     () => sortAndFilterQuestions(allQuestions, {
       statusFilter,
@@ -423,56 +433,106 @@ export default function QuestionBank({ imported, onOpenAI }) {
           <section>
             <div className="qb-column-header">
               <div className="qb-column-title">
-                <h3>Bộ câu hỏi</h3>
+                <h3>Bộ câu hỏi theo ngôn ngữ</h3>
                 <span className="qb-count-pill">{allQuizzes.length}</span>
               </div>
             </div>
-            {!allQuizzes.length && <Empty>Chưa có bộ câu hỏi. Chọn câu hỏi đã phê duyệt rồi bấm “+ Tạo bộ câu hỏi”.</Empty>}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {allQuizzes.map(q => {
-                const isPub = q.status === 'published';
+            <p className="qb-quiz-lang-note">
+              Hệ thống tách riêng 2 bộ: <strong>khách Việt</strong> chỉ nhận bộ Tiếng Việt, <strong>khách quốc tế</strong> chỉ nhận bộ Tiếng Anh.
+            </p>
+            <div className="qb-quiz-groups">
+              {visibleQuizLangs.map(langKey => {
+                const isEn = langKey === 'en';
+                const list = quizGroups[langKey];
+                const pubCount = isEn ? quizGroups.summary.enPublished : quizGroups.summary.viPublished;
+                const approvedLangCount = allQuestions.filter(
+                  q => normalizeQuestionStatus(q.status) === 'approved'
+                    && (String(q.languageCode || 'vi').toLowerCase().startsWith('en') ? 'en' : 'vi') === langKey
+                ).length;
+
                 return (
-                  <article key={q.id} className="card business-card" style={{ padding: '16px 18px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
-                      <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#2C1810' }}>{q.title}</h4>
-                      <span
-                        style={{
-                          flexShrink: 0,
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          padding: '2px 9px',
-                          borderRadius: 999,
-                          background: isPub ? '#ECFDF3' : '#F3F4F6',
-                          color: isPub ? '#027A48' : '#4B5563',
-                          border: `1px solid ${isPub ? '#ABEFC6' : '#E5E7EB'}`,
-                        }}
-                      >
-                        {statusLabels[q.status] || q.status}
+                  <div key={langKey} className={`qb-quiz-group is-${langKey}`}>
+                    <div className="qb-quiz-group-head">
+                      <div className="qb-quiz-group-title">
+                        <span className={`ss-lang-chip ss-lang-${langKey}`}>
+                          <Languages size={12} /> {isEn ? 'Bộ Tiếng Anh' : 'Bộ Tiếng Việt'}
+                        </span>
+                        <span className="qb-quiz-audience">
+                          {isEn ? 'Khách quốc tế (EN)' : 'Khách Việt (VI)'}
+                        </span>
+                      </div>
+                      <span className={`qb-quiz-cov-pill ${pubCount > 0 ? 'is-ok' : list.length > 0 ? 'is-warn' : 'is-empty'}`}>
+                        {pubCount > 0
+                          ? `Đã xuất bản (${pubCount})`
+                          : list.length > 0
+                            ? 'Bản nháp · Chờ xuất bản'
+                            : 'Chưa có bộ'}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: canReview && !isPub ? 12 : 0 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 999, background: '#FAF7F5', border: '1px solid #EDE2DC', color: '#5C4A42' }}>
-                        {q.questionsPerAttempt} câu mỗi lượt
-                      </span>
-                      <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 999, background: '#FAF7F5', border: '1px solid #EDE2DC', color: '#5C4A42' }}>
-                        {q.questions.length} câu trong bộ
-                      </span>
-                    </div>
-                    {canReview && !isPub && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={action.busy}
-                        onClick={async () => {
-                          if (await confirmAppDialog('Xuất bản bộ câu hỏi này cho khách?', { title: 'Xác nhận xuất bản', confirmText: 'Xuất bản' })) {
-                            action.run(() => backend(`question-bank/quizzes/${q.id}/publish`, { method: 'POST' }), data.reload);
-                          }
-                        }}
-                      >
-                        Xuất bản bộ câu hỏi
-                      </button>
+
+                    {!list.length ? (
+                      <div className="qb-quiz-empty">
+                        <p>
+                          {approvedLangCount > 0
+                            ? `Hiện có ${approvedLangCount} câu ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt sẵn sàng ghép bộ.`
+                            : `Chưa có câu hỏi ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt cho bộ này.`}
+                        </p>
+                        {selected && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setModal({ type: 'quiz', languageCode: langKey })}
+                          >
+                            <Plus size={13} /> Tạo bộ {isEn ? 'Tiếng Anh' : 'Tiếng Việt'}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="qb-quiz-list">
+                        {list.map(q => {
+                          const isPub = q.status === 'published';
+                          return (
+                            <article key={q.id} className="card business-card qb-quiz-card">
+                              <div className="qb-quiz-card-head">
+                                <h4>{q.title}</h4>
+                                <span className={`qb-quiz-status ${isPub ? 'is-pub' : 'is-draft'}`}>
+                                  {statusLabels[q.status] || q.status}
+                                </span>
+                              </div>
+                              <div className="qb-quiz-chips">
+                                <span>{q.questionsPerAttempt} câu mỗi lượt</span>
+                                <span>{q.questions.length} câu trong bộ</span>
+                              </div>
+                              {canReview && !isPub && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  disabled={action.busy}
+                                  onClick={async () => {
+                                    if (await confirmAppDialog(`Xuất bản bộ câu hỏi ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} này cho khách?`, { title: 'Xác nhận xuất bản', confirmText: 'Xuất bản' })) {
+                                      action.run(() => backend(`question-bank/quizzes/${q.id}/publish`, { method: 'POST' }), data.reload);
+                                    }
+                                  }}
+                                >
+                                  Xuất bản bộ {isEn ? 'Tiếng Anh' : 'Tiếng Việt'}
+                                </button>
+                              )}
+                            </article>
+                          );
+                        })}
+                        {selected && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{ alignSelf: 'flex-start' }}
+                            onClick={() => setModal({ type: 'quiz', languageCode: langKey })}
+                          >
+                            <Plus size={13} /> Thêm bộ {isEn ? 'Tiếng Anh' : 'Tiếng Việt'}
+                          </button>
+                        )}
+                      </div>
                     )}
-                  </article>
+                  </div>
                 );
               })}
             </div>
@@ -482,7 +542,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
 
       {modal && selected && (
         <QuestionModal
-          key={`${modal.type}:${modal.value?.id || 'new'}:${selected}`}
+          key={`${modal.type}:${modal.value?.id || 'new'}:${modal.languageCode || ''}:${selected}`}
           modal={modal}
           artifactId={selected}
           questions={allQuestions}
@@ -502,7 +562,7 @@ function QuestionModal({ modal, artifactId, questions, onClose, onSaved }) {
   const q = modal.value;
   const seed = modal.draft || q;
   const isEditingRejected = modal.type === 'question' && q && normalizeQuestionStatus(q.status) === 'rejected';
-  const [languageCode, setLanguageCode] = useState(seed?.languageCode || 'vi');
+  const [languageCode, setLanguageCode] = useState(modal.languageCode || seed?.languageCode || 'vi');
   const [content, setContent] = useState(seed?.content || '');
   const [explanation, setExplanation] = useState(seed?.explanation || '');
   const [options, setOptions] = useState(seed?.options.map(o => o.content) || ['', '']);
@@ -586,10 +646,18 @@ function QuestionModal({ modal, artifactId, questions, onClose, onSaved }) {
         )}
 
         {modal.type !== 'review' && (
-          <Field label="Ngôn ngữ">
-            <select className="form-select" value={languageCode} onChange={e => { setLanguageCode(e.target.value); setIds([]); }}>
-              <option value="vi">Tiếng Việt</option>
-              <option value="en">English</option>
+          <Field label={modal.type === 'quiz' ? 'Ngôn ngữ bộ câu hỏi' : 'Ngôn ngữ'}>
+            <select
+              className="form-select"
+              value={languageCode}
+              onChange={e => {
+                setLanguageCode(e.target.value);
+                setIds([]);
+                setCount(1);
+              }}
+            >
+              <option value="vi">{modal.type === 'quiz' ? 'Tiếng Việt (dành cho khách Việt)' : 'Tiếng Việt'}</option>
+              <option value="en">{modal.type === 'quiz' ? 'English (dành cho khách quốc tế)' : 'English'}</option>
             </select>
           </Field>
         )}
@@ -617,13 +685,66 @@ function QuestionModal({ modal, artifactId, questions, onClose, onSaved }) {
           </>
         ) : modal.type === 'quiz' ? (
           <>
-            <Field label="Tên bộ câu hỏi"><input className="form-input" required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></Field>
-            <Field label="Số câu mỗi lượt"><input className="form-input" type="number" required min={1} max={Math.min(20, ids.length) || 1} value={count} onChange={e => setCount(e.target.value)} /></Field>
-            <p>Chọn câu hỏi đã duyệt:</p>
-            {!approved.length && <Empty>Chưa có câu hỏi đã duyệt.</Empty>}
+            <Field label="Tên bộ câu hỏi">
+              <input
+                className="form-input"
+                required
+                maxLength={200}
+                placeholder={languageCode === 'en' ? 'Ví dụ: English Quiz – Main Artifact' : 'Ví dụ: Bộ câu hỏi Tiếng Việt'}
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+              />
+            </Field>
+            <Field label="Số câu mỗi lượt">
+              <input
+                className="form-input"
+                type="number"
+                required
+                min={1}
+                max={Math.min(20, ids.length) || 1}
+                value={count}
+                onChange={e => setCount(e.target.value)}
+              />
+            </Field>
+            <div className="qb-quiz-select-bar">
+              <span>Chọn câu hỏi {languageCode === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt ({ids.length}/{approved.length}):</span>
+              {approved.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    if (ids.length === approved.length) {
+                      setIds([]);
+                      setCount(1);
+                    } else {
+                      const allIds = approved.map(item => item.id);
+                      setIds(allIds);
+                      setCount(Math.min(5, allIds.length));
+                    }
+                  }}
+                >
+                  {ids.length === approved.length ? 'Bỏ chọn tất cả' : `Chọn tất cả (${approved.length})`}
+                </button>
+              )}
+            </div>
+            {!approved.length && (
+              <Empty>
+                Chưa có câu hỏi {languageCode === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt. Hãy tạo và duyệt câu hỏi {languageCode === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'} trước.
+              </Empty>
+            )}
             {approved.map(item => (
               <label key={item.id} className="business-check">
-                <input type="checkbox" checked={ids.includes(item.id)} onChange={e => setIds(p => e.target.checked ? [...p, item.id] : p.filter(id => id !== item.id))} />
+                <input
+                  type="checkbox"
+                  checked={ids.includes(item.id)}
+                  onChange={e => {
+                    const next = e.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id);
+                    setIds(next);
+                    if (next.length > 0 && Number(count) > next.length) {
+                      setCount(next.length);
+                    }
+                  }}
+                />
                 {item.content}
               </label>
             ))}

@@ -48,6 +48,66 @@ export function summarizeQuestionCounts(questions = []) {
   return counts;
 }
 
+export function normalizeLanguageCode(code) {
+  return String(code || 'vi').trim().toLowerCase().startsWith('en') ? 'en' : 'vi';
+}
+
+export function resolveQuizLanguage(quiz, questions = []) {
+  if (quiz?.languageCode && String(quiz.languageCode).trim()) {
+    return normalizeLanguageCode(quiz.languageCode);
+  }
+  const byId = new Map((questions || []).map(q => [Number(q?.id), q]));
+  for (const item of quiz?.questions || []) {
+    const q = byId.get(Number(item?.questionId ?? item?.id));
+    if (q?.languageCode) return normalizeLanguageCode(q.languageCode);
+  }
+  return 'vi';
+}
+
+export function groupQuizzesByLanguage(quizzes = [], questions = []) {
+  const byId = new Map((questions || []).map(q => [Number(q?.id), q]));
+  const buckets = { vi: [], en: [] };
+
+  for (const quiz of quizzes || []) {
+    let lang = null;
+    if (quiz?.languageCode && String(quiz.languageCode).trim()) {
+      lang = normalizeLanguageCode(quiz.languageCode);
+    } else {
+      for (const item of quiz?.questions || []) {
+        const found = byId.get(Number(item?.questionId ?? item?.id));
+        if (found?.languageCode) {
+          lang = normalizeLanguageCode(found.languageCode);
+          break;
+        }
+      }
+    }
+    const resolved = lang || 'vi';
+    buckets[resolved].push({ ...quiz, languageCode: resolved });
+  }
+
+  const sortQuizzes = list =>
+    list.sort((a, b) => {
+      const pubA = String(a?.status || '').toLowerCase() === 'published' ? 0 : 1;
+      const pubB = String(b?.status || '').toLowerCase() === 'published' ? 0 : 1;
+      if (pubA !== pubB) return pubA - pubB;
+      return Number(b?.id || 0) - Number(a?.id || 0);
+    });
+
+  sortQuizzes(buckets.vi);
+  sortQuizzes(buckets.en);
+
+  return {
+    vi: buckets.vi,
+    en: buckets.en,
+    summary: {
+      viTotal: buckets.vi.length,
+      viPublished: buckets.vi.filter(q => String(q?.status || '').toLowerCase() === 'published').length,
+      enTotal: buckets.en.length,
+      enPublished: buckets.en.filter(q => String(q?.status || '').toLowerCase() === 'published').length,
+    },
+  };
+}
+
 export function sortAndFilterQuestions(questions = [], {
   statusFilter = 'all',
   languageFilter = 'all',
