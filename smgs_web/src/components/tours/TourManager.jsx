@@ -815,18 +815,6 @@ export default function TourManager() {
                   const displayStopsCount = displayArtifactIds.length;
                   const topicText = getTourTopicNames({ ...tour, artifacts: displayArtifactIds }).join(' • ') || 'Tuyến tổng quát';
 
-                  const secondaryWorkTag = liveApprovedVersion
-                    ? (draftVersion
-                      ? { text: `+ Bản nháp v${draftVersion.versionNo}`, bg: '#F1F5F9', color: '#334155', border: '#CBD5E1' }
-                      : submittedVersion
-                        ? { text: `+ Chờ duyệt v${submittedVersion.versionNo}`, bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' }
-                        : scheduledApprovedVersion
-                          ? { text: `+ Hẹn công bố v${scheduledApprovedVersion.versionNo}`, bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' }
-                          : latestRejectedVersion
-                            ? { text: `v${latestRejectedVersion.versionNo} bị từ chối`, bg: '#FEF2F2', color: '#B91C1C', border: '#FECACA' }
-                            : null)
-                    : null;
-
                   return (
                     <div key={tour.id} className="card business-card" style={{ display: 'flex', flexDirection: 'column' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', gap: '12px' }}>
@@ -886,20 +874,6 @@ export default function TourManager() {
                           ) : (
                             <span className={`badge-status ${tour.status === 'published' ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
                               {tour.status === 'published' ? 'Đang công khai' : 'Bản nháp'}
-                            </span>
-                          )}
-                          {secondaryWorkTag && (
-                            <span style={{
-                              fontSize: '0.68rem',
-                              fontWeight: '700',
-                              padding: '1px 7px',
-                              borderRadius: '999px',
-                              background: secondaryWorkTag.bg,
-                              color: secondaryWorkTag.color,
-                              border: `1px solid ${secondaryWorkTag.border}`,
-                              whiteSpace: 'nowrap'
-                            }}>
-                              {secondaryWorkTag.text}
                             </span>
                           )}
                         </div>
@@ -977,6 +951,40 @@ export default function TourManager() {
                           }}>
                             <strong>Đã duyệt v{scheduledApprovedVersion.versionNo} · Hẹn công bố:</strong>{' '}
                             {formatCurationDate(scheduledApprovedVersion.publicAt)}
+                          </div>
+                        )}
+
+                        {liveApprovedVersion && draftVersion && (
+                          <div style={{
+                            marginBottom: '12px',
+                            padding: '7px 10px',
+                            borderRadius: '6px',
+                            background: '#F8FAFC',
+                            border: '1px solid #E2E8F0',
+                            fontSize: '0.76rem',
+                            color: '#334155',
+                            lineHeight: 1.45
+                          }}>
+                            <strong>Bản nháp v{draftVersion.versionNo}:</strong>{' '}
+                            {draftVersion.title && draftVersion.title !== displayTitle ? `${draftVersion.title} · ` : ''}
+                            {draftVersion.estimatedMinutes || displayMinutes} phút · {(draftVersion.items || []).length} trạm dừng
+                          </div>
+                        )}
+
+                        {liveApprovedVersion && !draftVersion && submittedVersion && (
+                          <div style={{
+                            marginBottom: '12px',
+                            padding: '7px 10px',
+                            borderRadius: '6px',
+                            background: '#FFFBEB',
+                            border: '1px solid #FDE68A',
+                            fontSize: '0.76rem',
+                            color: '#92400E',
+                            lineHeight: 1.45
+                          }}>
+                            <strong>Chờ duyệt v{submittedVersion.versionNo}:</strong>{' '}
+                            {submittedVersion.title && submittedVersion.title !== displayTitle ? `${submittedVersion.title} · ` : ''}
+                            {submittedVersion.estimatedMinutes || displayMinutes} phút · {(submittedVersion.items || []).length} trạm dừng
                           </div>
                         )}
 
@@ -1080,6 +1088,7 @@ export default function TourManager() {
                                           <button
                                             key={badge.key}
                                             type="button"
+                                            title={badge.title}
                                             onClick={() => openVersionHistory(tour, badge.versionId)}
                                             style={{
                                               display: 'inline-flex',
@@ -1142,7 +1151,7 @@ export default function TourManager() {
                                   : (hasSubmittedVersion && !draftVersion
                                     ? 'Đang chờ duyệt'
                                     : (draftVersion
-                                      ? (liveApprovedVersion ? `Sửa nháp v${draftVersion.versionNo}` : 'Chỉnh sửa')
+                                      ? (liveApprovedVersion ? `Chỉnh sửa v${draftVersion.versionNo}` : 'Chỉnh sửa')
                                       : 'Tạo bản mới'))}
                               </button>
                             )}

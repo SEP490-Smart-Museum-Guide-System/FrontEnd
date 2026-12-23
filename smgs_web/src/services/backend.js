@@ -164,21 +164,20 @@ export function summarizeTourActiveVersions(versions = [], liveVersionId = null,
         key: `live-${liveActiveVersion.id}`,
         versionId: liveActiveVersion.id,
         text: liveText,
+        title: `v${liveActiveVersion.versionNo} (${liveRoleLabel}): ${liveActiveCount} khách`,
         tone: liveTone
       });
     }
 
     if (nonLiveActiveVersions.length <= 2) {
-      const useShortUnit = cardBadges.length > 0 && nonLiveActiveVersions.length === 2;
       nonLiveActiveVersions.forEach(v => {
         const isWithdrawn = v.status === 'withdrawn';
-        const tag = isWithdrawn ? 'thu hồi' : 'bản cũ';
+        const roleLabel = isWithdrawn ? 'đã thu hồi' : 'bản cũ';
         cardBadges.push({
           key: `ver-${v.id}`,
           versionId: v.id,
-          text: useShortUnit
-            ? `v${v.versionNo} ${tag} · ${v.activeVisitorCount}`
-            : `v${v.versionNo} ${tag} · ${v.activeVisitorCount} khách`,
+          text: `v${v.versionNo} · ${v.activeVisitorCount} khách`,
+          title: `v${v.versionNo} (${roleLabel}): ${v.activeVisitorCount} khách`,
           tone: isWithdrawn ? 'withdrawn' : 'old'
         });
       });
@@ -187,6 +186,9 @@ export function summarizeTourActiveVersions(versions = [], liveVersionId = null,
         key: 'non-live-summary',
         versionId: nonLiveActiveVersions[0]?.id ?? null,
         text: `${nonLiveActiveVersions.length} ${nonLiveLabel} · ${nonLiveActiveCount} khách`,
+        title: nonLiveActiveVersions
+          .map(v => `v${v.versionNo} (${v.status === 'withdrawn' ? 'đã thu hồi' : 'bản cũ'}): ${v.activeVisitorCount} khách`)
+          .join('\n'),
         tone: allWithdrawn ? 'withdrawn' : 'old'
       });
     }
