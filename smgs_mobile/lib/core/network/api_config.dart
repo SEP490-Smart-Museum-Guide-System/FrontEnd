@@ -1,5 +1,5 @@
 import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 class ApiConfig {
   static String get defaultHost {
@@ -7,6 +7,7 @@ class ApiConfig {
     if (configured.isNotEmpty) {
       return configured.replaceFirst(RegExp(r'/+$'), '');
     }
+    if (kReleaseMode) return 'https://smgs-15-207-192-10.sslip.io';
     if (kIsWeb) {
       if (Uri.base.scheme == 'https') return Uri.base.origin;
       final host = Uri.base.host.isNotEmpty ? Uri.base.host : '127.0.0.1';
@@ -29,7 +30,7 @@ class ApiConfig {
     final upload = uri == null
         ? null
         : RegExp(
-            r'^/api(/museums/\d+/image/[^/]+|/artifacts/\d+/model-3d/file)$',
+            r'^/api(/museums/\d+/image/[^/]+|/artifacts/\d+/(?:model-3d|media/\d+)/file)$',
           ).firstMatch(uri.path);
     if (upload != null) {
       // Uploaded files are served by the API configured on this device.

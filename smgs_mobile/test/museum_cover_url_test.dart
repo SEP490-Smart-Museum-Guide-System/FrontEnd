@@ -2,6 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smgs_mobile/core/network/api_config.dart';
 
 void main() {
+  test('artifact audio follows the configured API and keeps its query', () {
+    final previousHost = ApiConfig.customHost;
+    addTearDown(() => ApiConfig.customHost = previousHost);
+    ApiConfig.customHost = 'https://museum.example';
+    const path = '/api/artifacts/6/media/13/file?lang=vi';
+    expect(
+      ApiConfig.mediaUrl('https://previous.example$path'),
+      'https://museum.example$path',
+    );
+  });
+
   test('uploaded GLB links use the configured API host', () {
     final previousHost = ApiConfig.customHost;
     addTearDown(() => ApiConfig.customHost = previousHost);

@@ -39,7 +39,7 @@ jobs:
       run:
         working-directory: smgs_mobile
     env:
-      API_BASE_URL: ${{ inputs.api_base_url || vars.MOBILE_API_BASE_URL || 'https://smgs-web.vercel.app' }}
+      API_BASE_URL: ${{ inputs.api_base_url || vars.MOBILE_API_BASE_URL || 'https://smgs-15-207-192-10.sslip.io' }}
       TTS_BASE_URL: ${{ inputs.tts_base_url || vars.MOBILE_TTS_BASE_URL }}
       VISION_BASE_URL: ${{ inputs.vision_base_url || vars.MOBILE_VISION_BASE_URL }}
 
