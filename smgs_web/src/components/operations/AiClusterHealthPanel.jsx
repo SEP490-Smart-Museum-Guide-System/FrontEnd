@@ -66,7 +66,7 @@ export default function AiClusterHealthPanel() {
     const beStart = performance.now();
     let beRes = { ok: false, status: 'offline' };
     try {
-      const res = await fetch('/api/museums', { signal: AbortSignal.timeout(3000) });
+      const res = await fetch((import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '') + '/museums', { signal: AbortSignal.timeout(3000) });
       beRes = { ok: res.ok, status: res.ok ? 'ok' : 'unavailable' };
     } catch {
       beRes = { ok: false, status: 'offline' };

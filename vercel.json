@@ -1,5 +1,5 @@
 {
-  "buildCommand": "cd smgs_web && npm install && VITE_UPLOAD_API_BASE_URL=https://smgs-15-207-192-10.sslip.io/api npm run build",
+  "buildCommand": "cd smgs_web && npm install && VITE_API_BASE_URL=https://smgs-15-207-192-10.sslip.io/api VITE_UPLOAD_API_BASE_URL=https://smgs-15-207-192-10.sslip.io/api npm run build",
   "outputDirectory": "smgs_web/dist",
   "rewrites": [
     {
