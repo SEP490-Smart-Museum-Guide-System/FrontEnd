@@ -156,38 +156,38 @@ export function summarizeTourActiveVersions(versions = [], liveVersionId = null,
       if (nonLiveActiveVersions.length === 1) {
         const oldVer = nonLiveActiveVersions[0];
         const singleTag = oldVer.status === 'withdrawn' ? 'bản đã thu hồi' : 'bản cũ';
-        cardNotice = `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${singleTag} v${oldVer.versionNo}: ${oldVer.activeVisitorCount}`;
+        cardNotice = `Trong đó: v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${singleTag} v${oldVer.versionNo}: ${oldVer.activeVisitorCount}`;
       } else if (nonLiveActiveVersions.length === 2) {
         const oldList = nonLiveActiveVersions.map(formatNonLiveEntry).join(', ');
         cardNotice = (allWithdrawn || allSuperseded)
-          ? `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${nonLiveLabel}: ${oldList}`
-          : `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${oldList}`;
+          ? `Trong đó: v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${nonLiveLabel}: ${oldList}`
+          : `Trong đó: v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${oldList}`;
       } else {
-        cardNotice = `v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${nonLiveActiveVersions.length} ${nonLiveLabel} (${nonLiveActiveCount} khách)`;
+        cardNotice = `Trong đó: v${liveActiveVersion.versionNo} (${liveLabel}): ${liveActiveCount} · ${nonLiveActiveVersions.length} ${nonLiveLabel} (${nonLiveActiveCount} khách)`;
       }
     } else if (nonLiveActiveVersions.length === 1) {
       const oldVer = nonLiveActiveVersions[0];
       const singleTag = oldVer.status === 'withdrawn' ? 'bản đã thu hồi' : 'bản cũ';
-      cardNotice = `Có ${nonLiveActiveCount} khách đang đi ${singleTag} v${oldVer.versionNo}`;
+      cardNotice = `Trong đó: ${singleTag} v${oldVer.versionNo} (${nonLiveActiveCount} khách)`;
     } else if (nonLiveActiveVersions.length <= 3) {
       const oldList = nonLiveActiveVersions.map(formatNonLiveEntry).join(', ');
       cardNotice = (allWithdrawn || allSuperseded)
-        ? `Có ${nonLiveActiveCount} khách đang đi ${nonLiveLabel}: ${oldList}`
-        : `Có ${nonLiveActiveCount} khách đang đi: ${oldList}`;
+        ? `Trong đó: ${nonLiveLabel} ${oldList}`
+        : `Trong đó: ${oldList}`;
     } else {
-      cardNotice = `Có ${nonLiveActiveCount} khách đang đi trên ${nonLiveActiveVersions.length} ${nonLiveLabel}`;
+      cardNotice = `Trong đó: ${nonLiveActiveCount} khách ở ${nonLiveActiveVersions.length} ${nonLiveLabel}`;
     }
   }
 
   const tooltip = activeVersions.length > 0
-    ? `Đang tham quan theo phiên bản: ${activeVersions
+    ? activeVersions
         .map(v => {
           const role = v.id === liveVersionId
             ? liveRoleLabel
-            : (v.status === 'withdrawn' ? 'đã thu hồi' : 'phiên bản cũ');
+            : (v.status === 'withdrawn' ? 'đã thu hồi' : 'bản cũ');
           return `v${v.versionNo} (${role}): ${v.activeVisitorCount} khách`;
         })
-        .join(' · ')}. Bấm để xem chi tiết trong Lịch sử.`
+        .join('\n')
     : undefined;
 
   return {

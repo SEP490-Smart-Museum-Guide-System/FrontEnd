@@ -119,7 +119,7 @@ export default function TourManager() {
     return () => { cancelled = true; };
   }, [currentMuseum?.id, tours]);
 
-  const openVersionHistory = (tour) => {
+  const openVersionHistory = (tour, focusVersionId = null) => {
     const sorted = (tour.versions || []).slice().sort((a, b) => (b.versionNo || 0) - (a.versionNo || 0));
     setVersionModalTour(tour);
     setVersionDiff(null);
@@ -130,6 +130,11 @@ export default function TourManager() {
     } else {
       setCompareToId(sorted[0] ? String(sorted[0].id) : '');
       setCompareFromId('');
+    }
+    if (focusVersionId != null) {
+      setTimeout(() => {
+        document.getElementById(`tour-version-card-${focusVersionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 90);
     }
   };
 
@@ -469,23 +474,6 @@ export default function TourManager() {
           : (statusSummary.totalTours ?? 0);
         const totalActiveVisitors = museumTours.reduce((sum, t) => sum + (t.activeVisitorCount || 0), 0);
         const totalCompletedVisits = museumTours.reduce((sum, t) => sum + (t.completedVisitCount || 0), 0);
-        const kpiNowMs = Date.now();
-        let totalSupersededActive = 0;
-        let totalWithdrawnActive = 0;
-        museumTours.forEach(t => {
-          const liveVer = getLiveApprovedVersion(t.versions, kpiNowMs);
-          const summary = summarizeTourActiveVersions(t.versions, liveVer?.id ?? null);
-          totalSupersededActive += summary.supersededActiveCount;
-          totalWithdrawnActive += summary.withdrawnActiveCount;
-        });
-        const totalNonLiveActive = totalSupersededActive + totalWithdrawnActive;
-        const activeSubNote = totalNonLiveActive > 0
-          ? (totalWithdrawnActive === totalNonLiveActive
-            ? `gồm ${totalNonLiveActive} khách bản đã thu hồi`
-            : (totalWithdrawnActive === 0
-              ? `gồm ${totalNonLiveActive} khách bản cũ`
-              : `gồm ${totalNonLiveActive} khách bản cũ/thu hồi`))
-          : null;
 
         const tourAndVisitorStats = [
           { label: 'Tổng số tuyến', value: totalTours, unit: 'tuyến', dot: '#6F221F', color: '#2C1810' },
@@ -493,7 +481,6 @@ export default function TourManager() {
             label: 'Tổng khách đang đi',
             value: totalActiveVisitors,
             unit: 'khách',
-            subNote: activeSubNote,
             dot: '#16A34A',
             color: totalActiveVisitors > 0 ? '#15803D' : '#2C1810'
           },
@@ -570,20 +557,13 @@ export default function TourManager() {
                       {stat.label}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
-                        {stat.value}
-                      </span>
-                      <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
-                        {stat.unit}
-                      </span>
-                    </div>
-                    {stat.subNote && (
-                      <span style={{ fontSize: '0.68rem', fontWeight: '700', color: '#B45309', lineHeight: 1.25 }}>
-                        {stat.subNote}
-                      </span>
-                    )}
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
+                      {stat.value}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
+                      {stat.unit}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -957,7 +937,7 @@ export default function TourManager() {
                                 {activeSummary.hasNonLiveActive && (
                                   <button
                                     type="button"
-                                    onClick={() => openVersionHistory(tour)}
+                                    onClick={() => openVersionHistory(tour, activeSummary.nonLiveActiveVersions[0]?.id ?? null)}
                                     title={activeSummary.tooltip}
                                     style={{
                                       display: 'flex',
