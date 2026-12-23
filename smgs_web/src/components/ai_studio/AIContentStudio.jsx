@@ -947,21 +947,33 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               failures.push(`${shortLabel}: Chưa dịch được bộ câu hỏi tiếng Anh vì chưa tạo xong bộ tiếng Việt.`);
               continue;
             }
-            const usedEnQuotes = new Set(
-              (resume ? evidenceByLanguage.en : []).map(q => (q || '').trim().toLowerCase()).filter(Boolean)
-            );
+            const usedEnQuoteCounts = new Map();
+            for (const q of (resume ? evidenceByLanguage.en : [])) {
+              const key = (q || '').trim().toLowerCase();
+              if (key) usedEnQuoteCounts.set(key, (usedEnQuoteCounts.get(key) || 0) + 1);
+            }
             let round = 0;
             while (drafts.length < count && round < 3) {
               if (controller.signal.aborted) return;
               round++;
               const remainingCount = count - drafts.length;
               const batchCount = nextValidQuizCount(remainingCount);
-              const sourceBatch = code === 'en'
-                ? viSourcePool
-                    .filter(item => item?.question && Array.isArray(item.options) && item.evidenceQuote)
-                    .filter(item => !usedEnQuotes.has(item.evidenceQuote.trim().toLowerCase()))
-                    .slice(0, batchCount)
-                : [];
+              const sourceBatch = (() => {
+                if (code !== 'en') return [];
+                const remainingCounts = new Map(usedEnQuoteCounts);
+                const picked = [];
+                for (const item of viSourcePool) {
+                  if (!item?.question || !Array.isArray(item.options) || !item.evidenceQuote) continue;
+                  const key = item.evidenceQuote.trim().toLowerCase();
+                  if ((remainingCounts.get(key) || 0) > 0) {
+                    remainingCounts.set(key, remainingCounts.get(key) - 1);
+                    continue;
+                  }
+                  picked.push(item);
+                  if (picked.length >= batchCount) break;
+                }
+                return picked;
+              })();
               if (code === 'en' && hasViInRun && sourceBatch.length === 0 && viDraftCount < count) break;
               setProgress(
                 sourceBatch.length > 0
@@ -992,7 +1004,10 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
               const serializedDrafts = JSON.stringify(drafts.map(({ question, options, correctIndex, explanation }) => ({ question, options, correctIndex, explanation })), null, 2);
               const receivedQuotes = received.map(question => question.evidenceQuote).filter(Boolean);
               if (code === 'en') {
-                receivedQuotes.forEach(q => usedEnQuotes.add(q.trim().toLowerCase()));
+                receivedQuotes.forEach(q => {
+                  const key = q.trim().toLowerCase();
+                  usedEnQuoteCounts.set(key, (usedEnQuoteCounts.get(key) || 0) + 1);
+                });
               }
               setOutputs(previous => ({ ...previous, [code]: serializedDrafts }));
               setTitles(previous => ({ ...previous, [code]: `Câu hỏi về ${artifact.name}` }));
