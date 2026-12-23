@@ -1178,7 +1178,7 @@ export default function TourManager() {
                                   }
                                 }}
                               >
-                                <Send size={13} /> {isTourBusy ? 'Đang xử lý…' : 'Gửi duyệt'}
+                                <Send size={13} /> {isTourBusy ? 'Đang xử lý…' : `Gửi duyệt (v${draftVersion.versionNo})`}
                               </button>
                             )}
                             {canAuthorTour && !isArchivedTour && draftVersion && (tour.versions || []).length > 1 && (
@@ -2637,7 +2637,7 @@ export default function TourManager() {
                                         setVersionModalTour(null);
                                       }}
                                     >
-                                      <Send size={12} /> Gửi duyệt
+                                      <Send size={12} /> Gửi duyệt v{v.versionNo}
                                     </button>
                                   )}
                                   {v.status === 'approved' && canGovernPublished && (
