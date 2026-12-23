@@ -52,7 +52,9 @@ export default function TourManager() {
     } catch (_) { }
     return 'public';
   });
+  const [versionFilter, setVersionFilter] = useState(null); // null | 'draft' | 'submitted' | 'scheduled' | 'rejected'
   const setTourFilter = (next) => {
+    setVersionFilter(null);
     setTourFilterState(next);
     try { sessionStorage.setItem('smgs_tour_filter', next); } catch (_) { }
   };
@@ -428,7 +430,10 @@ export default function TourManager() {
               className="form-select"
               aria-label="Chọn bảo tàng quản lý tuyến"
               value={currentMuseum?.id || ''}
-              onChange={(e) => setSelectedMuseumId(Number(e.target.value))}
+              onChange={(e) => {
+                setVersionFilter(null);
+                setSelectedMuseumId(Number(e.target.value));
+              }}
               style={{ minWidth: '250px', maxWidth: '320px' }}
             >
               <option value="" disabled>Chọn bảo tàng</option>
@@ -488,13 +493,13 @@ export default function TourManager() {
         ];
 
         const versionStats = [
-          { label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', dot: '#64748B', color: '#334155' },
-          { label: 'Chờ phê duyệt', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', dot: '#D97706', color: '#B45309' },
-          { label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', dot: '#2563EB', color: '#1D4ED8' },
-          { label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', dot: '#DC2626', color: '#991B1B' }
+          { filterKey: 'draft', label: 'Bản nháp', value: statusSummary.draftCount ?? 0, unit: 'phiên bản', dot: '#64748B', color: '#334155' },
+          { filterKey: 'submitted', label: 'Chờ phê duyệt', value: statusSummary.submittedCount ?? 0, unit: 'phiên bản', dot: '#D97706', color: '#B45309' },
+          { filterKey: 'scheduled', label: 'Hẹn giờ công bố', value: statusSummary.scheduledApprovalCount ?? 0, unit: 'phiên bản', dot: '#2563EB', color: '#1D4ED8' },
+          { filterKey: 'rejected', label: 'Bị từ chối', value: statusSummary.rejectedCount ?? 0, unit: 'phiên bản', dot: '#DC2626', color: '#991B1B' }
         ];
 
-        const renderKpiGroup = (groupTitle, items, flexRule) => (
+        const renderKpiGroup = (groupTitle, items, flexRule, interactive = false) => (
           <div
             style={{
               flex: flexRule,
@@ -517,10 +522,19 @@ export default function TourManager() {
                 fontWeight: '800',
                 letterSpacing: '0.07em',
                 textTransform: 'uppercase',
-                color: '#7A6860'
+                color: '#7A6860',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px'
               }}
             >
-              {groupTitle}
+              <span>{groupTitle}</span>
+              {interactive && (
+                <span style={{ fontSize: '0.63rem', fontWeight: '600', textTransform: 'none', letterSpacing: 0, color: '#9A887E' }}>
+                  Bấm để lọc nhanh
+                </span>
+              )}
             </div>
             <div
               style={{
@@ -528,45 +542,72 @@ export default function TourManager() {
                 gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`
               }}
             >
-              {items.map((stat, idx) => (
-                <div
-                  key={stat.label}
-                  style={{
-                    padding: '12px 11px',
-                    borderRight: idx < items.length - 1 ? '1px solid #F1E9E2' : 'none',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: '6px',
-                    minWidth: 0
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: stat.dot, flexShrink: 0 }} />
-                    <span
-                      style={{
-                        fontSize: '0.66rem',
-                        fontWeight: '700',
-                        color: '#6B564D',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.015em',
-                        lineHeight: 1.3
-                      }}
-                      title={stat.label}
+              {items.map((stat, idx) => {
+                const isSelected = interactive && stat.filterKey && versionFilter === stat.filterKey;
+                const cellStyle = {
+                  padding: '12px 11px',
+                  borderRight: idx < items.length - 1 ? '1px solid #F1E9E2' : 'none',
+                  borderTop: 'none',
+                  borderBottom: 'none',
+                  borderLeft: 'none',
+                  background: isSelected ? '#FDF6F0' : 'transparent',
+                  boxShadow: isSelected ? 'inset 0 -2.5px 0 #6F221F' : 'none',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '6px',
+                  minWidth: 0,
+                  textAlign: 'left',
+                  cursor: interactive ? 'pointer' : 'default',
+                  transition: 'background 0.15s ease'
+                };
+                const cellContent = (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: stat.dot, flexShrink: 0 }} />
+                      <span
+                        style={{
+                          fontSize: '0.66rem',
+                          fontWeight: '700',
+                          color: isSelected ? '#6F221F' : '#6B564D',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.015em',
+                          lineHeight: 1.3
+                        }}
+                        title={stat.label}
+                      >
+                        {stat.label}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
+                        {stat.value}
+                      </span>
+                      <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
+                        {stat.unit}
+                      </span>
+                    </div>
+                  </>
+                );
+                if (interactive && stat.filterKey) {
+                  return (
+                    <button
+                      key={stat.label}
+                      type="button"
+                      onClick={() => setVersionFilter(prev => (prev === stat.filterKey ? null : stat.filterKey))}
+                      title={isSelected ? `Bấm để bỏ lọc ${stat.label}` : `Lọc các tuyến đang có phiên bản ${stat.label.toLowerCase()}`}
+                      style={cellStyle}
                     >
-                      {stat.label}
-                    </span>
+                      {cellContent}
+                    </button>
+                  );
+                }
+                return (
+                  <div key={stat.label} style={cellStyle}>
+                    {cellContent}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '1.4rem', fontWeight: '800', color: stat.color, lineHeight: 1.1 }}>
-                      {stat.value}
-                    </span>
-                    <span style={{ fontSize: '0.75rem', fontWeight: '500', color: '#7A6860' }}>
-                      {stat.unit}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         );
@@ -580,8 +621,8 @@ export default function TourManager() {
               marginBottom: '20px'
             }}
           >
-            {renderKpiGroup('Tổng quan tuyến tham quan', tourAndVisitorStats, '3.7 1 420px')}
-            {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats, '4.3 1 470px')}
+            {renderKpiGroup('Tổng quan tuyến tham quan', tourAndVisitorStats, '3.7 1 420px', false)}
+            {renderKpiGroup('Tiến độ kiểm duyệt phiên bản', versionStats, '4.3 1 470px', true)}
           </div>
         );
       })()}
@@ -616,19 +657,40 @@ export default function TourManager() {
         const isTourPublic = t => !isTourArchived(t) && !isTourPaused(t) && hasLiveVersion(t);
         const isTourUnpublished = t => !isTourArchived(t) && !isTourPaused(t) && !hasLiveVersion(t);
 
+        const matchesVersionFilter = t => {
+          if (!versionFilter || isTourArchived(t)) return false;
+          const vers = t.versions || [];
+          if (versionFilter === 'draft') return vers.some(v => v.status === 'draft');
+          if (versionFilter === 'submitted') return vers.some(v => v.status === 'submitted');
+          if (versionFilter === 'scheduled') {
+            return vers.some(v => v.status === 'approved' && v.publicAt && new Date(v.publicAt).getTime() > nowMs);
+          }
+          if (versionFilter === 'rejected') return vers.some(v => v.status === 'rejected');
+          return false;
+        };
+
         const publicCount = museumTours.filter(isTourPublic).length;
         const unpublishedCount = museumTours.filter(isTourUnpublished).length;
         const pausedCount = museumTours.filter(isTourPaused).length;
         const archivedCount = museumTours.filter(isTourArchived).length;
-        const visibleTours = tourFilter === 'public'
-          ? museumTours.filter(isTourPublic)
-          : tourFilter === 'unpublished'
-            ? museumTours.filter(isTourUnpublished)
-            : tourFilter === 'paused'
-              ? museumTours.filter(isTourPaused)
-              : tourFilter === 'archived'
-                ? museumTours.filter(isTourArchived)
-                : museumTours;
+        const visibleTours = versionFilter
+          ? museumTours.filter(matchesVersionFilter)
+          : (tourFilter === 'public'
+            ? museumTours.filter(isTourPublic)
+            : tourFilter === 'unpublished'
+              ? museumTours.filter(isTourUnpublished)
+              : tourFilter === 'paused'
+                ? museumTours.filter(isTourPaused)
+                : tourFilter === 'archived'
+                  ? museumTours.filter(isTourArchived)
+                  : museumTours);
+
+        const versionFilterLabels = {
+          draft: 'Bản nháp',
+          submitted: 'Chờ phê duyệt',
+          scheduled: 'Hẹn giờ công bố',
+          rejected: 'Bị từ chối'
+        };
 
         return (
           <>
@@ -641,7 +703,7 @@ export default function TourManager() {
                   { key: 'archived', label: `Đã lưu trữ (${archivedCount})` },
                   { key: 'all', label: `Tất cả (${museumTours.length})` }
                 ].map(tab => {
-                  const selected = tourFilter === tab.key;
+                  const selected = !versionFilter && tourFilter === tab.key;
                   return (
                     <button
                       key={tab.key}
@@ -663,26 +725,52 @@ export default function TourManager() {
                   );
                 })}
               </div>
-              <p style={{ margin: '8px 2px 0', fontSize: '0.78rem', color: '#7A6860', lineHeight: 1.45 }}>
-                {{
-                  public: 'Các tuyến đang mở và hiển thị cho khách tham quan.',
-                  unpublished: 'Các tuyến chưa có phiên bản công khai (đang là bản nháp, chờ phê duyệt, bị từ chối hoặc đã bị thu hồi).',
-                  paused: 'Các tuyến tạm dừng nhận khách mới (do bảo tàng tạm ngưng hoặc có hiện vật bảo trì); khách đang đi vẫn tiếp tục đến hết hành trình.',
-                  archived: 'Các tuyến đã đóng và ẩn khỏi ứng dụng khách, vẫn giữ nguyên lịch sử tham quan và số liệu thống kê để đối chiếu (có thể khôi phục khi cần).',
-                  all: 'Toàn bộ các tuyến tham quan thuộc bảo tàng ở mọi trạng thái vận hành.'
-                }[tourFilter]}
-              </p>
+              {versionFilter ? (
+                <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.78rem', color: '#5C4A42' }}>
+                  <span>
+                    Đang lọc các tuyến có phiên bản <strong style={{ color: '#6F221F' }}>{versionFilterLabels[versionFilter]}</strong> ({visibleTours.length} tuyến).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setVersionFilter(null)}
+                    style={{
+                      padding: '2px 9px',
+                      borderRadius: '999px',
+                      border: '1px solid #E5D8D0',
+                      background: '#FFFFFF',
+                      color: '#6F221F',
+                      fontSize: '0.73rem',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Bỏ lọc ×
+                  </button>
+                </div>
+              ) : (
+                <p style={{ margin: '8px 2px 0', fontSize: '0.78rem', color: '#7A6860', lineHeight: 1.45 }}>
+                  {{
+                    public: 'Các tuyến đang mở và hiển thị cho khách tham quan.',
+                    unpublished: 'Các tuyến chưa có phiên bản công khai nào (mới tạo bản nháp, chờ duyệt lần đầu, bị từ chối hoặc đã thu hồi toàn bộ).',
+                    paused: 'Các tuyến tạm dừng nhận khách mới (do bảo tàng tạm ngưng hoặc có hiện vật bảo trì); khách đang đi vẫn tiếp tục đến hết hành trình.',
+                    archived: 'Các tuyến đã đóng và ẩn khỏi ứng dụng khách, vẫn giữ nguyên lịch sử tham quan và số liệu thống kê để đối chiếu (có thể khôi phục khi cần).',
+                    all: 'Toàn bộ các tuyến tham quan thuộc bảo tàng ở mọi trạng thái vận hành.'
+                  }[tourFilter]}
+                </p>
+              )}
             </div>
 
             {visibleTours.length === 0 ? (
               <div className="card" style={{ padding: '32px 20px', textAlign: 'center', color: 'var(--color-charcoal-500)', fontSize: '0.86rem' }}>
-                {{
-                  public: 'Hiện chưa có tuyến tham quan nào đang công khai.',
-                  unpublished: 'Hiện không có tuyến nào đang ở trạng thái chưa công bố.',
-                  paused: 'Hiện không có tuyến nào đang tạm ngưng.',
-                  archived: 'Chưa có tuyến tham quan nào được lưu trữ.',
-                  all: 'Bảo tàng chưa có tuyến tham quan nào.'
-                }[tourFilter] || 'Không có tuyến tham quan nào trong mục này.'}
+                {versionFilter
+                  ? `Hiện không có tuyến nào đang có phiên bản ở trạng thái "${versionFilterLabels[versionFilter]}".`
+                  : ({
+                    public: 'Hiện chưa có tuyến tham quan nào đang công khai.',
+                    unpublished: 'Hiện không có tuyến nào đang ở trạng thái chưa công bố.',
+                    paused: 'Hiện không có tuyến nào đang tạm ngưng.',
+                    archived: 'Chưa có tuyến tham quan nào được lưu trữ.',
+                    all: 'Bảo tàng chưa có tuyến tham quan nào.'
+                  }[tourFilter] || 'Không có tuyến tham quan nào trong mục này.')}
               </div>
             ) : (
               <div className="business-grid">
@@ -714,7 +802,31 @@ export default function TourManager() {
                   const unavailableStops = tour.unavailableStopCount || 0;
                   const hasMaintenancePause = !!liveApprovedVersion && unavailableStops > 0;
                   const hasDraftMaintenanceWarning = !liveApprovedVersion && unavailableStops > 0;
-                  const topicText = getTourTopicNames(tour).join(' • ') || 'Tuyến tổng quát';
+                  // Prioritize the live public version's content on the card when the tour is already published,
+                  // so card title/duration/stops always match its primary operational badge.
+                  const displayVersion = liveApprovedVersion || draftVersion || submittedVersion || scheduledApprovedVersion || latestVersion || null;
+                  const displayTitle = displayVersion?.title || tour.title;
+                  const displayDescription = displayVersion?.description ?? (tour.description || '');
+                  const displayMinutes = displayVersion?.estimatedMinutes ?? tour.estimatedMinutes;
+                  const displayDuration = displayMinutes ? `${displayMinutes} phút` : tour.duration;
+                  const displayArtifactIds = displayVersion?.items?.length
+                    ? displayVersion.items.slice().sort((a, b) => a.orderNo - b.orderNo).map(i => i.artifactId)
+                    : (tour.artifacts || []);
+                  const displayStopsCount = displayArtifactIds.length;
+                  const topicText = getTourTopicNames({ ...tour, artifacts: displayArtifactIds }).join(' • ') || 'Tuyến tổng quát';
+
+                  const secondaryWorkTag = liveApprovedVersion
+                    ? (draftVersion
+                      ? { text: `+ Bản nháp v${draftVersion.versionNo}`, bg: '#F1F5F9', color: '#334155', border: '#CBD5E1' }
+                      : submittedVersion
+                        ? { text: `+ Chờ duyệt v${submittedVersion.versionNo}`, bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' }
+                        : scheduledApprovedVersion
+                          ? { text: `+ Hẹn công bố v${scheduledApprovedVersion.versionNo}`, bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' }
+                          : latestRejectedVersion
+                            ? { text: `v${latestRejectedVersion.versionNo} bị từ chối`, bg: '#FEF2F2', color: '#B91C1C', border: '#FECACA' }
+                            : null)
+                    : null;
+
                   return (
                     <div key={tour.id} className="card business-card" style={{ display: 'flex', flexDirection: 'column' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', gap: '12px' }}>
@@ -747,6 +859,10 @@ export default function TourManager() {
                             <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>
                               Tạm ngưng{liveApprovedVersion ? ` (v${liveApprovedVersion.versionNo})` : ''}
                             </span>
+                          ) : liveApprovedVersion ? (
+                            <span className="badge-status badge-published" style={{ whiteSpace: 'nowrap' }}>
+                              Đang công khai (v{liveApprovedVersion.versionNo})
+                            </span>
                           ) : draftVersion ? (
                             <span className="badge-status badge-draft" style={{ whiteSpace: 'nowrap' }}>
                               Bản nháp (v{draftVersion.versionNo})
@@ -755,7 +871,7 @@ export default function TourManager() {
                             <span className="badge-status badge-gold" style={{ whiteSpace: 'nowrap' }}>
                               Chờ duyệt (v{submittedVersion.versionNo})
                             </span>
-                          ) : latestRejectedVersion && !approvedVersion ? (
+                          ) : latestRejectedVersion ? (
                             <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEE2E2', color: '#B91C1C', border: '1px solid #FCA5A5' }}>
                               Bị từ chối (v{latestRejectedVersion.versionNo})
                             </span>
@@ -763,23 +879,27 @@ export default function TourManager() {
                             <span className="badge-status" style={{ whiteSpace: 'nowrap', background: '#FEF2F2', color: '#991B1B', border: '1px solid #FCA5A5' }}>
                               Đã thu hồi (v{latestWithdrawnVersion.versionNo})
                             </span>
-                          ) : !liveApprovedVersion && scheduledApprovedVersion ? (
+                          ) : scheduledApprovedVersion ? (
                             <span className="badge-status badge-gold" style={{ whiteSpace: 'nowrap' }}>
                               Hẹn giờ công bố (v{scheduledApprovedVersion.versionNo})
                             </span>
                           ) : (
-                            <span className={`badge-status ${(tour.status === 'published' || liveApprovedVersion) ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
-                              {(tour.status === 'published' || liveApprovedVersion) ? `Đang công khai${liveApprovedVersion ? ` (v${liveApprovedVersion.versionNo})` : ''}` : 'Bản nháp'}
+                            <span className={`badge-status ${tour.status === 'published' ? 'badge-published' : 'badge-draft'}`} style={{ whiteSpace: 'nowrap' }}>
+                              {tour.status === 'published' ? 'Đang công khai' : 'Bản nháp'}
                             </span>
                           )}
-                          {(isArchivedTour || isManualPaused || hasMaintenancePause) && draftVersion && (
-                            <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#475569', whiteSpace: 'nowrap' }}>
-                              Có bản nháp: v{draftVersion.versionNo}
-                            </span>
-                          )}
-                          {!isArchivedTour && !isManualPaused && !hasMaintenancePause && (draftVersion || hasSubmittedVersion || latestRejectedVersion) && liveApprovedVersion && (
-                            <span style={{ fontSize: '0.7rem', color: 'var(--color-charcoal-500)', whiteSpace: 'nowrap' }}>
-                              Đang công khai: v{liveApprovedVersion.versionNo}
+                          {secondaryWorkTag && (
+                            <span style={{
+                              fontSize: '0.68rem',
+                              fontWeight: '700',
+                              padding: '1px 7px',
+                              borderRadius: '999px',
+                              background: secondaryWorkTag.bg,
+                              color: secondaryWorkTag.color,
+                              border: `1px solid ${secondaryWorkTag.border}`,
+                              whiteSpace: 'nowrap'
+                            }}>
+                              {secondaryWorkTag.text}
                             </span>
                           )}
                         </div>
@@ -787,7 +907,7 @@ export default function TourManager() {
 
                       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
                         <h3 style={{ fontSize: '1.125rem', fontWeight: '700', marginBottom: '8px', color: 'var(--color-charcoal-900)' }}>
-                          {tour.title}
+                          {displayTitle}
                         </h3>
 
                         {isArchivedTour && (
@@ -861,7 +981,7 @@ export default function TourManager() {
                         )}
 
                         <p
-                          title={tour.description || undefined}
+                          title={displayDescription || undefined}
                           style={{
                           fontSize: '0.8125rem',
                           color: 'var(--color-charcoal-600)',
@@ -873,18 +993,18 @@ export default function TourManager() {
                           WebkitBoxOrient: 'vertical',
                           overflow: 'hidden'
                         }}>
-                          {tour.description}
+                          {displayDescription}
                         </p>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.8125rem', color: 'var(--color-charcoal-700)', background: '#F8F5EE', padding: '12px 14px', borderRadius: '8px', marginBottom: '16px' }}>
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <Clock size={14} color="var(--color-burgundy-700)" style={{ flexShrink: 0 }} />
-                              <span>{tour.duration}</span>
+                              <span>{displayDuration}</span>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <Layers size={14} color="var(--color-burgundy-700)" style={{ flexShrink: 0 }} />
-                              <span>{tour.stopsCount} trạm dừng</span>
+                              <span>{displayStopsCount} trạm dừng</span>
                             </div>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1021,7 +1141,9 @@ export default function TourManager() {
                                   ? 'Hiệu đính lại'
                                   : (hasSubmittedVersion && !draftVersion
                                     ? 'Đang chờ duyệt'
-                                    : (draftVersion ? 'Chỉnh sửa' : 'Tạo bản mới'))}
+                                    : (draftVersion
+                                      ? (liveApprovedVersion ? `Sửa nháp v${draftVersion.versionNo}` : 'Chỉnh sửa')
+                                      : 'Tạo bản mới'))}
                               </button>
                             )}
                             <button
