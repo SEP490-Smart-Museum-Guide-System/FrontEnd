@@ -147,6 +147,13 @@ function DataProvider({ children, session, login, endSession }) {
       if (currentRole === 'museumStaff') {
         const assigned = await backend('me/museums', options);
         rows = rows.filter(m => assigned.some(a => a.id === m.id));
+      } else if (currentRole === 'curator') {
+        try {
+          const assigned = await backend('me/museums', options);
+          rows = rows.filter(m => assigned.some(a => a.id === m.id));
+        } catch (e) {
+          if (e?.status !== 403) throw e;
+        }
       }
       return rows;
     }, rows => {

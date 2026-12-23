@@ -41,10 +41,59 @@ export default function QuestionBank({ imported, onOpenAI }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [savedDrafts, setSavedDrafts] = useState([]);
   const [batchBusy, setBatchBusy] = useState(false);
+  const [hasPickedArtifact, setHasPickedArtifact] = useState(Boolean(imported?.artifactId));
+  const [summaryReloadTick, setSummaryReloadTick] = useState(0);
+
+  const canReview = ['administrator', 'curator'].includes(currentRole);
+  const canGenerate = ['administrator', 'museumStaff'].includes(currentRole);
+  const isCuratorOnly = currentRole === 'curator';
+
+  const museumQuestionSummary = useData(
+    `qb-museum-summary:${currentMuseum?.id || 0}:${scoped.map(a => a.id).join(',')}:${summaryReloadTick}`,
+    async signal => {
+      if (!isCuratorOnly || !scoped.length) return { byArtifact: {}, totals: null };
+      const entries = await Promise.all(
+        scoped.map(async a => {
+          const [qs, qzs] = await Promise.all([
+            allPages(`question-bank/questions?artifactId=${a.id}`, { signal, pagedArray: true }).catch(() => []),
+            backend(`question-bank/quizzes?artifactId=${a.id}`, { signal }).catch(() => [])
+          ]);
+          const qSummary = summarizeQuestionCounts(qs);
+          const publishedQuizzes = (qzs || []).filter(qz => qz.status === 'published').length;
+          const draftQuizzes = (qzs || []).length - publishedQuizzes;
+          return [String(a.id), { ...qSummary, publishedQuizzes, draftQuizzes }];
+        })
+      );
+      const byArtifact = Object.fromEntries(entries);
+      const totals = entries.reduce(
+        (acc, [, s]) => ({
+          draft: acc.draft + s.draft,
+          rejected: acc.rejected + s.rejected,
+          approved: acc.approved + s.approved,
+          publishedQuizzes: acc.publishedQuizzes + s.publishedQuizzes,
+          draftQuizzes: acc.draftQuizzes + s.draftQuizzes
+        }),
+        { draft: 0, rejected: 0, approved: 0, publishedQuizzes: 0, draftQuizzes: 0 }
+      );
+      return { byArtifact, totals };
+    },
+    { byArtifact: {}, totals: null }
+  );
+
+  const summaryByArtifact = museumQuestionSummary.data?.byArtifact || {};
+  const museumTotals = museumQuestionSummary.data?.totals || null;
+  const firstPendingCuratorArtifact = isCuratorOnly
+    ? scoped.find(a => {
+        const s = summaryByArtifact[String(a.id)];
+        return s && (s.draft > 0 || s.draftQuizzes > 0);
+      })
+    : null;
 
   const selected = scoped.some(a => String(a.id) === artifactId)
     ? artifactId
-    : (scoped[0] ? String(scoped[0].id) : '');
+    : (!hasPickedArtifact && firstPendingCuratorArtifact)
+      ? String(firstPendingCuratorArtifact.id)
+      : (scoped[0] ? String(scoped[0].id) : '');
 
   const data = useData(
     `questions:${selected}`,
@@ -57,11 +106,13 @@ export default function QuestionBank({ imported, onOpenAI }) {
     [[], []]
   );
 
+  const reloadQuestionWorkspace = () => {
+    data.reload();
+    if (isCuratorOnly) setSummaryReloadTick(t => t + 1);
+  };
+
   const [modal, setModal] = useState(null);
   const action = useAction('Đã lưu thay đổi vào ngân hàng câu hỏi.');
-  const canReview = ['administrator', 'curator'].includes(currentRole);
-  const canGenerate = ['administrator', 'museumStaff'].includes(currentRole);
-  const isCuratorOnly = currentRole === 'curator';
 
   const allQuestions = data.data[0] || EMPTY_LIST;
   const allQuizzes = data.data[1] || EMPTY_LIST;
@@ -140,6 +191,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
         });
       }
       data.reload();
+      if (isCuratorOnly) setSummaryReloadTick(t => t + 1);
     } catch (err) {
       alertAppDialog(err.message || 'Lỗi khi duyệt câu hỏi hàng loạt.', { title: 'Không thể duyệt câu hỏi' });
     } finally {
@@ -149,9 +201,20 @@ export default function QuestionBank({ imported, onOpenAI }) {
 
   return (
     <div className="qb-page">
-      <PageTitle description="Chuẩn bị câu hỏi, theo dõi nhận xét thẩm định của Giám tuyển, sửa các câu bị từ chối và xuất bản bộ câu hỏi cho khách tham quan.">
-        Ngân hàng câu hỏi
+      <PageTitle description={isCuratorOnly
+        ? 'Kiểm tra nội dung, đáp án, giải thích của từng câu hỏi chờ duyệt và xuất bản bộ câu hỏi cho khách tham quan.'
+        : 'Chuẩn bị câu hỏi, theo dõi nhận xét thẩm định của Giám tuyển, sửa các câu bị từ chối và xuất bản bộ câu hỏi cho khách tham quan.'}>
+        {isCuratorOnly ? 'Thẩm định câu hỏi & quiz' : 'Ngân hàng câu hỏi'}
       </PageTitle>
+
+      {isCuratorOnly && museumTotals && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <span className="qb-count-pill">Toàn bảo tàng: {museumTotals.draft} câu hỏi chờ thẩm định</span>
+          <span className="qb-count-pill">{museumTotals.approved} câu đã phê duyệt</span>
+          <span className="qb-count-pill">{museumTotals.publishedQuizzes} bộ quiz đã xuất bản</span>
+          {museumTotals.draftQuizzes > 0 && <span className="qb-count-pill">{museumTotals.draftQuizzes} bộ quiz chờ xuất bản</span>}
+        </div>
+      )}
 
       {currentRole === 'administrator' && (
         <div style={{ marginBottom: 14, maxWidth: 360 }}>
@@ -169,6 +232,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
             aria-label="Hiện vật"
             value={selected}
             onChange={e => {
+              setHasPickedArtifact(true);
               setArtifactId(e.target.value);
               setStatusFilter('all');
               setLanguageFilter('all');
@@ -177,13 +241,26 @@ export default function QuestionBank({ imported, onOpenAI }) {
             }}
           >
             {!scoped.length && <option value="">-- Chưa có hiện vật --</option>}
-            {scoped.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {scoped.map(a => {
+              const s = summaryByArtifact[String(a.id)];
+              const hints = isCuratorOnly && s
+                ? [
+                    s.draft > 0 ? `${s.draft} chờ duyệt` : '',
+                    s.draftQuizzes > 0 ? `${s.draftQuizzes} quiz chờ xuất bản` : ''
+                  ].filter(Boolean)
+                : [];
+              return (
+                <option key={a.id} value={a.id}>
+                  {hints.length ? `${a.name} (${hints.join(' · ')})` : a.name}
+                </option>
+              );
+            })}
           </select>
-          <button type="button" className="btn btn-secondary" onClick={data.reload}>
+          <button type="button" className="btn btn-secondary" onClick={reloadQuestionWorkspace}>
             <RefreshCw size={14} /> Tải lại
           </button>
         </div>
-        {selected && (
+        {selected && !isCuratorOnly && (
           <div className="qb-top-actions">
             {canGenerate && onOpenAI && (
               <button type="button" className="btn btn-gold" onClick={() => onOpenAI(scoped.find(a => String(a.id) === selected))}>
@@ -362,7 +439,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
                           </span>
                         </div>
                         <div className="qb-card-actions">
-                          {!isApproved && (
+                          {!isCuratorOnly && !isApproved && (
                             <button
                               type="button"
                               className={`btn btn-sm ${isRejected ? 'qb-btn-danger' : 'btn-secondary'}`}
@@ -474,10 +551,12 @@ export default function QuestionBank({ imported, onOpenAI }) {
                       <div className="qb-quiz-empty">
                         <p>
                           {approvedLangCount > 0
-                            ? `Hiện có ${approvedLangCount} câu ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt sẵn sàng ghép bộ.`
+                            ? (isCuratorOnly
+                                ? `Hiện có ${approvedLangCount} câu ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt, đang chờ Nhân viên ghép bộ.`
+                                : `Hiện có ${approvedLangCount} câu ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt sẵn sàng ghép bộ.`)
                             : `Chưa có câu hỏi ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} đã duyệt cho bộ này.`}
                         </p>
-                        {selected && (
+                        {selected && !isCuratorOnly && (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -510,7 +589,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
                                   disabled={action.busy}
                                   onClick={async () => {
                                     if (await confirmAppDialog(`Xuất bản bộ câu hỏi ${isEn ? 'Tiếng Anh' : 'Tiếng Việt'} này cho khách?`, { title: 'Xác nhận xuất bản', confirmText: 'Xuất bản' })) {
-                                      action.run(() => backend(`question-bank/quizzes/${q.id}/publish`, { method: 'POST' }), data.reload);
+                                      action.run(() => backend(`question-bank/quizzes/${q.id}/publish`, { method: 'POST' }), reloadQuestionWorkspace);
                                     }
                                   }}
                                 >
@@ -520,7 +599,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
                             </article>
                           );
                         })}
-                        {selected && (
+                        {selected && !isCuratorOnly && (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -550,7 +629,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
           onSaved={() => {
             if (modal.draftIndex != null) setSavedDrafts(p => [...p, modal.draftIndex]);
             setModal(null);
-            data.reload();
+            reloadQuestionWorkspace();
           }}
         />
       )}

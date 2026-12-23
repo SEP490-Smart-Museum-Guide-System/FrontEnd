@@ -224,11 +224,21 @@ export default function IndoorMapManager() {
   return <section className="indoor-page map-workspace" onKeyDown={e => { if (e.key === 'Escape' && !outline) { setTool(''); setConnectFrom(null); } }}>
     <header className="workspace-heading">
       <h1>Bản đồ trong bảo tàng</h1>
-      <label className={useMapLayout ? 'map-museum-picker' : undefined}>{useMapLayout ? <>
-        <Landmark size={14} aria-hidden="true" />
-        <span>{museums.find(museum => String(museum.id) === String(museumId))?.name || 'Chọn bảo tàng'}</span>
-        <ChevronDown size={12} aria-hidden="true" />
-      </> : 'Bảo tàng'}<select disabled={busy} aria-label="Bảo tàng" value={museumId} onChange={async e => { if (await discard()) { setDirty(false); setStructure(null); setMap(null); setMaps([]); setFloorId(''); setBuildingId(''); setMode('new'); setWorkspace('editor'); setError(''); setBusy(!!e.target.value); setMuseumId(e.target.value); } }}><option value="">Chọn bảo tàng</option>{options(museums)}</select></label>
+      {useMapLayout && (currentRole === 'museumStaff' || museums.length === 1) ? (
+        <div
+          className="map-museum-picker is-static"
+          title={museums.find(museum => String(museum.id) === String(museumId))?.name || 'Bảo tàng được phân công'}
+        >
+          <Landmark size={14} aria-hidden="true" />
+          <span>{museums.find(museum => String(museum.id) === String(museumId))?.name || 'Chưa phân công bảo tàng'}</span>
+        </div>
+      ) : (
+        <label className={useMapLayout ? 'map-museum-picker' : undefined}>{useMapLayout ? <>
+          <Landmark size={14} aria-hidden="true" />
+          <span>{museums.find(museum => String(museum.id) === String(museumId))?.name || 'Chọn bảo tàng'}</span>
+          <ChevronDown size={12} aria-hidden="true" />
+        </> : 'Bảo tàng'}<select disabled={busy} aria-label="Bảo tàng" value={museumId} onChange={async e => { if (await discard()) { setDirty(false); setStructure(null); setMap(null); setMaps([]); setFloorId(''); setBuildingId(''); setMode('new'); setWorkspace('editor'); setError(''); setBusy(!!e.target.value); setMuseumId(e.target.value); } }}><option value="">Chọn bảo tàng</option>{options(museums)}</select></label>
+      )}
     </header>
     <fieldset disabled={busy}>
       <nav className="workspace-nav" aria-label="Công việc trên bản đồ">

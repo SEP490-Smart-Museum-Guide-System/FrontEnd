@@ -3,8 +3,8 @@ import { artifactReviewLabels, backend } from '../../services/backend';
 import { ErrorNotice, useData } from '../common/BusinessUI';
 import { useApp, formatCurationDate } from '../../context/AppContext';
 import {
-  FileText, ArrowRight, Building2, CheckSquare, ClipboardCheck, CreditCard,
-  Layers, MessageSquare, QrCode, ShieldCheck, Sparkles, Users
+  FileText, ArrowRight, Building2, CheckSquare, ClipboardCheck, Compass, CreditCard,
+  Layers, MessageSquare, ShieldCheck, Users
 } from 'lucide-react';
 
 const formatNumber = value => new Intl.NumberFormat('vi-VN').format(value ?? 0);
@@ -112,6 +112,82 @@ export default function RoleDashboard({ onNavigate }) {
     return combined.sort((a, b) => b.netRevenue - a.netRevenue);
   })();
 
+  const pendingStaffApprovals = d?.curationPipeline
+    ? (d.curationPipeline.pendingArtifactContentsCount ?? 0) + (d.curationPipeline.submittedTourVersionsCount ?? 0)
+    : museumQueue.filter(item => item.status === 'pending_review').length;
+  const rejectedStaffApprovals = d?.curationPipeline
+    ? (d.curationPipeline.rejectedArtifactContentsCount ?? 0) + (d.curationPipeline.rejectedTourVersionsCount ?? 0)
+    : museumQueue.filter(item => item.status === 'rejected').length;
+  const pendingStaffReviews = museumReviews.filter(item => item.status === 'pending_reply').length;
+  const staffWatchItems = [
+    {
+      title: 'Nội dung chờ duyệt',
+      subtitle: 'Thuyết minh, bản dịch và tuyến chờ Giám tuyển kiểm tra',
+      value: formatNumber(pendingStaffApprovals)
+    },
+    {
+      title: 'Nội dung cần chỉnh sửa',
+      subtitle: 'Nội dung bị từ chối cần cập nhật và gửi duyệt lại',
+      value: formatNumber(rejectedStaffApprovals)
+    },
+    {
+      title: 'Phản hồi chưa trả lời',
+      subtitle: 'Ý kiến của khách tham quan về bảo tàng',
+      value: formatNumber(pendingStaffReviews)
+    },
+    {
+      title: 'Sơ đồ tầng đã xuất bản',
+      subtitle: `${formatNumber(museumTours.length)} tuyến tham quan đang quản lý`,
+      value: formatNumber(d?.catalog?.publishedIndoorMapsCount ?? 0)
+    }
+  ];
+
+  const isDashboardLoading = dashboardState.busy && !d;
+  const curatorPublishedToursCount = d?.curationPipeline?.publishedToursCount ?? museumTours.filter(t => (t.operationalStatus || 'active') === 'active' && (t.versions || []).some(v => v.status === 'approved' && (!v.publicAt || new Date(v.publicAt).getTime() <= Date.now()))).length;
+  const curatorPendingContents = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.pendingArtifactContentsCount ?? museumQueue.filter(item => item.type !== 'new_tour' && item.status === 'pending_review').length);
+  const curatorPendingTours = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.submittedTourVersionsCount ?? museumQueue.filter(item => item.type === 'new_tour' && item.status === 'pending_review').length);
+  const curatorPendingQuestions = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.draftQuestionsCount ?? 0);
+  const curatorPublishedQuizzes = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.publishedQuizzesCount ?? 0);
+  const curatorPublishedContents = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.publishedArtifactContentsCount ?? 0);
+  const curatorTotalArtifacts = isDashboardLoading && !museumArtifacts.length ? '…' : formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length);
+  const curatorArtifactsWith3D = isDashboardLoading ? '…' : formatNumber(d?.catalog?.artifactsWith3DModel ?? 0);
+  const curatorWatchItems = [
+    {
+      title: 'Nội dung hiện vật chờ duyệt',
+      subtitle: `${curatorPublishedContents} bản nội dung đã phê duyệt`,
+      value: curatorPendingContents
+    },
+    {
+      title: 'Tuyến tham quan chờ duyệt',
+      subtitle: `${formatNumber(curatorPublishedToursCount)} tuyến đang công khai`,
+      value: curatorPendingTours
+    },
+    {
+      title: 'Câu hỏi chờ thẩm định',
+      subtitle: `${curatorPublishedQuizzes} bộ quiz đã xuất bản`,
+      value: curatorPendingQuestions
+    },
+    {
+      title: 'Hiện vật có mô hình 3D',
+      subtitle: `Trên tổng số ${curatorTotalArtifacts} hiện vật bảo tàng`,
+      value: curatorArtifactsWith3D
+    }
+  ];
+  const queuePriorityRank = { pending_review: 0, rejected: 1, draft: 2, published: 3, withdrawn: 4 };
+  const curatorPriorityRows = [...museumQueue]
+    .sort((a, b) => {
+      const rankDiff = (queuePriorityRank[a.status] ?? 9) - (queuePriorityRank[b.status] ?? 9);
+      if (rankDiff !== 0) return rankDiff;
+      return (Date.parse(b.submittedDate || '') || 0) - (Date.parse(a.submittedDate || '') || 0);
+    })
+    .slice(0, 5)
+    .map(item => ({
+      title: item.title,
+      subtitle: `${item.type === 'new_tour' ? `Tuyến tham quan · v${item.versionNo} · ${item.items?.length || 0} trạm` : item.targetArtifactName} · ${formatCurationDate(item.submittedDate)}`,
+      badge: item.status === 'pending_review' ? 'Chờ duyệt' : item.status === 'published' ? 'Đã duyệt' : item.status === 'draft' ? 'Bản nháp' : 'Từ chối',
+      status: item.status
+    }));
+
   const config = currentRole === 'administrator' ? {
     eyebrow: 'Quản trị toàn hệ thống',
     title: 'Tổng quan hệ thống',
@@ -174,75 +250,47 @@ export default function RoleDashboard({ onNavigate }) {
   } : currentRole === 'curator' ? {
     eyebrow: `Giám tuyển · ${currentMuseum?.name || 'Bảo tàng'}`,
     title: 'Kiểm định nội dung di sản',
-    description: 'Thẩm định thông tin hiện vật, bản dịch, thuyết minh và quiz AI trước khi công bố cho Khách tham quan.',
+    description: 'Thẩm định thông tin hiện vật, bản dịch, thuyết minh, tuyến tham quan và câu hỏi trước khi công bố cho Khách tham quan.',
     primary: ['Mở hàng đợi thẩm định', 'curation_queue'],
     secondary: ['Tra cứu hiện vật', 'artifacts'],
     metrics: [
-      [ClipboardCheck, formatNumber(d?.curationPipeline?.pendingArtifactContentsCount ?? museumQueue.filter(item => item.status === 'pending_review').length), 'Nội dung chờ duyệt', `${d?.curationPipeline?.publishedArtifactContentsCount || 0} đã duyệt`, 'burgundy'],
-      [MessageSquare, formatNumber(d?.curationPipeline?.submittedTourVersionsCount ?? museumQueue.filter(item => item.type === 'new_tour' && item.status === 'pending_review').length), 'Tour chờ thẩm định', `${d?.curationPipeline?.approvedTourVersionsCount || 0} tour đã xuất bản`, 'gold'],
-      [CheckSquare, formatNumber(d?.curationPipeline?.publishedQuizzesCount ?? 0), 'Quiz đã xuất bản', `${d?.curationPipeline?.draftQuestionsCount || 0} câu hỏi nháp`, 'green'],
-      [Layers, formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length), 'Hiện vật bảo tàng', `${d?.catalog?.artifactsWith3DModel || 0} hiện vật có 3D`, 'blue']
+      [ClipboardCheck, curatorPendingContents, 'Nội dung chờ duyệt', '', 'burgundy'],
+      [Compass, curatorPendingTours, 'Tuyến chờ duyệt', '', 'gold'],
+      [CheckSquare, curatorPendingQuestions, 'Câu hỏi chờ duyệt', '', 'green'],
+      [Layers, curatorTotalArtifacts, 'Hiện vật bảo tàng', '', 'blue']
     ],
     listTitle: 'Nội dung ưu tiên',
     listAction: ['Mở hàng đợi', 'curation_queue'],
-    rows: museumQueue.slice(0, 5).map(item => ({
-      title: item.title,
-      subtitle: `${item.type === 'new_tour' ? `Tuyến tham quan · v${item.versionNo} · ${item.items?.length || 0} trạm` : item.targetArtifactName} · ${formatCurationDate(item.submittedDate)}`,
-      badge: item.status === 'pending_review' ? 'Chờ thẩm định' : item.status === 'published' ? 'Đã xuất bản' : item.status === 'draft' ? 'Chờ hiệu đính' : 'Từ chối',
-      status: item.status
-    })),
-    asideTitle: 'Nguyên tắc thẩm định',
-    asideText: d?.feedback ? `Bảo tàng ghi nhận ${d.feedback.totalFeedbacks} đánh giá với điểm trung bình ${d.feedback.averageOverallRating}/5★. Chỉ phê duyệt nội dung có nguồn đáng tin cậy.` : 'Chỉ phê duyệt nội dung có nguồn đáng tin cậy, thuật ngữ đúng và phù hợp với nhóm khách tham quan.',
-    asideAction: ['Mở hàng đợi thẩm định', 'curation_queue']
+    rows: curatorPriorityRows,
+    asideTitle: 'Việc cần xử lý',
+    asideText: `Bảo tàng hiện có ${curatorPendingContents} nội dung và ${curatorPendingTours} tuyến chờ duyệt.`,
+    asideAction: ['Mở hàng đợi phê duyệt', 'curation_queue']
   } : {
     eyebrow: currentMuseum?.name || 'Bảo tàng',
     title: 'Bàn làm việc bảo tàng',
-    description: 'Quản lý nội dung, bản đồ, tour, kiểm duyệt AI và doanh thu của bảo tàng được phân công.',
+    description: 'Theo dõi hiện vật, lượt hành trình, nội dung chờ duyệt, phản hồi khách và doanh thu thực thu của bảo tàng.',
     primary: ['Quản lý hiện vật', 'artifacts'],
     secondary: ['Xưởng nội dung AI', 'ai_studio'],
     metrics: [
       [Layers, formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length), 'Hiện vật', '', 'burgundy'],
-      [QrCode, formatNumber(d?.visitsAndEngagement?.totalRecognitions ?? 0), 'Lượt nhận diện', '', 'green'],
-      [Sparkles, formatNumber(d?.visitsAndEngagement?.totalChatbotQuestions ?? 0), 'Câu hỏi AI tại chỗ', '', 'gold'],
+      [Compass, formatNumber(d?.visitsAndEngagement?.guidedVisits ?? 0), 'Lượt hành trình', '', 'green'],
+      [ClipboardCheck, formatNumber(pendingStaffApprovals), 'Nội dung chờ duyệt', '', 'gold'],
       [CreditCard, d?.commerce ? (d.commerce.revenueByCurrency?.length ? d.commerce.revenueByCurrency.map(r => `${formatNumber(r.netRevenue)} ${r.currency}`).join(' · ') : '0 VND') : fallbackRevenueText, 'Doanh thu thực thu', '', 'blue']
     ],
-    listTitle: d?.visitsAndEngagement?.topScannedArtifacts?.length ? 'Top hiện vật quét nhiều nhất' : 'Hiện vật đang quản lý',
+    listTitle: 'Hiện vật đang quản lý',
     listAction: ['Xem kho hiện vật', 'artifacts'],
-    rows: d?.visitsAndEngagement?.topScannedArtifacts?.length ? d.visitsAndEngagement.topScannedArtifacts.slice(0, 5).map(item => ({
-      title: item.artifactName,
-      subtitle: `Mã hiện vật #${item.artifactId}`,
-      badge: `${formatNumber(item.visitCount ?? item.visits)} lượt quét`,
-      status: 'approved'
-    })) : museumArtifacts.slice(0, 5).map(item => {
+    rows: museumArtifacts.slice(0, 5).map(item => {
       const status = artifactReviewStatus(item.id);
       return {
         title: item.name,
-        subtitle: `${item.galleryName} · ${item.code}`,
-        badge: artifactReviewLabels[status] ?? 'Chưa tải được trạng thái',
+        subtitle: [item.galleryName, item.code].filter(Boolean).join(' · ') || 'Chưa gắn phòng trưng bày',
+        badge: artifactReviewLabels[status] ?? 'Chưa gửi duyệt',
         status: status ?? 'draft'
       };
     }),
-    asideTitle: 'Tiếp tục công việc',
-    asideText: (() => {
-      if (!d) return `${museumTours.length} tour và ${museumReviews.length} phản hồi tại bảo tàng. Theo dõi phản hồi của Giám tuyển cho các nội dung đã đệ trình.`;
-      const ve = d.visitsAndEngagement || {};
-      const hasBreakdown = ve.curatedCompletedVisits !== undefined || ve.personalizedCompletedVisits !== undefined;
-      const curated = ve.curatedCompletedVisits || 0;
-      const personalized = ve.personalizedCompletedVisits || 0;
-      const total = ve.guidedVisits ?? ve.totalVisits ?? 0;
-      const completed = hasBreakdown ? curated + personalized : (ve.completedVisits || 0);
-      const ratePct = total > 0 ? Number(((completed / total) * 100).toFixed(1)) : 0;
-      const breakdownParts = [];
-      if (hasBreakdown && completed > 0) {
-        if (curated > 0) breakdownParts.push(`${curated} tuyến có sẵn`);
-        if (personalized > 0) breakdownParts.push(`${personalized} lộ trình AI`);
-      }
-      const detail = total > 0
-        ? ` (${completed}/${total} lượt hành trình${breakdownParts.length ? ` — ${breakdownParts.join(', ')}` : ''})`
-        : '';
-      return `Bảo tàng có ${d.catalog?.publishedIndoorMapsCount || 0} sơ đồ tầng đã xuất bản. Tỷ lệ khách hoàn tất hành trình đạt ${ratePct}%${detail}.`;
-    })(),
-    asideAction: ['Xem trạng thái đệ trình', 'submission_status']
+    asideTitle: 'Việc cần xử lý',
+    asideText: `Bảo tàng hiện có ${pendingStaffApprovals} nội dung chờ duyệt, ${pendingStaffReviews} phản hồi chưa trả lời và ${museumTours.length} tuyến tham quan.`,
+    asideAction: ['Xem trạng thái duyệt', 'submission_status']
   };
 
   return (
@@ -316,6 +364,20 @@ export default function RoleDashboard({ onNavigate }) {
                 ))}
               </div>
             ) : <p>{config.asideText}</p>
+          ) : ['museumStaff', 'curator'].includes(currentRole) ? (
+            <div className="role-dashboard-list" style={{ gap: '8px' }}>
+              {(currentRole === 'curator' ? curatorWatchItems : staffWatchItems).map(item => (
+                <div className="role-dashboard-row" key={item.title} style={{ padding: '12px 14px' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <strong>{item.title}</strong>
+                    <small>{item.subtitle}</small>
+                  </div>
+                  <strong style={{ color: 'var(--color-burgundy-700, #6b2d2f)', whiteSpace: 'nowrap', fontSize: '0.95rem' }}>
+                    {item.value}
+                  </strong>
+                </div>
+              ))}
+            </div>
           ) : <p>{config.asideText}</p>}
           <button type="button" className="btn btn-secondary" onClick={() => onNavigate(config.asideAction[1])}>
             {config.asideAction[0]} <ArrowRight size={16} />

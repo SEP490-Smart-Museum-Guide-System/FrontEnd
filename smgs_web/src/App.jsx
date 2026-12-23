@@ -54,7 +54,9 @@ export default function App() {
       case 'indoor_maps':
         return <IndoorMapManager />;
       case 'museums':
-        return <MuseumManager />;
+        return currentRole === 'administrator'
+          ? <MuseumManager />
+          : <RoleDashboard onNavigate={setActiveTab} />;
       case 'spaces':
         return <MuseumStructureTree />;
       case 'artifacts':

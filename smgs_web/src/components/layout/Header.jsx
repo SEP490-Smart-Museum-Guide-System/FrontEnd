@@ -401,19 +401,29 @@ export default function Header({ setSearchHost, accountHost }) {
       {/* TopBar Left: Scope & Museum Indicator */}
       {['museumStaff', 'curator'].includes(currentRole) && (
       <div className="topbar-left">
-        <label className="header-museum-picker">
-          <Landmark size={17} aria-hidden="true" />
-          <select
-            aria-label="Bảo tàng đang xem"
-            title={currentMuseum?.name || 'Chọn bảo tàng'}
-            value={selectedMuseumId ?? ''}
-            onChange={(e) => setSelectedMuseumId(Number(e.target.value))}
+        {currentRole === 'museumStaff' || museums.length <= 1 ? (
+          <div
+            className="header-museum-picker is-static"
+            title={currentMuseum?.name || 'Bảo tàng được phân công'}
           >
-            <option value="" disabled>Chọn bảo tàng</option>
-            {museums.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-          <ChevronDown size={15} aria-hidden="true" />
-        </label>
+            <Landmark size={17} aria-hidden="true" />
+            <span>{currentMuseum?.name || 'Chưa phân công bảo tàng'}</span>
+          </div>
+        ) : (
+          <label className="header-museum-picker">
+            <Landmark size={17} aria-hidden="true" />
+            <select
+              aria-label="Bảo tàng đang xem"
+              title={currentMuseum?.name || 'Chọn bảo tàng'}
+              value={selectedMuseumId ?? ''}
+              onChange={(e) => setSelectedMuseumId(Number(e.target.value))}
+            >
+              <option value="" disabled>Chọn bảo tàng</option>
+              {museums.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </label>
+        )}
       </div>
 
       )}
