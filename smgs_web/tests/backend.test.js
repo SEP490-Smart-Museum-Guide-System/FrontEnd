@@ -195,6 +195,7 @@ test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versi
   assert.equal(onlyLive.hasNonLiveActive, false);
   assert.equal(onlyLive.liveActiveCount, 2);
   assert.equal(onlyLive.cardNotice, '');
+  assert.deepEqual(onlyLive.cardBadges.map(b => `${b.tone}:${b.text}`), ['live:v3 · 2 khách']);
 
   // Teacher scenario: v3 is public (0 active), v1 still has 1 active visitor
   const oldOnly = summarizeTourActiveVersions([

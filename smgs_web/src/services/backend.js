@@ -144,6 +144,21 @@ export function summarizeTourActiveVersions(versions = [], liveVersionId = null,
 
   let cardNotice = '';
   const cardBadges = [];
+  if (liveActiveVersion && liveActiveCount > 0) {
+    const liveTone = liveLabel === 'tạm ngưng'
+      ? 'paused'
+      : (liveLabel === 'lưu trữ' ? 'archived' : 'live');
+    const liveText = liveLabel === 'công khai'
+      ? `v${liveActiveVersion.versionNo} · ${liveActiveCount} khách`
+      : `v${liveActiveVersion.versionNo} ${liveLabel} · ${liveActiveCount}`;
+    cardBadges.push({
+      key: `live-${liveActiveVersion.id}`,
+      versionId: liveActiveVersion.id,
+      text: liveText,
+      title: `v${liveActiveVersion.versionNo} (${liveRoleLabel}): ${liveActiveCount} khách`,
+      tone: liveTone
+    });
+  }
   if (hasNonLiveActive) {
     const allWithdrawn = withdrawnActiveCount === nonLiveActiveCount;
     const allSuperseded = withdrawnActiveCount === 0;
@@ -154,22 +169,6 @@ export function summarizeTourActiveVersions(versions = [], liveVersionId = null,
       if (allWithdrawn || allSuperseded) return `v${v.versionNo} (${v.activeVisitorCount})`;
       return `v${v.versionNo} ${v.status === 'withdrawn' ? 'thu hồi' : 'bản cũ'} (${v.activeVisitorCount})`;
     };
-
-    if (liveActiveVersion && liveActiveCount > 0) {
-      const liveTone = liveLabel === 'tạm ngưng'
-        ? 'paused'
-        : (liveLabel === 'lưu trữ' ? 'archived' : 'live');
-      const liveText = liveLabel === 'công khai'
-        ? `v${liveActiveVersion.versionNo} · ${liveActiveCount} khách`
-        : `v${liveActiveVersion.versionNo} ${liveLabel} · ${liveActiveCount}`;
-      cardBadges.push({
-        key: `live-${liveActiveVersion.id}`,
-        versionId: liveActiveVersion.id,
-        text: liveText,
-        title: `v${liveActiveVersion.versionNo} (${liveRoleLabel}): ${liveActiveCount} khách`,
-        tone: liveTone
-      });
-    }
 
     if (nonLiveActiveVersions.length <= 2) {
       nonLiveActiveVersions.forEach(v => {

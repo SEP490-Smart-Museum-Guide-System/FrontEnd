@@ -1030,9 +1030,6 @@ export default function TourManager() {
                               liveApprovedVersion?.id ?? null,
                               { liveLabel }
                             );
-                            const liveOnlySuffix = !activeSummary.hasNonLiveActive && activeSummary.liveActiveVersion
-                              ? ` (v${activeSummary.liveActiveVersion.versionNo})`
-                              : '';
                             return (
                               <>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -1055,14 +1052,14 @@ export default function TourManager() {
                                           cursor: 'pointer'
                                         }}
                                       >
-                                        {activeCount} khách đang đi{liveOnlySuffix}
+                                        {activeCount} khách đang đi
                                       </button>
                                     ) : (
                                       <span>0 khách đang đi</span>
                                     )}
                                   </span>
                                 </div>
-                                {activeSummary.hasNonLiveActive && activeSummary.cardBadges.length > 0 && (
+                                {activeSummary.cardBadges.length > 0 && (
                                   <div
                                     title={activeSummary.tooltip}
                                     style={{
@@ -1112,7 +1109,7 @@ export default function TourManager() {
                                     </div>
                                     <button
                                       type="button"
-                                      onClick={() => openVersionHistory(tour, activeSummary.nonLiveActiveVersions[0]?.id ?? null)}
+                                      onClick={() => openVersionHistory(tour, activeSummary.nonLiveActiveVersions[0]?.id ?? activeSummary.liveActiveVersion?.id ?? null)}
                                       style={{
                                         background: 'none',
                                         border: 'none',
