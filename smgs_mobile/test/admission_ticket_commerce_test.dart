@@ -30,14 +30,14 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Vé tham quan tiêu chuẩn'), findsOneWidget);
-        expect(find.text('40.000 VND'), findsOneWidget);
-        expect(find.text('/người'), findsOneWidget);
-        expect(find.text('Thêm Gói AI & 3D'), findsOneWidget);
+        expect(find.text('40.000 VND'), findsWidgets);
+        expect(find.text('1 người · 1 mã QR'), findsOneWidget);
+        expect(find.text('Thuyết minh AI & Hiện vật 3D'), findsOneWidget);
         expect(find.text('Đặt vé ngay'), findsOneWidget);
 
         // Verify counter: starts at 1
-        expect(find.text('1'), findsOneWidget);
-        await tester.tap(find.byIcon(Icons.add));
+        expect(find.text('1'), findsWidgets);
+        await tester.tap(find.byIcon(Icons.add).first);
         await tester.pumpAndSettle();
         expect(find.text('2'), findsOneWidget);
 
@@ -47,7 +47,7 @@ void main() {
         // Toggle off digital package: total becomes 80k
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
-        expect(find.text('80.000 VND'), findsOneWidget);
+        expect(find.text('80.000 VND'), findsWidgets);
       }, () => MockClient((request) async {
         final path = request.url.path;
         if (path.contains('/api/museums')) {
@@ -180,16 +180,16 @@ void main() {
         await tester.pumpAndSettle();
 
         // Switch to digital-only mode via top segmented control and verify clean pass list
-        await tapText(tester, 'Chỉ Gói số');
-        expect(find.text('70.000 VND'), findsOneWidget);
-        expect(find.text('150.000 VND'), findsOneWidget);
+        await tapText(tester, 'Chỉ Audio & 3D');
+        expect(find.text('70.000 VND'), findsWidgets);
+        expect(find.text('150.000 VND'), findsWidgets);
         expect(find.text('70000.0 VND'), findsNothing);
         expect(find.text('Tư liệu số & Thuyết minh'), findsNothing);
         expect(find.text('Quyền lợi'), findsNothing);
         expect(find.text('Mua gói ngay'), findsOneWidget);
 
         // Return to combo mode via top segmented control
-        await tapText(tester, 'Vé + Gói số');
+        await tapText(tester, 'Vé tham quan');
 
         // Select custom group tile
         await tapText(tester, 'Đoàn tùy chỉnh');
@@ -197,7 +197,7 @@ void main() {
         // Enter 6 custom digital users: 40.000 ticket + 6 * 35.000 (210.000) = 250.000 VND
         await tester.enterText(find.byKey(const ValueKey('combo-custom-seats-input')), '6');
         await tester.pumpAndSettle();
-        expect(find.text('+210.000 VND'), findsOneWidget);
+        expect(find.text('35.000 × 6 = 210.000 VND'), findsOneWidget);
         expect(find.text('250.000 VND'), findsOneWidget);
 
         // Proceed to checkout and submit admission order

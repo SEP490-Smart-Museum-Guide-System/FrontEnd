@@ -875,49 +875,6 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     );
   }
 
-  Widget _buildPerksIconStrip(bool isEn, {bool showHours = true, int validityHours = 24}) {
-    final items = <(IconData, String)>[
-      (Icons.headphones_rounded, isEn ? 'AI Audio' : 'Audio AI'),
-      (Icons.view_in_ar_rounded, isEn ? '3D 360°' : '3D 360°'),
-      (Icons.map_outlined, isEn ? 'Floor Map' : 'Bản đồ'),
-      if (showHours) (Icons.schedule_rounded, '${validityHours}h'),
-    ];
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: items
-          .map(
-            (item) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.88),
-                borderRadius: BorderRadius.circular(VisitorRadius.full),
-                border: Border.all(
-                  color: AppColors.mutedGold.withValues(alpha: 0.4),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(item.$1, size: 13, color: AppColors.deepBurgundy),
-                  const SizedBox(width: 4),
-                  Text(
-                    item.$2,
-                    style: const TextStyle(
-                      fontFamily: AppTextStyles.sansFamily,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.darkBrown,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-          .toList(),
-    );
-  }
-
   Future<void> _pickVisitDate() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
@@ -1165,8 +1122,11 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // STEP 1 Header
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             Text(
               isEn ? '1. Choose ticket type' : '1. Chọn loại vé',
@@ -1694,196 +1654,6 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     );
   }
 
-  Widget _buildComboTierGrid({
-    required bool isEn,
-    required List<Map<String, dynamic>> digitalProducts,
-    required Map<String, dynamic>? selectedDigital,
-    required double baseUnitPrice,
-  }) {
-    final rows = <Widget>[];
-    for (var i = 0; i < digitalProducts.length; i += 2) {
-      final left = digitalProducts[i];
-      final right = i + 1 < digitalProducts.length ? digitalProducts[i + 1] : null;
-      rows.add(
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _buildMiniTierCard(
-                  isEn: isEn,
-                  product: left,
-                  selected: !_useCustomDigitalSeats && selectedDigital?['id'] == left['id'],
-                  baseUnitPrice: baseUnitPrice,
-                  onTap: () => setState(() {
-                    _useCustomDigitalSeats = false;
-                    _selectedDigitalProduct = left;
-                  }),
-                ),
-              ),
-              if (right != null) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildMiniTierCard(
-                    isEn: isEn,
-                    product: right,
-                    selected: !_useCustomDigitalSeats && selectedDigital?['id'] == right['id'],
-                    baseUnitPrice: baseUnitPrice,
-                    onTap: () => setState(() {
-                      _useCustomDigitalSeats = false;
-                      _selectedDigitalProduct = right;
-                    }),
-                  ),
-                ),
-              ] else if (digitalProducts.length > 1) ...[
-                const SizedBox(width: 8),
-                const Expanded(child: SizedBox.shrink()),
-              ],
-            ],
-          ),
-        ),
-      );
-      if (i + 2 < digitalProducts.length) {
-        rows.add(const SizedBox(height: 8));
-      }
-    }
-    return Column(children: rows);
-  }
-
-  Widget _buildMiniTierCard({
-    required bool isEn,
-    required Map<String, dynamic> product,
-    required bool selected,
-    required double baseUnitPrice,
-    required VoidCallback onTap,
-  }) {
-    final seats = _asInt(product['seats'], fallback: 1);
-    final price = (product['price'] as num?)?.toDouble() ?? 0.0;
-    final perPerson = seats > 0 ? (price / seats).roundToDouble() : price;
-    final savings = _savingsPercent(product, baseUnitPrice);
-
-    return Material(
-      color: selected ? Colors.white : Colors.white.withValues(alpha: 0.78),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? AppColors.deepBurgundy : VisitorColors.border,
-              width: selected ? 1.8 : 1.0,
-            ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: AppColors.deepBurgundy.withValues(alpha: 0.08),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: selected ? VisitorColors.surfaceBrand : VisitorColors.surface2,
-                        borderRadius: BorderRadius.circular(VisitorRadius.full),
-                      ),
-                      child: Text(
-                        isEn ? '$seats pax' : '$seats người',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.sansFamily,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: selected ? AppColors.deepBurgundy : AppColors.darkBrown,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                    size: 18,
-                    color: selected ? AppColors.deepBurgundy : AppColors.mutedGold.withValues(alpha: 0.7),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                product['name'] as String? ?? (isEn ? 'Digital Pass' : 'Gói số'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontFamily: AppTextStyles.sansFamily,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.darkBrown,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                '${_formatPrice(price)} VND',
-                style: const TextStyle(
-                  fontFamily: AppTextStyles.sansFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.deepBurgundy,
-                ),
-              ),
-              if (seats > 1) ...[
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 5,
-                  runSpacing: 3,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${_formatPrice(perPerson)}/${isEn ? 'pax' : 'người'}',
-                      style: const TextStyle(
-                        fontFamily: AppTextStyles.sansFamily,
-                        fontSize: 10.5,
-                        color: VisitorColors.secondaryText,
-                      ),
-                    ),
-                    if (savings > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F5E9),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          '-$savings%',
-                          style: const TextStyle(
-                            fontFamily: AppTextStyles.sansFamily,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF2E7D32),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildCustomGroupOptionTile({
     required bool isEn,
     required bool selected,
@@ -2062,8 +1832,11 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Step 1 Header (matching Admission tab)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             Text(
               isEn ? '1. Choose Audio & 3D Pass' : '1. Chọn gói Audio & Hiện vật 3D',
