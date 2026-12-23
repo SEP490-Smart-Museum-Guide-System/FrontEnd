@@ -205,6 +205,7 @@ test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versi
   assert.equal(oldOnly.hasNonLiveActive, true);
   assert.equal(oldOnly.nonLiveActiveCount, 1);
   assert.equal(oldOnly.cardNotice, 'Trong đó: bản cũ v1 (1 khách)');
+  assert.deepEqual(oldOnly.cardBadges.map(b => b.text), ['v1 bản cũ · 1 khách']);
 
   // Mixed: both v3 (live) and v1 (older) have active visitors
   const mixed = summarizeTourActiveVersions([
@@ -213,6 +214,7 @@ test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versi
   ], 3);
   assert.equal(mixed.hasNonLiveActive, true);
   assert.equal(mixed.cardNotice, 'Trong đó: v3 (công khai): 2 · bản cũ v1: 1');
+  assert.deepEqual(mixed.cardBadges.map(b => `${b.tone}:${b.text}`), ['live:v3 · 2 khách', 'old:v1 bản cũ · 1 khách']);
   assert.equal(mixed.tooltip, 'v3 (đang công khai): 2 khách\nv1 (bản cũ): 1 khách');
 
   // Paused tour: v3 is paused (not public!) and v1 still has active visitors
@@ -221,6 +223,7 @@ test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versi
     { id: 1, versionNo: 1, status: 'approved', activeVisitorCount: 1 }
   ], 3, { liveLabel: 'tạm ngưng' });
   assert.equal(pausedMixed.cardNotice, 'Trong đó: v3 (tạm ngưng): 2 · bản cũ v1: 1');
+  assert.deepEqual(pausedMixed.cardBadges.map(b => `${b.tone}:${b.text}`), ['paused:v3 tạm ngưng · 2', 'old:v1 bản cũ · 1 khách']);
 
   // Mixed withdrawn (v2) + superseded (v1) when v3 is public with 0 visitors
   const mixedNonLive = summarizeTourActiveVersions([
@@ -231,6 +234,7 @@ test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versi
   assert.equal(mixedNonLive.supersededActiveCount, 1);
   assert.equal(mixedNonLive.withdrawnActiveCount, 1);
   assert.equal(mixedNonLive.cardNotice, 'Trong đó: v2 thu hồi (1), v1 bản cũ (1)');
+  assert.deepEqual(mixedNonLive.cardBadges.map(b => `${b.tone}:${b.text}`), ['withdrawn:v2 thu hồi · 1 khách', 'old:v1 bản cũ · 1 khách']);
 
   // Legacy approved version without publicAt is still recognized consistently
   assert.equal(getLiveApprovedVersion([
@@ -244,6 +248,7 @@ test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versi
   ], null);
   assert.equal(withdrawn.hasNonLiveActive, true);
   assert.equal(withdrawn.cardNotice, 'Trong đó: bản đã thu hồi v1 (2 khách)');
+  assert.deepEqual(withdrawn.cardBadges.map(b => `${b.tone}:${b.text}`), ['withdrawn:v1 thu hồi · 2 khách']);
 
   // Scalable summary for many older versions (e.g. 5 older versions with 12 visitors)
   const manyOlder = summarizeTourActiveVersions([
@@ -257,4 +262,5 @@ test('summarizeTourActiveVersions surfaces visitors on older and withdrawn versi
   assert.equal(manyOlder.hasNonLiveActive, true);
   assert.equal(manyOlder.nonLiveActiveCount, 12);
   assert.equal(manyOlder.cardNotice, 'Trong đó: 12 khách ở 5 bản cũ');
+  assert.deepEqual(manyOlder.cardBadges.map(b => `${b.tone}:${b.text}`), ['old:5 bản cũ · 12 khách']);
 });

@@ -934,35 +934,73 @@ export default function TourManager() {
                                     )}
                                   </span>
                                 </div>
-                                {activeSummary.hasNonLiveActive && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openVersionHistory(tour, activeSummary.nonLiveActiveVersions[0]?.id ?? null)}
+                                {activeSummary.hasNonLiveActive && activeSummary.cardBadges.length > 0 && (
+                                  <div
                                     title={activeSummary.tooltip}
                                     style={{
                                       display: 'flex',
                                       alignItems: 'center',
                                       justifyContent: 'space-between',
                                       gap: '8px',
-                                      width: '100%',
-                                      padding: '6px 9px',
-                                      borderRadius: '6px',
-                                      border: '1px solid #FCD34D',
-                                      background: '#FFFBEB',
-                                      color: '#92400E',
-                                      fontSize: '0.73rem',
-                                      fontWeight: '600',
-                                      textAlign: 'left',
-                                      cursor: 'pointer',
-                                      lineHeight: 1.35
+                                      paddingTop: '8px',
+                                      marginTop: '2px',
+                                      borderTop: '1px solid #EAE0D5'
                                     }}
                                   >
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#D97706', flexShrink: 0 }} />
-                                      <span style={{ wordBreak: 'break-word' }}>{activeSummary.cardNotice}</span>
-                                    </span>
-                                    <span style={{ flexShrink: 0, fontWeight: '700', color: '#B45309' }}>Xem ›</span>
-                                  </button>
+                                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', minWidth: 0 }}>
+                                      {activeSummary.cardBadges.map(badge => {
+                                        const toneStyles = {
+                                          live: { bg: '#ECFDF3', color: '#15803D', border: '#BBF7D0' },
+                                          paused: { bg: '#FFFBEB', color: '#92400E', border: '#FDE68A' },
+                                          archived: { bg: '#F3F4F6', color: '#374151', border: '#D1D5DB' },
+                                          old: { bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' },
+                                          withdrawn: { bg: '#FEF2F2', color: '#B91C1C', border: '#FECACA' }
+                                        }[badge.tone] || { bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' };
+                                        return (
+                                          <button
+                                            key={badge.key}
+                                            type="button"
+                                            onClick={() => openVersionHistory(tour, badge.versionId)}
+                                            style={{
+                                              display: 'inline-flex',
+                                              alignItems: 'center',
+                                              padding: '2px 8px',
+                                              borderRadius: '999px',
+                                              background: toneStyles.bg,
+                                              color: toneStyles.color,
+                                              border: `1px solid ${toneStyles.border}`,
+                                              fontSize: '0.71rem',
+                                              fontWeight: '700',
+                                              lineHeight: 1.4,
+                                              cursor: 'pointer',
+                                              whiteSpace: 'nowrap'
+                                            }}
+                                          >
+                                            {badge.text}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => openVersionHistory(tour, activeSummary.nonLiveActiveVersions[0]?.id ?? null)}
+                                      style={{
+                                        background: 'none',
+                                        border: 'none',
+                                        padding: 0,
+                                        margin: 0,
+                                        font: 'inherit',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '600',
+                                        color: '#7A6860',
+                                        cursor: 'pointer',
+                                        flexShrink: 0,
+                                        whiteSpace: 'nowrap'
+                                      }}
+                                    >
+                                      Xem ›
+                                    </button>
+                                  </div>
                                 )}
                               </>
                             );
