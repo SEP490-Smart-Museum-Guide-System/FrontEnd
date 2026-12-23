@@ -121,6 +121,10 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
           ]);
           final visitMap = Map<String, dynamic>.from(results[0]);
           final progressMap = Map<String, dynamic>.from(results[1]);
+          if (visitMap['status'] != 'InProgress' &&
+              VisitorSession.activeVisit?['id'] == widget.visitId) {
+            VisitorSession.clear();
+          }
           final progressTitle = progressMap['tourTitle']?.toString().trim() ?? '';
           if (progressTitle.isNotEmpty) {
             visitMap['_resolvedTourTitle'] = progressTitle;

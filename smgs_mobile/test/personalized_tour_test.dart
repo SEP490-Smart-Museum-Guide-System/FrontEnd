@@ -645,6 +645,14 @@ void main() {
     (tester) async {
       await http.runWithClient(
         () async {
+          // Seed a stale cached activeVisit from before museum withdrawal
+          VisitorSession.activeVisit = {
+            'id': 77,
+            'museumId': 7,
+            'tourId': 99,
+            'tourVersionId': 9903,
+            'status': 'InProgress',
+          };
           await screenSize(tester, const Size(390, 844));
           await tester.pumpWidget(
             host(
@@ -668,6 +676,8 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+          expect(VisitorSession.activeVisit, isNull);
+          expect(find.text('Tiếp tục hành trình đang đi'), findsNothing);
           expect(find.text('Hành trình đã có bản cập nhật mới'), findsOneWidget);
           expect(find.text('Cheems 4 - Bản mới nhất'), findsOneWidget);
 

@@ -885,28 +885,45 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
   }
 
   Future<void> _checkActiveVisit() async {
-    final existing = VisitorSession.activeVisit;
-    if (existing != null &&
-        existing['tourId'] == widget.tourId &&
-        existing['status'] == 'InProgress') {
-      if (mounted) {
-        setState(() => _matchingActiveVisitId = existing['id'] as int?);
-      }
-      return;
-    }
-
+    final savedVersionId = widget.savedRoute?['tourVersionId'];
     try {
       final list = await BackendApi.list('visits/me?status=InProgress');
-      final matched = list.cast<Map<String, dynamic>>().firstWhere(
-        (v) => v['tourId'] == widget.tourId,
+      final activeVisits = list.cast<Map<String, dynamic>>();
+      final cachedId = VisitorSession.activeVisit?['id'];
+      if (cachedId != null && !activeVisits.any((v) => v['id'] == cachedId)) {
+        VisitorSession.clear();
+      }
+      final matched = activeVisits.firstWhere(
+        (v) {
+          if (v['tourId'] != widget.tourId) return false;
+          if (savedVersionId != null && v['tourVersionId'] != null) {
+            return v['tourVersionId'] == savedVersionId;
+          }
+          return true;
+        },
         orElse: () => <String, dynamic>{},
       );
       if (mounted) {
         setState(() {
-          _matchingActiveVisitId = matched.isNotEmpty ? (matched['id'] as int?) : null;
+          _matchingActiveVisitId =
+              matched.isNotEmpty ? (matched['id'] as int?) : null;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      final existing = VisitorSession.activeVisit;
+      final matchesCached = existing != null &&
+          existing['tourId'] == widget.tourId &&
+          existing['status'] == 'InProgress' &&
+          (savedVersionId == null ||
+              existing['tourVersionId'] == null ||
+              existing['tourVersionId'] == savedVersionId);
+      if (mounted) {
+        setState(() {
+          _matchingActiveVisitId =
+              matchesCached ? (existing['id'] as int?) : null;
+        });
+      }
+    }
   }
 
   Future<void> _autoSaveAndStartTour(Map<String, dynamic> tour) async {
