@@ -2647,7 +2647,7 @@ export default function TourManager() {
                                       style={{ color: '#B42318', borderColor: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                       onClick={() => {
                                         setWithdrawTarget({
-                                          tourTitle: activeModalTour.title,
+                                          tourTitle: v.title || activeModalTour.title,
                                           versionId: v.id,
                                           versionNo: v.versionNo,
                                           activeVisitorCount: v.activeVisitorCount || 0

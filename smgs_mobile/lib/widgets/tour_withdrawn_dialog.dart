@@ -60,22 +60,22 @@ Future<TourWithdrawnDialogAction?> showTourWithdrawnDialog(
       return Dialog(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Center(
                   child: Container(
-                    width: 54,
-                    height: 54,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
@@ -84,7 +84,7 @@ Future<TourWithdrawnDialogAction?> showTourWithdrawnDialog(
                             ? const [Color(0xFFFDF3E7), Color(0xFFF6E3CE)]
                             : const [Color(0xFFFEF2F2), Color(0xFFFEE2E2)],
                       ),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: hasLatestPublicTour
                             ? const Color(0xFFE6C8A2)
@@ -95,40 +95,40 @@ Future<TourWithdrawnDialogAction?> showTourWithdrawnDialog(
                       hasLatestPublicTour
                           ? Icons.update_rounded
                           : Icons.history_toggle_off_rounded,
-                      size: 27,
+                      size: 24,
                       color: hasLatestPublicTour
                           ? AppColors.deepBurgundy
                           : const Color(0xFFB91C1C),
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Text(
                   title,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.cardTitle.copyWith(
-                    fontSize: 18,
+                    fontSize: 17.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.darkBrown,
                     height: 1.25,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
                   message,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.bodySmall.copyWith(
                     fontSize: 13.5,
                     color: AppColors.secondaryText,
-                    height: 1.5,
+                    height: 1.45,
                   ),
                 ),
                 if (cleanLatestTitle.isNotEmpty && hasLatestPublicTour) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 10,
+                      vertical: 9,
                     ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFFAF5EE),
@@ -205,63 +205,71 @@ Future<TourWithdrawnDialogAction?> showTourWithdrawnDialog(
                     ),
                   ),
                 ],
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 46,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.deepBurgundy,
-                      foregroundColor: AppColors.antiqueIvory,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
-                      ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.deepBurgundy,
+                    foregroundColor: AppColors.antiqueIvory,
+                    elevation: 0,
+                    minimumSize: const Size(double.infinity, 46),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 11,
                     ),
-                    onPressed: () => Navigator.of(dialogCtx).pop(
-                      hasLatestPublicTour
-                          ? TourWithdrawnDialogAction.openLatest
-                          : TourWithdrawnDialogAction.browseOthers,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
                     ),
-                    icon: Icon(
-                      hasLatestPublicTour
-                          ? Icons.update_rounded
-                          : Icons.explore_outlined,
-                      size: 18,
-                    ),
-                    label: Text(
-                      hasLatestPublicTour
-                          ? (isEn
-                              ? 'Switch to Latest Version'
-                              : 'Chuyển sang bản mới nhất')
-                          : (isEn
-                              ? 'Browse Other Tours'
-                              : 'Khám phá hành trình khác'),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  ),
+                  onPressed: () => Navigator.of(dialogCtx).pop(
+                    hasLatestPublicTour
+                        ? TourWithdrawnDialogAction.openLatest
+                        : TourWithdrawnDialogAction.browseOthers,
+                  ),
+                  icon: Icon(
+                    hasLatestPublicTour
+                        ? Icons.update_rounded
+                        : Icons.explore_outlined,
+                    size: 18,
+                  ),
+                  label: Text(
+                    hasLatestPublicTour
+                        ? (isEn
+                            ? 'Switch to Latest Version'
+                            : 'Chuyển sang bản mới nhất')
+                        : (isEn
+                            ? 'Browse Other Tours'
+                            : 'Khám phá hành trình khác'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 42,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.secondaryText,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                const SizedBox(height: 6),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.secondaryText,
+                    minimumSize: const Size(double.infinity, 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
                     ),
-                    onPressed: () => Navigator.of(dialogCtx).pop(
-                      TourWithdrawnDialogAction.dismiss,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(
-                      isEn ? 'Close' : 'Đóng',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  ),
+                  onPressed: () => Navigator.of(dialogCtx).pop(
+                    TourWithdrawnDialogAction.dismiss,
+                  ),
+                  child: Text(
+                    isEn ? 'Close' : 'Đóng',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
                     ),
                   ),
                 ),

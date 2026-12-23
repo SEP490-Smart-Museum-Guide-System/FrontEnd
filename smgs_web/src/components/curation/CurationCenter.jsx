@@ -1893,7 +1893,7 @@ export default function CurationCenter() {
       )}
       {withdrawModalOpen && selected && (
         <WithdrawVersionModal
-          tourTitle={selected.targetArtifactName || selected.title}
+          tourTitle={selected.title || selected.targetArtifactName}
           versionNo={selected.versionNo}
           activeVisitorCount={tourVersionDetail?.activeVisitorCount ?? selected.activeVisitorCount ?? 0}
           onClose={() => setWithdrawModalOpen(false)}

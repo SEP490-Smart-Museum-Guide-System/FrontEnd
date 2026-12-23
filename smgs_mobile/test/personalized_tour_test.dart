@@ -705,7 +705,7 @@ void main() {
   );
 
   testWidgets(
-    'Saved routes card renders warm latest preview strip without overflow on narrow screens',
+    'Saved routes card renders clean elevated single-row card without overflow on narrow screens',
     (tester) async {
       await http.runWithClient(
         () async {
@@ -716,9 +716,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.text('Hành trình đã lưu'), findsOneWidget);
-          expect(find.text('1 lộ trình sẵn sàng mở lại'), findsOneWidget);
-          expect(find.text('LƯU GẦN NHẤT'), findsOneWidget);
-          expect(find.text('Cheems 3'), findsOneWidget);
+          expect(find.text('Gần nhất: Cheems 3'), findsOneWidget);
+          expect(find.text('LƯU GẦN NHẤT'), findsNothing);
         },
         () => MockClient((request) async {
           final path = request.url.path;

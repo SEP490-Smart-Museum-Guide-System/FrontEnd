@@ -187,6 +187,11 @@ export default function WithdrawVersionModal({
                 </strong>
                 • Phiên bản <strong>v{versionNo}</strong> sẽ bị gỡ khỏi trạng thái công khai và chuyển sang <strong>Đã thu hồi</strong>.<br />
                 • Tuyến sẽ tự động lùi bản công khai về phiên bản đã duyệt hợp lệ gần nhất (nếu có).
+                {activeVisitorCount > 0 && (
+                  <>
+                    <br />• Nếu chọn dừng lượt đang đi, khách sẽ nhận pop-up thông báo kèm nút <strong>Chuyển sang bản mới nhất</strong> (nếu còn bản công khai khác).
+                  </>
+                )}
               </div>
             </div>
 
@@ -267,10 +272,10 @@ export default function WithdrawVersionModal({
                   />
                   <div>
                     <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#B42318' }}>
-                      Dừng ngay lượt khách đang tham quan
+                      Dừng ngay lượt đang đi & gợi ý chuyển sang bản mới nhất
                     </div>
                     <div style={{ fontSize: '0.75rem', color: '#7F1D1D', marginTop: '2px' }}>
-                      Chỉ dùng khi nội dung sai sót nghiêm trọng; hệ thống sẽ kết thúc lượt đang đi và gửi thông báo ngay cho khách.
+                      Chỉ dùng khi nội dung sai sót nghiêm trọng; hệ thống sẽ kết thúc lượt đang đi, gửi thông báo ngay và gợi ý khách chuyển sang bản mới nhất (nếu có).
                     </div>
                   </div>
                 </label>
