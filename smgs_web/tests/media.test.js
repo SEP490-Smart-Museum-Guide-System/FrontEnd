@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateMediaFile, uploadMedia, mediaApi } from '../src/services/mediaApi.js';
+import { artifactImageUrl, validateMediaFile, uploadMedia, mediaApi } from '../src/services/mediaApi.js';
+
+test('list and gallery resolve artifact images to the same configured API', () => {
+  const page = 'https://web.example';
+  const api = 'https://backend.example/api';
+  const path = '/api/artifacts/16/media/48/file?size=small';
+  const expected = 'https://backend.example' + path;
+  for (const src of [path, page + path, expected]) {
+    assert.equal(artifactImageUrl(src, page, api), expected);
+  }
+  assert.equal(artifactImageUrl(path, page, '/api'), page + path);
+  assert.equal(artifactImageUrl('https://external.example' + path, page, api), null);
+  assert.equal(artifactImageUrl('/assets/images/placeholder.svg', page, api), null);
+});
 
 test('image/GLB selection rejects empty, unsupported, external glTF and oversized files', () => {
   validateMediaFile({ name: 'image.webp', size: 12 });

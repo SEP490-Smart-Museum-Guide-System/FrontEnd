@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { getAuthToken } from '../../services/auth';
+import { artifactImageUrl } from '../../services/mediaApi';
 
 const ARTIFACT_IMAGE_PLACEHOLDER = '/assets/images/placeholder.svg';
-const ARTIFACT_MEDIA_FILE_PATH = /^\/api\/artifacts\/\d+\/media\/\d+\/file$/;
 
 export default function ArtifactThumbnail({ src, alt, style }) {
   const [displaySrc, setDisplaySrc] = useState(ARTIFACT_IMAGE_PLACEHOLDER);
@@ -15,22 +15,15 @@ export default function ArtifactThumbnail({ src, alt, style }) {
 
     let objectUrl;
     const controller = new AbortController();
-    const imageUrl = new URL(src, window.location.origin);
-    const requiresApiAuth = ARTIFACT_MEDIA_FILE_PATH.test(imageUrl.pathname) && imageUrl.origin === window.location.origin;
-
-    if (!requiresApiAuth) {
-      setDisplaySrc(src);
-      return () => controller.abort();
-    }
-
-    const token = getAuthToken();
+    const imageUrl = artifactImageUrl(src, window.location.origin);
+    const token = imageUrl && getAuthToken();
     if (!token) {
-      setDisplaySrc(ARTIFACT_IMAGE_PLACEHOLDER);
+      setDisplaySrc(imageUrl || src);
       return () => controller.abort();
     }
 
     setDisplaySrc(ARTIFACT_IMAGE_PLACEHOLDER);
-    fetch(imageUrl.href, {
+    fetch(imageUrl, {
       headers: { Accept: 'image/*', Authorization: `Bearer ${token}` },
       signal: controller.signal,
     })

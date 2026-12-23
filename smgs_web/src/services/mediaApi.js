@@ -4,6 +4,18 @@ import { apiErrorMessage, networkError } from './apiErrors.js';
 const base = (import.meta.env?.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 const uploadBase = (import.meta.env?.VITE_UPLOAD_API_BASE_URL || base).replace(/\/+$/, '');
 
+// List responses use /api/... while gallery responses include the API origin.
+export function artifactImageUrl(src, pageOrigin, apiBase = base) {
+  const api = new URL(apiBase, pageOrigin);
+  const image = new URL(src, pageOrigin);
+  if (image.origin !== pageOrigin && image.origin !== api.origin) return null;
+  const match = image.pathname.match(/^\/api(\/artifacts\/\d+\/media\/\d+\/file)$/);
+  if (!match) return null;
+  api.pathname = api.pathname.replace(/\/+$/, '') + match[1];
+  api.search = image.search;
+  return api.href;
+}
+
 export function validateMediaFile(file, model = false, maxMb = model ? 100 : 15) {
   if (!file || file.size === 0) throw new Error('Vui lòng chọn file không rỗng.');
   if (!(model ? /\.glb$/i : /\.(png|jpe?g|webp)$/i).test(file.name))
