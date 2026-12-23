@@ -685,9 +685,9 @@ void main() {
           await tester.tap(find.text('Đóng'));
           await tester.pumpAndSettle();
           expect(find.text('Phiên bản đã lưu đã bị thu hồi'), findsOneWidget);
-          expect(find.text('Chuyển sang bản mới nhất'), findsNWidgets(2));
+          expect(find.text('Chuyển sang bản mới nhất'), findsOneWidget);
 
-          await tester.tap(find.text('Chuyển sang bản mới nhất').last);
+          await tester.tap(find.text('Chuyển sang bản mới nhất'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.text('Cheems 4 - Bản mới nhất'), findsOneWidget);

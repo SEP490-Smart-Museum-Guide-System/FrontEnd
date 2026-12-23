@@ -1733,8 +1733,8 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                   isSavedWithdrawnOrUnavailable
                                       ? (hasLatestPublicVersion
                                           ? (l10n.isEn
-                                              ? 'This saved version was withdrawn by the museum and replaced with an updated route. You can switch to the latest version below.'
-                                              : 'Phiên bản hành trình bạn đã lưu đã được bảo tàng thu hồi và thay bằng bản mới đã chỉnh sửa. Bạn có thể chuyển sang bản mới nhất ngay bên dưới.')
+                                              ? 'This saved version was withdrawn by the museum and replaced with an updated route. Tap the button below to switch to the latest version.'
+                                              : 'Phiên bản hành trình bạn đã lưu đã được bảo tàng thu hồi và thay bằng bản mới đã chỉnh sửa. Bạn có thể bấm nút bên dưới để chuyển sang bản mới nhất.')
                                           : (l10n.isEn
                                               ? 'This saved version was withdrawn by the museum and is no longer available for new visits.'
                                               : 'Phiên bản hành trình bạn đã lưu đã được bảo tàng thu hồi và không còn khả dụng để bắt đầu lượt mới.'))
@@ -1755,53 +1755,6 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                                     color: Color(0xFF78350F),
                                   ),
                                 ),
-                                if (isSavedWithdrawnOrUnavailable &&
-                                    hasLatestPublicVersion) ...[
-                                  const SizedBox(height: 10),
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: FilledButton.icon(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: AppColors.deepBurgundy,
-                                        foregroundColor: AppColors.antiqueIvory,
-                                        elevation: 0,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 10,
-                                        ),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        Navigator.of(context).pushReplacement(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                PublishedTourDetailScreen(
-                                              tourId: widget.tourId,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      icon: const Icon(
-                                        Icons.update_rounded,
-                                        size: 16,
-                                      ),
-                                      label: Text(
-                                        l10n.isEn
-                                            ? 'Switch to Latest Version'
-                                            : 'Chuyển sang bản mới nhất',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          height: 1.3,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
