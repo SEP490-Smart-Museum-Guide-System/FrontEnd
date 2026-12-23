@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, RefreshCw, Play, Pause, Sparkles, X } from 'lucide-react';
-import { createSpeechPreview } from '../../services/speechPreviewApi.js';
+import { createSpeechPreviewWithRetry } from '../../services/speechPreviewApi.js';
 
 const WAVE_DELAYS = [0.1, 0.35, 0.2, 0.5, 0.15, 0.4, 0.25, 0.6, 0.3, 0.45, 0.2, 0.55, 0.1, 0.35, 0.5, 0.25];
 
@@ -63,7 +63,7 @@ export default function NarrationPreview({
     setBusy(true);
     setError('');
     try {
-      const blob = await createSpeechPreview(artifactId, text, controller.signal, languageCode);
+      const blob = await createSpeechPreviewWithRetry(artifactId, text, controller.signal, languageCode);
       if (controller.signal.aborted) return;
       onAudioGenerated?.(blob);
     } catch (e) {

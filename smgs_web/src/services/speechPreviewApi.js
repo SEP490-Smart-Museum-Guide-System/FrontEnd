@@ -16,7 +16,9 @@ export async function createSpeechPreview(artifactId, text, signal, languageCode
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new Error(error?.message || 'Chưa tạo được giọng đọc. Vui lòng thử lại.');
+    const err = new Error(error?.message || 'Chưa tạo được giọng đọc. Vui lòng thử lại.');
+    err.status = response.status;
+    throw err;
   }
   if (languageCode === 'en' && response.headers.get('content-language') !== 'en') {
     throw new Error('Bộ đọc tiếng Anh chưa sẵn sàng trên máy chủ.');
@@ -28,4 +30,41 @@ export async function createSpeechPreview(artifactId, text, signal, languageCode
     throw new Error('Máy chủ chưa trả về tệp âm thanh hợp lệ.');
   }
   return blob;
+}
+
+function waitAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function createSpeechPreviewWithRetry(
+  artifactId,
+  text,
+  signal,
+  languageCode = 'vi',
+  { maxBusyRetries = 3, baseDelayMs = 2000 } = {},
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await createSpeechPreview(artifactId, text, signal, languageCode);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const isBusy = error?.status === 503 && /đang bận|chưa sẵn sàng/i.test(error?.message || '');
+      if (!isBusy || attempt >= maxBusyRetries) throw error;
+      await waitAbortable(Math.round(baseDelayMs * (attempt + 1)), signal);
+    }
+  }
 }

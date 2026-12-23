@@ -2,6 +2,7 @@ import ArtifactThumbnail from './ArtifactThumbnail';
 import { artifactReviewLabels } from '../../services/backend';
 import ArtifactContentManager from './ArtifactContentManager';
 import { mediaApi } from '../../services/mediaApi';
+import { storedAudioMediaPath } from '../../services/storedAudioPath.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import '@google/model-viewer';
@@ -82,46 +83,76 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
     setTtsDuration('00:00');
     setTtsError(null);
     setIsPlayingAudio(false);
-    setTtsAudioUrl(storedAudioUrl || null);
+    setTtsAudioUrl(null);
+    setTtsLoading(false);
 
     if (!storedAudioUrl) return undefined;
 
-    const audio = new Audio();
-    audio.preload = 'metadata';
-    audio.onloadedmetadata = () => {
-      if (Number.isFinite(audio.duration)) {
-        setTtsDuration(formatAudioTime(audio.duration));
+    const controller = new AbortController();
+    let objectUrl = '';
+    let audio;
+    const loadAudio = async () => {
+      const path = storedAudioMediaPath(storedAudioUrl);
+      let source = storedAudioUrl;
+      if (path) {
+        setTtsLoading(true);
+        const blob = await mediaApi(path, { blob: true, signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (!blob.type.startsWith('audio/')) throw new Error('Invalid audio');
+        objectUrl = URL.createObjectURL(blob);
+        source = objectUrl;
       }
+      if (controller.signal.aborted) return;
+      audio = new Audio();
+      audio.preload = 'metadata';
+      audio.onloadedmetadata = () => {
+        if (Number.isFinite(audio.duration)) {
+          setTtsDuration(formatAudioTime(audio.duration));
+        }
+      };
+      audio.ondurationchange = () => {
+        if (Number.isFinite(audio.duration)) {
+          setTtsDuration(formatAudioTime(audio.duration));
+        }
+      };
+      audio.ontimeupdate = () => {
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          setTtsProgress((audio.currentTime / audio.duration) * 100);
+          setTtsCurrentTime(formatAudioTime(audio.currentTime));
+        }
+      };
+      audio.onended = () => {
+        setIsPlayingAudio(false);
+        setTtsProgress(0);
+        setTtsCurrentTime('00:00');
+      };
+      audio.onerror = () => {
+        setIsPlayingAudio(false);
+        setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
+      };
+      audio.src = source;
+      audioRef.current = audio;
+      setTtsAudioUrl(source);
+      audio.load();
     };
-    audio.ondurationchange = () => {
-      if (Number.isFinite(audio.duration)) {
-        setTtsDuration(formatAudioTime(audio.duration));
+    loadAudio().catch(() => {
+      if (!controller.signal.aborted) {
+        setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
       }
-    };
-    audio.ontimeupdate = () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        setTtsProgress((audio.currentTime / audio.duration) * 100);
-        setTtsCurrentTime(formatAudioTime(audio.currentTime));
-      }
-    };
-    audio.onended = () => {
-      setIsPlayingAudio(false);
-      setTtsProgress(0);
-      setTtsCurrentTime('00:00');
-    };
-    audio.onerror = () => {
-      setIsPlayingAudio(false);
-      setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
-    };
-    audio.src = storedAudioUrl;
-    audioRef.current = audio;
-    audio.load();
+    }).finally(() => {
+      if (!controller.signal.aborted) setTtsLoading(false);
+    });
 
     return () => {
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
+      controller.abort();
+      if (audio) {
+        audio.onerror = null;
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
       if (audioRef.current === audio) audioRef.current = null;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [storedAudioUrl]);
 
@@ -145,45 +176,6 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
       return;
     }
 
-    setTtsLoading(true);
-    setTtsError(null);
-    try {
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
-
-      const audio = audioRef.current || new Audio(storedAudioUrl);
-      audio.playbackRate = ttsSpeed;
-      audioRef.current = audio;
-      setTtsAudioUrl(storedAudioUrl);
-
-      audio.ontimeupdate = () => {
-        if (audio.duration) {
-          setTtsProgress((audio.currentTime / audio.duration) * 100);
-          setTtsCurrentTime(formatAudioTime(audio.currentTime));
-          setTtsDuration(formatAudioTime(audio.duration));
-        }
-      };
-
-      audio.onended = () => {
-        setIsPlayingAudio(false);
-        setTtsProgress(0);
-        setTtsCurrentTime('00:00');
-      };
-
-      audio.onerror = () => {
-        setIsPlayingAudio(false);
-        setTtsError('Phiên bản có audio đã lưu nhưng không tải được tệp audio.');
-      };
-
-      await audio.play();
-      setIsPlayingAudio(true);
-    } catch (err) {
-      setTtsError(err.message || 'Dịch vụ TTS AI (Port 8000) chưa kết nối.');
-      setIsPlayingAudio(false);
-    } finally {
-      setTtsLoading(false);
-    }
   };
 
   const handleChangeSpeed = (newSpeed) => {

@@ -16,7 +16,7 @@ import {
 import ArtifactThumbnail from '../artifacts/ArtifactThumbnail';
 import { useData } from '../common/BusinessUI';
 import { mediaApi, uploadMedia } from '../../services/mediaApi';
-import { createSpeechPreview } from '../../services/speechPreviewApi.js';
+import { createSpeechPreviewWithRetry } from '../../services/speechPreviewApi.js';
 import { findContentWarnings, inappropriateContentWarning } from '../../utils/contentModeration';
 import NarrationPreview from './NarrationPreview';
 import ExistingArtifactContent from './ExistingArtifactContent';
@@ -1084,7 +1084,7 @@ function Studio({ app, initialArtifact, initialMode = 'narration', onOpenQuestio
             if (controller.signal.aborted) return;
             const text = generatedOutputs[code].trim();
             try {
-              const audioBlob = await createSpeechPreview(artifact.id, text, controller.signal, code);
+              const audioBlob = await createSpeechPreviewWithRetry(artifact.id, text, controller.signal, code);
               if (controller.signal.aborted) return;
               setNarrationAudioByLanguage(previous => ({ ...previous, [code]: audioBlob }));
               setSpeechErrorsByLanguage(previous => ({ ...previous, [code]: '' }));

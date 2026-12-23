@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpeechPreview } from '../src/services/speechPreviewApi.js';
+import { createSpeechPreview, createSpeechPreviewWithRetry } from '../src/services/speechPreviewApi.js';
 
 globalThis.localStorage = { getItem: key => key === 'smgs_web_jwt_token' ? 'jwt-test-only' : null };
 function wav() { const bytes = new Uint8Array(46); bytes.set(new TextEncoder().encode('RIFF')); bytes.set(new TextEncoder().encode('WAVE'), 8); return bytes; }
@@ -27,4 +27,18 @@ test('speech preview rejects service failures and HTML/corrupt audio; it never r
     await assert.rejects(createSpeechPreview(17, 'Bản đọc'), /âm thanh hợp lệ/);
   }
   await assert.rejects(createSpeechPreview('demo', 'Bản đọc'), /chọn hiện vật/);
+});
+
+test('createSpeechPreviewWithRetry recovers automatically when concurrent TTS hits 503 busy', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ message: 'Bộ đọc đang bận hoặc chưa sẵn sàng. Vui lòng thử lại.' }), { status: 503 });
+    }
+    return new Response(wav(), { headers: { 'Content-Type': 'audio/wav', 'Content-Language': 'en' } });
+  });
+  const blob = await createSpeechPreviewWithRetry(17, 'English narration.', undefined, 'en', { maxBusyRetries: 2, baseDelayMs: 5 });
+  assert.equal(blob.size, 46);
+  assert.equal(calls, 2);
 });
