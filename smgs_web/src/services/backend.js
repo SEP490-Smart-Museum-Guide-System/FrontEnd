@@ -61,6 +61,8 @@ export function artifactView(a) {
   const imageUrls = imageMedia.map(m => m.fileUrl).filter(Boolean);
   const primaryImage = imageUrls[0] || a.image || '';
   const allImages = imageUrls.length > 0 ? imageUrls : (primaryImage ? [primaryImage] : []);
+  const audioMedia = a.media?.filter(m => m.mediaType === 'audio') || [];
+  const preferredAudio = audioMedia.find(m => !m.languageCode || m.languageCode.toLowerCase() === 'vi') || audioMedia[0];
   return { ...a, backendId: a.id, code: a.code || '', qrCode: a.qrCode || '', category: a.topics?.map(t => t.name).filter(Boolean).join(', ') || '',
     era: '', period: '', dating: '', material: '', theme: '', dimensions: '', galleryName: a.galleryName || '', floorName: a.floorName || '', indoorMapName: a.indoorMapName || '',
     image: primaryImage,
@@ -68,7 +70,7 @@ export function artifactView(a) {
     imageCount: allImages.length,
     status: a.isActive ? 'active' : 'inactive', has3DModel: !!a.model3D,
     modelUrl: a.model3D?.modelUrl || '', referenceImages: [], audioDuration: '',
-    audioUrl: a.media?.find(m => m.mediaType === 'audio')?.fileUrl || '',
+    audioUrl: preferredAudio?.fileUrl || '',
     shortDesc: '', fullDesc: '', quizzes: [], multilingual: {}, approvedAiContent: [] };
 }
 export function tourView(t) {

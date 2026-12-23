@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { submitArtifactContentApi } from '../../services/contentSubmissionApi';
 import { backend } from '../../services/backend';
 import { Empty, LoadState, useData } from '../common/BusinessUI';
@@ -64,7 +64,7 @@ function VersionEditor({ artifactId, languageCode, version, onCancel, onSaved })
   </form>;
 }
 
-export default function ArtifactContentManager({ artifactId, canEdit = false }) {
+export default function ArtifactContentManager({ artifactId, canEdit = false, onSelectVersion }) {
   const resource = useData(
     `artifact-content:${artifactId}`,
     async signal => validateContentHistory(await backend(`artifacts/${artifactId}/contents/versions`, { signal })),
@@ -77,7 +77,11 @@ export default function ArtifactContentManager({ artifactId, canEdit = false }) 
   const languages = [...new Set(resource.data.map(row => row.languageCode))].sort((a, b) => a === 'vi' ? -1 : b === 'vi' ? 1 : a.localeCompare(b));
   const code = language || languages[0] || 'vi';
   const versions = resource.data.filter(row => row.languageCode === code).sort((a, b) => b.versionNo - a.versionNo);
-  const version = versions.find(row => row.id === selectedId) || versions.find(row => row.isCurrent) || versions[0];
+  const version = versions.find(row => row.id === selectedId) || versions.find(row => row.isCurrent) || versions[0] || null;
+
+  useEffect(() => {
+    onSelectVersion?.({ version, languageCode: code, loaded: !resource.busy });
+  }, [onSelectVersion, version, code, resource.busy]);
 
   return <section className="card business-card artifact-version-history">
     <h4 className="card-title">Nội dung đã nhập</h4>

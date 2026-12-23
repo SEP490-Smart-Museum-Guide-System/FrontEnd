@@ -11,3 +11,34 @@ export function storedAudioMediaPath(value) {
     return null;
   }
 }
+
+/**
+ * Resolve which stored audio URL belongs to the currently selected content version
+ * in ArtifactDetailModal. Never fall back to another language's artifact-level audio
+ * when staff/curator is viewing a specific language/version in ArtifactContentManager.
+ */
+export function resolveArtifactModalAudio({
+  canViewContentHistory = false,
+  selectedContent = null,
+  publishedContent = null,
+  artifact = null,
+}) {
+  if (canViewContentHistory) {
+    if (!selectedContent?.loaded) {
+      return { url: '', loading: true, languageCode: selectedContent?.languageCode || 'vi', versionNo: null };
+    }
+    const version = selectedContent.version || null;
+    return {
+      url: version?.audioUrl || '',
+      loading: false,
+      languageCode: version?.languageCode || selectedContent.languageCode || 'vi',
+      versionNo: version?.versionNo ?? null,
+    };
+  }
+  return {
+    url: publishedContent ? (publishedContent.audioUrl || '') : (artifact?.audioUrl || ''),
+    loading: false,
+    languageCode: publishedContent?.languageCode || 'vi',
+    versionNo: publishedContent?.versionNo ?? null,
+  };
+}

@@ -2,8 +2,8 @@ import ArtifactThumbnail from './ArtifactThumbnail';
 import { artifactReviewLabels } from '../../services/backend';
 import ArtifactContentManager from './ArtifactContentManager';
 import { mediaApi } from '../../services/mediaApi';
-import { storedAudioMediaPath } from '../../services/storedAudioPath.js';
-import React, { useState, useEffect, useRef } from 'react';
+import { storedAudioMediaPath, resolveArtifactModalAudio } from '../../services/storedAudioPath.js';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import '@google/model-viewer';
 import { useApp } from '../../context/AppContext';
@@ -47,6 +47,15 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [activeQrCode, setActiveQrCode] = useState(artifact?.qrCode || '');
   const [publishedContent, setPublishedContent] = useState(null);
+  const [selectedContent, setSelectedContent] = useState({ version: null, languageCode: 'vi', loaded: false });
+  const canViewContentHistory = ['administrator', 'museumStaff', 'curator'].includes(currentRole);
+  const handleSelectContentVersion = useCallback(next => {
+    setSelectedContent(prev => (
+      prev.version === next.version && prev.languageCode === next.languageCode && prev.loaded === next.loaded
+        ? prev
+        : next
+    ));
+  }, []);
   const [referenceImages, setReferenceImages] = useState(() =>
     (artifact.media || []).filter(item => item.mediaType === 'image').slice(0, 20).map(item => ({
       id: item.id, url: item.fileUrl, name: item.title || `Ảnh hiện vật #${item.id}`, status: ''
@@ -61,11 +70,19 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
   const [ttsCurrentTime, setTtsCurrentTime] = useState('00:00');
   const [ttsSpeed, setTtsSpeed] = useState(1.0);
   const [ttsError, setTtsError] = useState(null);
-  // Audio belongs to the selected published content version. Do not fall back
-  // to an artifact-level media URL when that version explicitly has no audio.
-  const storedAudioUrl = publishedContent
-    ? (publishedContent.audioUrl || '')
-    : (artifact?.audioUrl || '');
+  // Audio strictly follows the selected language & version in ArtifactContentManager
+  // (never falls back to an unrelated or wrong-language artifact-level audio file).
+  const activeAudio = resolveArtifactModalAudio({
+    canViewContentHistory,
+    selectedContent,
+    publishedContent,
+    artifact,
+  });
+  const storedAudioUrl = activeAudio.url;
+  const activeAudioLangLabel = activeAudio.languageCode === 'en' ? 'Tiếng Anh' : 'Tiếng Việt';
+  const activeAudioScopeLabel = activeAudio.versionNo
+    ? `${activeAudioLangLabel} · Bản ${activeAudio.versionNo}`
+    : activeAudioLangLabel;
   const [isClearingReferences, setIsClearingReferences] = useState(false);
 
   useEffect(() => {
@@ -445,7 +462,11 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Volume2 size={16} color="var(--color-burgundy-700)" />
                       <span style={{ fontSize: '0.8125rem', fontWeight: '600' }}>
-                        {storedAudioUrl ? 'Audio thuyết minh đã lưu' : 'Chưa có audio thuyết minh'}
+                        {activeAudio.loading
+                          ? 'Đang kiểm tra audio thuyết minh…'
+                          : storedAudioUrl
+                            ? `Audio thuyết minh · ${activeAudioScopeLabel}`
+                            : `Chưa có audio · ${activeAudioScopeLabel}`}
                       </span>
                     </div>
                   </div>
@@ -524,9 +545,13 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
                     </p>
                   )}
                     </>
+                  ) : activeAudio.loading ? (
+                    <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-charcoal-500)' }}>
+                      Đang tải thông tin audio của phiên bản đang chọn…
+                    </p>
                   ) : (
                     <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-charcoal-500)' }}>
-                      Phiên bản đã xuất bản chưa có tệp audio thuyết minh.
+                      Phiên bản đang chọn ({activeAudioScopeLabel}) chưa có tệp audio thuyết minh.
                     </p>
                   )}
 
@@ -544,8 +569,12 @@ export default function ArtifactDetailModal({ artifact, onClose, onOpenAIStudio,
               </div>
               {/* Right Column: Descriptions & Details */}
               <div>
-                {['administrator', 'museumStaff', 'curator'].includes(currentRole) ? (
-                  <ArtifactContentManager artifactId={artifact.backendId || artifact.id} canEdit={!readOnly} />
+                {canViewContentHistory ? (
+                  <ArtifactContentManager
+                    artifactId={artifact.backendId || artifact.id}
+                    canEdit={!readOnly}
+                    onSelectVersion={handleSelectContentVersion}
+                  />
                 ) : (
                   <section>
                     <h4>Nội dung thuyết minh</h4>
