@@ -343,7 +343,7 @@ function DataProvider({ children, session, login, endSession }) {
   const publishTour = t => mutate(() => backend(`tours/${requireId(t.id)}/publish`, { method: 'POST', body: { revision: t.revision } }), 'Đã xuất bản hành trình.');
   const deleteTour = id => mutate(() => backend(`tours/${requireId(id)}`, { method: 'DELETE' }), 'Đã xóa hành trình tham quan.');
   const deleteTourVersionDraft = versionId => mutate(() => backend(`tours/versions/${requireId(versionId)}`, { method: 'DELETE' }), 'Đã xóa bản nháp phiên bản hành trình.');
-  const withdrawTourVersion = (versionId, reason, stopActiveVisits = false) =>
+  const withdrawTourVersion = (versionId, reason, stopActiveVisits = true) =>
     mutate(() => backend(`tours/versions/${requireId(versionId)}/withdraw`, {
       method: 'POST',
       body: { reason, stopActiveVisits }

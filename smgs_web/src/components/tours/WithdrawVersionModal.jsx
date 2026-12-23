@@ -17,7 +17,6 @@ export default function WithdrawVersionModal({
   onConfirm
 }) {
   const [reason, setReason] = useState('');
-  const [stopActiveVisits, setStopActiveVisits] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [touched, setTouched] = useState(false);
 
@@ -30,7 +29,7 @@ export default function WithdrawVersionModal({
     if (isInvalid || submitting) return;
     setSubmitting(true);
     try {
-      await onConfirm(trimmedReason, activeVisitorCount > 0 ? stopActiveVisits : false);
+      await onConfirm(trimmedReason, true);
     } finally {
       setSubmitting(false);
     }
@@ -168,30 +167,21 @@ export default function WithdrawVersionModal({
             {/* Impact summary */}
             <div
               style={{
-                padding: '13px 15px',
+                padding: '11px 14px',
                 borderRadius: '11px',
                 background: '#FFFBEB',
                 border: '1px solid #FDE68A',
                 display: 'flex',
-                alignItems: 'flex-start',
+                alignItems: 'center',
                 gap: '10px',
                 fontSize: '0.8rem',
                 color: '#78350F',
-                lineHeight: 1.5
+                lineHeight: 1.45
               }}
             >
-              <AlertTriangle size={17} color="#B45309" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <AlertTriangle size={16} color="#B45309" style={{ flexShrink: 0 }} />
               <div>
-                <strong style={{ color: '#92400E', display: 'block', marginBottom: '3px' }}>
-                  Tác động khi thu hồi phiên bản v{versionNo}
-                </strong>
-                • Phiên bản <strong>v{versionNo}</strong> sẽ bị gỡ khỏi trạng thái công khai và chuyển sang <strong>Đã thu hồi</strong>.<br />
-                • Tuyến sẽ tự động lùi bản công khai về phiên bản đã duyệt hợp lệ gần nhất (nếu có).
-                {activeVisitorCount > 0 && (
-                  <>
-                    <br />• Nếu chọn dừng lượt đang đi, khách sẽ nhận pop-up thông báo kèm nút <strong>Chuyển sang bản mới nhất</strong> (nếu còn bản công khai khác).
-                  </>
-                )}
+                <strong style={{ color: '#92400E' }}>Gỡ công khai v{versionNo}</strong> — tuyến tự động lùi về bản đã duyệt gần nhất (nếu có).
               </div>
             </div>
 
@@ -199,13 +189,13 @@ export default function WithdrawVersionModal({
             {activeVisitorCount > 0 ? (
               <div
                 style={{
-                  padding: '14px 16px',
-                  borderRadius: '12px',
+                  padding: '12px 14px',
+                  borderRadius: '11px',
                   background: '#FEF2F2',
                   border: '1px solid #FECACA',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '10px'
+                  gap: '4px'
                 }}
               >
                 <div
@@ -219,66 +209,11 @@ export default function WithdrawVersionModal({
                   }}
                 >
                   <Users size={15} />
-                  <span>Đang có {activeVisitorCount} khách tham quan phiên bản v{versionNo}</span>
+                  <span>Đang có {activeVisitorCount} khách tham quan v{versionNo}</span>
                 </div>
-
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                    padding: '10px 12px',
-                    borderRadius: '9px',
-                    background: '#FFFFFF',
-                    border: !stopActiveVisits ? '1.5px solid #6F221F' : '1px solid #E5D8D0',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="stopActiveOption"
-                    checked={!stopActiveVisits}
-                    onChange={() => setStopActiveVisits(false)}
-                    style={{ marginTop: '3px' }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#2C1810' }}>
-                      Cho khách đi nốt phiên bản hiện tại (Khuyến nghị)
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#6B564D', marginTop: '2px' }}>
-                      Chỉ chặn khách mới bắt đầu v{versionNo}; khách đang tham quan vẫn hoàn thành lượt hiện tại bình thường.
-                    </div>
-                  </div>
-                </label>
-
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                    padding: '10px 12px',
-                    borderRadius: '9px',
-                    background: '#FFFFFF',
-                    border: stopActiveVisits ? '1.5px solid #B42318' : '1px solid #E5D8D0',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="stopActiveOption"
-                    checked={stopActiveVisits}
-                    onChange={() => setStopActiveVisits(true)}
-                    style={{ marginTop: '3px' }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#B42318' }}>
-                      Dừng ngay lượt đang đi & gợi ý chuyển sang bản mới nhất
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#7F1D1D', marginTop: '2px' }}>
-                      Chỉ dùng khi nội dung sai sót nghiêm trọng; hệ thống sẽ kết thúc lượt đang đi, gửi thông báo ngay và gợi ý khách chuyển sang bản mới nhất (nếu có).
-                    </div>
-                  </div>
-                </label>
+                <div style={{ fontSize: '0.78rem', color: '#7F1D1D', lineHeight: 1.45 }}>
+                  Xác nhận sẽ <strong>dừng ngay lượt đi này</strong> và gửi thông báo để khách chuyển sang bản mới nhất (nếu có).
+                </div>
               </div>
             ) : (
               <div
