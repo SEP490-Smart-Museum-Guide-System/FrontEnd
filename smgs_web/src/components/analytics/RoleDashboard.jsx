@@ -44,14 +44,12 @@ function describeOrderBadge(item) {
 
 export default function RoleDashboard({ onNavigate }) {
   const {
-    currentRole, currentMuseum, artifacts, artifactReviewStatus, museums, tours,
+    currentRole, currentMuseum, artifacts, artifactReviewStatus, museums,
     curationQueue, transactions, users, reviews, systemCases
   } = useApp();
 
   const museumQueue = curationQueue.filter(item => String(item.museumId ?? artifacts.find(artifact => artifact.id === item.targetArtifactId)?.museumId) === String(currentMuseum?.id));
   const museumArtifacts = artifacts.filter(item => item.museumId === currentMuseum?.id);
-  const museumTours = tours.filter(item => item.museumId === currentMuseum?.id);
-  const museumReviews = reviews.filter(item => !item.hidden && (item.museumId != null && currentMuseum?.id != null ? Number(item.museumId) === Number(currentMuseum.id) : item.museumName === currentMuseum?.name));
   const [period] = useState(() => {
     const end = new Date();
     const start = new Date(end.getTime() - 364 * 86400000);
@@ -115,64 +113,12 @@ export default function RoleDashboard({ onNavigate }) {
   const pendingStaffApprovals = d?.curationPipeline
     ? (d.curationPipeline.pendingArtifactContentsCount ?? 0) + (d.curationPipeline.submittedTourVersionsCount ?? 0)
     : museumQueue.filter(item => item.status === 'pending_review').length;
-  const rejectedStaffApprovals = d?.curationPipeline
-    ? (d.curationPipeline.rejectedArtifactContentsCount ?? 0) + (d.curationPipeline.rejectedTourVersionsCount ?? 0)
-    : museumQueue.filter(item => item.status === 'rejected').length;
-  const pendingStaffReviews = museumReviews.filter(item => item.status === 'pending_reply').length;
-  const staffWatchItems = [
-    {
-      title: 'Nội dung chờ duyệt',
-      subtitle: 'Thuyết minh, bản dịch và tuyến chờ Giám tuyển kiểm tra',
-      value: formatNumber(pendingStaffApprovals)
-    },
-    {
-      title: 'Nội dung cần chỉnh sửa',
-      subtitle: 'Nội dung bị từ chối cần cập nhật và gửi duyệt lại',
-      value: formatNumber(rejectedStaffApprovals)
-    },
-    {
-      title: 'Phản hồi chưa trả lời',
-      subtitle: 'Ý kiến của khách tham quan về bảo tàng',
-      value: formatNumber(pendingStaffReviews)
-    },
-    {
-      title: 'Sơ đồ tầng đã xuất bản',
-      subtitle: `${formatNumber(museumTours.length)} tuyến tham quan đang quản lý`,
-      value: formatNumber(d?.catalog?.publishedIndoorMapsCount ?? 0)
-    }
-  ];
 
   const isDashboardLoading = dashboardState.busy && !d;
-  const curatorPublishedToursCount = d?.curationPipeline?.publishedToursCount ?? museumTours.filter(t => (t.operationalStatus || 'active') === 'active' && (t.versions || []).some(v => v.status === 'approved' && (!v.publicAt || new Date(v.publicAt).getTime() <= Date.now()))).length;
   const curatorPendingContents = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.pendingArtifactContentsCount ?? museumQueue.filter(item => item.type !== 'new_tour' && item.status === 'pending_review').length);
   const curatorPendingTours = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.submittedTourVersionsCount ?? museumQueue.filter(item => item.type === 'new_tour' && item.status === 'pending_review').length);
   const curatorPendingQuestions = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.draftQuestionsCount ?? 0);
-  const curatorPublishedQuizzes = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.publishedQuizzesCount ?? 0);
-  const curatorPublishedContents = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.publishedArtifactContentsCount ?? 0);
   const curatorTotalArtifacts = isDashboardLoading && !museumArtifacts.length ? '…' : formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length);
-  const curatorArtifactsWith3D = isDashboardLoading ? '…' : formatNumber(d?.catalog?.artifactsWith3DModel ?? 0);
-  const curatorWatchItems = [
-    {
-      title: 'Nội dung hiện vật chờ duyệt',
-      subtitle: `${curatorPublishedContents} bản nội dung đã phê duyệt`,
-      value: curatorPendingContents
-    },
-    {
-      title: 'Tuyến tham quan chờ duyệt',
-      subtitle: `${formatNumber(curatorPublishedToursCount)} tuyến đang công khai`,
-      value: curatorPendingTours
-    },
-    {
-      title: 'Câu hỏi chờ thẩm định',
-      subtitle: `${curatorPublishedQuizzes} bộ quiz đã xuất bản`,
-      value: curatorPendingQuestions
-    },
-    {
-      title: 'Hiện vật có mô hình 3D',
-      subtitle: `Trên tổng số ${curatorTotalArtifacts} hiện vật bảo tàng`,
-      value: curatorArtifactsWith3D
-    }
-  ];
   const queuePriorityRank = { pending_review: 0, rejected: 1, draft: 2, published: 3, withdrawn: 4 };
   const curatorPriorityRows = [...museumQueue]
     .sort((a, b) => {
@@ -262,13 +208,11 @@ export default function RoleDashboard({ onNavigate }) {
     listTitle: 'Nội dung ưu tiên',
     listAction: ['Mở hàng đợi', 'curation_queue'],
     rows: curatorPriorityRows,
-    asideTitle: 'Việc cần xử lý',
-    asideText: `Bảo tàng hiện có ${curatorPendingContents} nội dung và ${curatorPendingTours} tuyến chờ duyệt.`,
-    asideAction: ['Mở hàng đợi phê duyệt', 'curation_queue']
+    hideAside: true
   } : {
     eyebrow: currentMuseum?.name || 'Bảo tàng',
     title: 'Bàn làm việc bảo tàng',
-    description: 'Theo dõi hiện vật, lượt hành trình, nội dung chờ duyệt, phản hồi khách và doanh thu thực thu của bảo tàng.',
+    description: 'Theo dõi hiện vật, lượt hành trình, nội dung chờ duyệt và doanh thu thực thu của bảo tàng.',
     primary: ['Quản lý hiện vật', 'artifacts'],
     secondary: ['Xưởng nội dung AI', 'ai_studio'],
     metrics: [
@@ -288,9 +232,7 @@ export default function RoleDashboard({ onNavigate }) {
         status: status ?? 'draft'
       };
     }),
-    asideTitle: 'Việc cần xử lý',
-    asideText: `Bảo tàng hiện có ${pendingStaffApprovals} nội dung chờ duyệt, ${pendingStaffReviews} phản hồi chưa trả lời và ${museumTours.length} tuyến tham quan.`,
-    asideAction: ['Xem trạng thái duyệt', 'submission_status']
+    hideAside: true
   };
 
   return (
@@ -324,7 +266,7 @@ export default function RoleDashboard({ onNavigate }) {
         ))}
       </div>
 
-      <div className="role-dashboard-grid">
+      <div className={`role-dashboard-grid${config.hideAside ? ' role-dashboard-grid--single' : ''}`}>
         <section className="card">
           <div className="card-header">
             <h2 className="card-title">{config.listTitle}</h2>
@@ -341,48 +283,36 @@ export default function RoleDashboard({ onNavigate }) {
             )) : currentRole === 'administrator' ? <div className="admin-empty"><FileText size={24} /><strong>Chưa có đơn hàng</strong><small>Đơn hàng mới sẽ xuất hiện tại đây.</small></div> : <div className="role-dashboard-row">Chưa có nội dung trong mục này.</div>}
           </div>
         </section>
-        <aside className="card role-dashboard-aside">
-          <ShieldCheck size={24} color="var(--color-burgundy-700)" />
-          <h2 className="card-title">{config.asideTitle}</h2>
-          {currentRole === 'administrator' ? (
-            adminMuseumRevenues.length ? (
-              <div className="role-dashboard-list" style={{ gap: '8px' }}>
-                {adminMuseumRevenues.map(item => (
-                  <div className="role-dashboard-row" key={item.key} style={{ padding: '12px 14px' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <strong>{item.museumName}</strong>
-                      <small>
-                        {item.grossRevenue > 0 || item.refundedAmount > 0
-                          ? `Tổng thu: ${formatNumber(item.grossRevenue)} · Đã hoàn: ${formatNumber(item.refundedAmount)} ${item.currency}`
-                          : 'Chưa phát sinh giao dịch'}
-                      </small>
+        {!config.hideAside && (
+          <aside className="card role-dashboard-aside">
+            <ShieldCheck size={24} color="var(--color-burgundy-700)" />
+            <h2 className="card-title">{config.asideTitle}</h2>
+            {currentRole === 'administrator' ? (
+              adminMuseumRevenues.length ? (
+                <div className="role-dashboard-list" style={{ gap: '8px' }}>
+                  {adminMuseumRevenues.map(item => (
+                    <div className="role-dashboard-row" key={item.key} style={{ padding: '12px 14px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <strong>{item.museumName}</strong>
+                        <small>
+                          {item.grossRevenue > 0 || item.refundedAmount > 0
+                            ? `Tổng thu: ${formatNumber(item.grossRevenue)} · Đã hoàn: ${formatNumber(item.refundedAmount)} ${item.currency}`
+                            : 'Chưa phát sinh giao dịch'}
+                        </small>
+                      </div>
+                      <strong style={{ color: 'var(--color-burgundy-700, #6b2d2f)', whiteSpace: 'nowrap', fontSize: '0.95rem' }}>
+                        {formatNumber(item.netRevenue)} {item.currency}
+                      </strong>
                     </div>
-                    <strong style={{ color: 'var(--color-burgundy-700, #6b2d2f)', whiteSpace: 'nowrap', fontSize: '0.95rem' }}>
-                      {formatNumber(item.netRevenue)} {item.currency}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            ) : <p>{config.asideText}</p>
-          ) : ['museumStaff', 'curator'].includes(currentRole) ? (
-            <div className="role-dashboard-list" style={{ gap: '8px' }}>
-              {(currentRole === 'curator' ? curatorWatchItems : staffWatchItems).map(item => (
-                <div className="role-dashboard-row" key={item.title} style={{ padding: '12px 14px' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <strong>{item.title}</strong>
-                    <small>{item.subtitle}</small>
-                  </div>
-                  <strong style={{ color: 'var(--color-burgundy-700, #6b2d2f)', whiteSpace: 'nowrap', fontSize: '0.95rem' }}>
-                    {item.value}
-                  </strong>
+                  ))}
                 </div>
-              ))}
-            </div>
-          ) : <p>{config.asideText}</p>}
-          <button type="button" className="btn btn-secondary" onClick={() => onNavigate(config.asideAction[1])}>
-            {config.asideAction[0]} <ArrowRight size={16} />
-          </button>
-        </aside>
+              ) : <p>{config.asideText}</p>
+            ) : <p>{config.asideText}</p>}
+            <button type="button" className="btn btn-secondary" onClick={() => onNavigate(config.asideAction[1])}>
+              {config.asideAction[0]} <ArrowRight size={16} />
+            </button>
+          </aside>
+        )}
       </div>
     </div>
   );

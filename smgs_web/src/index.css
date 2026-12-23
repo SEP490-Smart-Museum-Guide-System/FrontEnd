@@ -1065,6 +1065,7 @@ button {
 .role-dashboard-eyebrow { font-size: .72rem; letter-spacing: .13em; font-weight: 700; color: var(--color-gold-300); text-transform: uppercase; }
 .role-dashboard-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; position: relative; z-index: 1; }
 .role-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 350px); gap: 20px; }
+.role-dashboard-grid--single { grid-template-columns: minmax(0, 1fr); }
 .role-dashboard-list { display: grid; gap: 0; }
 .role-dashboard-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--color-paper-border); }
 .role-dashboard-row:last-child { border-bottom: 0; }

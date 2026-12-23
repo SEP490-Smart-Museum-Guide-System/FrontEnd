@@ -263,7 +263,7 @@ div.cc-kpi { cursor: default; }
   display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
 }
 .qb-top-left { display: flex; align-items: center; gap: 10px; flex: 1 1 280px; min-width: 220px; }
-.qb-artifact-select { max-width: 340px; }
+.qb-artifact-select { max-width: 480px; }
 .qb-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .qb-rejected-banner {

@@ -62,6 +62,7 @@
   & .stat-card { border-radius: var(--round-lg); padding: 20px; }
   & .stat-icon-wrapper { background: var(--rose); color: var(--wine); border-radius: var(--round-md); }
   & .role-dashboard-grid { gap: 16px; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+  & .role-dashboard-grid.role-dashboard-grid--single { grid-template-columns: minmax(0, 1fr); }
   & .role-dashboard-grid > .card { padding: 20px; }
   & .card-header { background: transparent; border: 0; padding: 0 0 16px; }
   & .role-dashboard-row, & .admin-empty, & .admin-watch > div, & .admin-museum-facts > div { background: white; border-radius: var(--round-md); }

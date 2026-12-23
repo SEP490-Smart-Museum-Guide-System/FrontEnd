@@ -28,17 +28,19 @@ import {
 import './curation.css';
 
 const EMPTY_LIST = [];
+const QUESTIONS_PER_PAGE = 5;
 
 export default function QuestionBank({ imported, onOpenAI }) {
   const { artifacts, currentMuseum, currentRole, museums, setSelectedMuseumId } = useApp();
   const scoped = useMemo(
-    () => artifacts.filter(a => a.museumId === currentMuseum?.id),
+    () => artifacts.filter(a => a.museumId === currentMuseum?.id && a.status !== 'inactive'),
     [artifacts, currentMuseum?.id]
   );
   const [artifactId, setArtifactId] = useState(imported?.artifactId?.toString() || '');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'rejected' | 'draft' | 'approved'
   const [languageFilter, setLanguageFilter] = useState('all'); // 'all' | 'vi' | 'en'
   const [searchTerm, setSearchTerm] = useState('');
+  const [questionPage, setQuestionPage] = useState(1);
   const [savedDrafts, setSavedDrafts] = useState([]);
   const [batchBusy, setBatchBusy] = useState(false);
   const [hasPickedArtifact, setHasPickedArtifact] = useState(Boolean(imported?.artifactId));
@@ -173,7 +175,13 @@ export default function QuestionBank({ imported, onOpenAI }) {
     }
   }
 
-  const pendingQuestions = allQuestions.filter(q => q.status !== 'approved');
+  const pendingQuestions = allQuestions.filter(q => normalizeQuestionStatus(q.status) === 'draft');
+  const totalQuestionPages = Math.max(1, Math.ceil(visibleQuestions.length / QUESTIONS_PER_PAGE));
+  const safeQuestionPage = Math.min(questionPage, totalQuestionPages);
+  const pagedQuestions = visibleQuestions.slice(
+    (safeQuestionPage - 1) * QUESTIONS_PER_PAGE,
+    safeQuestionPage * QUESTIONS_PER_PAGE
+  );
 
   async function handleApproveAllPending() {
     if (!pendingQuestions.length || batchBusy) return;
@@ -210,6 +218,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
       {isCuratorOnly && museumTotals && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           <span className="qb-count-pill">Toàn bảo tàng: {museumTotals.draft} câu hỏi chờ thẩm định</span>
+          {museumTotals.rejected > 0 && <span className="qb-count-pill">{museumTotals.rejected} câu bị từ chối</span>}
           <span className="qb-count-pill">{museumTotals.approved} câu đã phê duyệt</span>
           <span className="qb-count-pill">{museumTotals.publishedQuizzes} bộ quiz đã xuất bản</span>
           {museumTotals.draftQuizzes > 0 && <span className="qb-count-pill">{museumTotals.draftQuizzes} bộ quiz chờ xuất bản</span>}
@@ -237,6 +246,7 @@ export default function QuestionBank({ imported, onOpenAI }) {
               setStatusFilter('all');
               setLanguageFilter('all');
               setSearchTerm('');
+              setQuestionPage(1);
               setModal(null);
             }}
           >
@@ -313,16 +323,25 @@ export default function QuestionBank({ imported, onOpenAI }) {
                 <div className="qb-rejected-banner-copy">
                   <AlertTriangle size={20} aria-hidden="true" />
                   <div>
-                    <strong>Có {counts.rejected} câu hỏi bị Giám tuyển từ chối cần chỉnh sửa</strong>
+                    <strong>
+                      {isCuratorOnly
+                        ? `Hiện vật này có ${counts.rejected} câu hỏi đã từ chối`
+                        : `Có ${counts.rejected} câu hỏi bị Giám tuyển từ chối cần chỉnh sửa`}
+                    </strong>
                     <p>
-                      Các câu bị từ chối được đưa lên đầu danh sách kèm nhận xét của Giám tuyển. Bấm “Sửa &amp; gửi duyệt lại” để cập nhật.
+                      {isCuratorOnly
+                        ? 'Các câu hỏi này đang chờ Nhân viên bảo tàng chỉnh sửa theo nhận xét của Giám tuyển và gửi duyệt lại.'
+                        : 'Các câu bị từ chối được đưa lên đầu danh sách kèm nhận xét của Giám tuyển. Bấm “Sửa & gửi duyệt lại” để cập nhật.'}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   className={`btn btn-sm ${statusFilter === 'rejected' ? 'btn-secondary' : 'qb-btn-danger'}`}
-                  onClick={() => setStatusFilter(prev => (prev === 'rejected' ? 'all' : 'rejected'))}
+                  onClick={() => {
+                    setStatusFilter(prev => (prev === 'rejected' ? 'all' : 'rejected'));
+                    setQuestionPage(1);
+                  }}
                 >
                   {statusFilter === 'rejected' ? 'Xem tất cả câu hỏi' : `Lọc ${counts.rejected} câu bị từ chối`}
                 </button>
@@ -342,7 +361,10 @@ export default function QuestionBank({ imported, onOpenAI }) {
                   role="tab"
                   aria-selected={statusFilter === kpi.id}
                   className={`qb-kpi qb-kpi-${kpi.tone} ${statusFilter === kpi.id ? 'is-active' : ''} ${kpi.id === 'rejected' && kpi.count > 0 ? 'has-alert' : ''}`}
-                  onClick={() => setStatusFilter(kpi.id)}
+                  onClick={() => {
+                    setStatusFilter(kpi.id);
+                    setQuestionPage(1);
+                  }}
                 >
                   <div className="qb-kpi-row">
                     <strong>{kpi.count}</strong>
@@ -378,7 +400,10 @@ export default function QuestionBank({ imported, onOpenAI }) {
                   <input
                     type="search"
                     value={searchTerm}
-                    onChange={e => setSearchTerm(e.target.value)}
+                    onChange={e => {
+                      setSearchTerm(e.target.value);
+                      setQuestionPage(1);
+                    }}
                     placeholder="Tìm câu hỏi, đáp án hoặc nhận xét Giám tuyển…"
                     aria-label="Tìm câu hỏi"
                   />
@@ -393,7 +418,10 @@ export default function QuestionBank({ imported, onOpenAI }) {
                       key={opt.id}
                       type="button"
                       className={`ss-filter-chip ${languageFilter === opt.id ? 'is-active' : ''}`}
-                      onClick={() => setLanguageFilter(opt.id)}
+                      onClick={() => {
+                        setLanguageFilter(opt.id);
+                        setQuestionPage(1);
+                      }}
                     >
                       {opt.label}
                     </button>
@@ -410,26 +438,28 @@ export default function QuestionBank({ imported, onOpenAI }) {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => { setStatusFilter('all'); setLanguageFilter('all'); setSearchTerm(''); }}
+                  onClick={() => { setStatusFilter('all'); setLanguageFilter('all'); setSearchTerm(''); setQuestionPage(1); }}
                 >
                   Xem tất cả {allQuestions.length} câu hỏi
                 </button>
               </div>
             ) : (
-              <div className="qb-question-list">
-                {visibleQuestions.map((q, qIdx) => {
-                  const statusKey = normalizeQuestionStatus(q.status);
-                  const statusMeta = getQuestionStatusMeta(statusKey);
-                  const isApproved = statusKey === 'approved';
-                  const isRejected = statusKey === 'rejected';
-                  const langCode = String(q.languageCode || 'vi').toLowerCase().startsWith('en') ? 'en' : 'vi';
-                  const StatusIcon = isRejected ? AlertTriangle : isApproved ? CheckCircle2 : Clock3;
+              <>
+                <div className="qb-question-list">
+                  {pagedQuestions.map((q, qIdx) => {
+                    const displayNo = (safeQuestionPage - 1) * QUESTIONS_PER_PAGE + qIdx + 1;
+                    const statusKey = normalizeQuestionStatus(q.status);
+                    const statusMeta = getQuestionStatusMeta(statusKey);
+                    const isApproved = statusKey === 'approved';
+                    const isRejected = statusKey === 'rejected';
+                    const langCode = String(q.languageCode || 'vi').toLowerCase().startsWith('en') ? 'en' : 'vi';
+                    const StatusIcon = isRejected ? AlertTriangle : isApproved ? CheckCircle2 : Clock3;
 
-                  return (
-                    <article key={q.id} className={`card business-card qb-card is-${statusKey}`}>
-                      <div className="qb-card-head">
-                        <div className="qb-card-badges">
-                          <span className="qb-index-chip">Câu {qIdx + 1}</span>
+                    return (
+                      <article key={q.id} className={`card business-card qb-card is-${statusKey}`}>
+                        <div className="qb-card-head">
+                          <div className="qb-card-badges">
+                            <span className="qb-index-chip">Câu {displayNo}</span>
                           <span className={`ss-lang-chip ss-lang-${langCode}`}>
                             <Languages size={12} /> {langCode === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}
                           </span>
@@ -503,7 +533,31 @@ export default function QuestionBank({ imported, onOpenAI }) {
                     </article>
                   );
                 })}
-              </div>
+                </div>
+                {totalQuestionPages > 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 14, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={safeQuestionPage <= 1}
+                      onClick={() => setQuestionPage(Math.max(1, safeQuestionPage - 1))}
+                    >
+                      Trang trước
+                    </button>
+                    <span className="business-muted" style={{ fontSize: '0.84rem' }}>
+                      Trang {safeQuestionPage} / {totalQuestionPages} · {visibleQuestions.length} câu hỏi
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={safeQuestionPage >= totalQuestionPages}
+                      onClick={() => setQuestionPage(Math.min(totalQuestionPages, safeQuestionPage + 1))}
+                    >
+                      Trang sau
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </section>
 
