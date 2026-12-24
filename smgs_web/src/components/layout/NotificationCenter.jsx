@@ -14,7 +14,8 @@ import {
   HelpCircle,
   Clock,
   ExternalLink,
-  Compass
+  Compass,
+  RotateCcw
 } from 'lucide-react';
 
 function getNotificationIcon(type) {
@@ -31,6 +32,10 @@ function getNotificationIcon(type) {
       return <CheckCircle2 size={18} color="#16a34a" />;
     case 'TOUR_REJECTED':
       return <XCircle size={18} color="var(--color-burgundy-700)" />;
+    case 'TOUR_WITHDRAWN':
+      return <RotateCcw size={18} color="#B42318" />;
+    case 'TOUR_ARTIFACT_MAINTENANCE':
+      return <AlertTriangle size={18} color="#d97706" />;
     case 'PAYMENT_SUCCEEDED':
       return <CreditCard size={18} color="#16a34a" />;
     case 'FEEDBACK_RESPONDED':

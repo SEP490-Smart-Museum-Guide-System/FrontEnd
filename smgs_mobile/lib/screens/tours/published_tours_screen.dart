@@ -1508,6 +1508,21 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         final hasLatestPublicVersion =
             rawTour['_tourUnavailable'] != true && !isArchived;
         final latestPublicTitle = (rawTour['title'] ?? '').toString().trim();
+        final rawVersionsList = rawTour['versions'] as List?;
+        final latestPublicVersionId =
+            (rawVersionsList != null &&
+                    rawVersionsList.isNotEmpty &&
+                    rawVersionsList.first is Map)
+                ? (rawVersionsList.first as Map)['id']
+                : null;
+        final hasNewerPublicVersion = saved != null &&
+            !isSavedWithdrawnOrUnavailable &&
+            hasLatestPublicVersion &&
+            !isPaused &&
+            latestPublicVersionId != null &&
+            saved['tourVersionId'] != null &&
+            latestPublicVersionId.toString() !=
+                saved['tourVersionId'].toString();
         final canSwitchToLatest =
             (_savedVersionConflict && saved != null) ||
             (isSavedWithdrawnOrUnavailable && hasLatestPublicVersion);
@@ -1685,6 +1700,108 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                       )
                     else
                       Notice(_error!),
+                    const SizedBox(height: 12),
+                  ],
+                  if (hasNewerPublicVersion &&
+                      !(isPaused ||
+                          isArchived ||
+                          hasMaintenanceBlock ||
+                          isSavedWithdrawnOrUnavailable)) ...[
+                    Container(
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFAF5EE),
+                        borderRadius: BorderRadius.circular(VisitorRadius.lg),
+                        border: Border.all(
+                          color: AppColors.deepBurgundy.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.update_rounded,
+                                color: AppColors.deepBurgundy,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l10n.isEn
+                                          ? 'Updated Route Available'
+                                          : 'Tuyến đã có bản cập nhật mới',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                        color: AppColors.darkBrown,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      l10n.isEn
+                                          ? 'You are viewing an earlier saved route. You can still start this saved route or switch to the museum\'s latest version.'
+                                          : 'Bạn đang xem lộ trình đã lưu trước đó. Bạn vẫn có thể đi theo bản này hoặc chuyển sang bản mới nhất của bảo tàng.',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        height: 1.4,
+                                        color: AppColors.secondaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.deepBurgundy,
+                                side: BorderSide(
+                                  color: AppColors.deepBurgundy
+                                      .withValues(alpha: 0.45),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 9,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PublishedTourDetailScreen(
+                                      tourId: widget.tourId,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.update_rounded, size: 16),
+                              label: Text(
+                                l10n.isEn
+                                    ? 'View Latest Version'
+                                    : 'Xem bản mới nhất',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 12),
                   ],
                   if (isPaused || isArchived || hasMaintenanceBlock || isSavedWithdrawnOrUnavailable) ...[

@@ -20,30 +20,50 @@ String _formatHistoryDate(dynamic raw) {
   return '$hour:$minute · $day/$month/${local.year}';
 }
 
-Widget _buildVisitStatusPill(dynamic rawStatus) {
+Widget _buildVisitStatusPill(dynamic rawStatus, {dynamic endReason}) {
   final s = rawStatus?.toString().toLowerCase() ?? '';
+  final reason = endReason?.toString().toLowerCase() ?? '';
   final bool isInProgress = s == 'inprogress' || s == 'active';
   final bool isCompleted = s == 'completed';
+  final bool isEndedByMuseum =
+      (s == 'abandoned' || s == 'cancelled') && reason == 'ended_by_museum';
+  final bool isExpired = (s == 'abandoned' || s == 'cancelled') &&
+      (reason == 'pass_expired' || reason == 'idle_timeout');
 
   final label = isInProgress
       ? 'Đang diễn ra'
       : isCompleted
           ? 'Đã hoàn thành'
-          : s == 'cancelled'
-              ? 'Đã hủy'
-              : (rawStatus?.toString() ?? 'Chưa rõ');
+          : isEndedByMuseum
+              ? 'Bảo tàng tạm dừng'
+              : isExpired
+                  ? 'Đã hết hạn'
+                  : (s == 'cancelled' ||
+                          (s == 'abandoned' && reason == 'visitor_cancelled'))
+                      ? 'Đã hủy'
+                      : s == 'abandoned'
+                          ? 'Đã dừng'
+                          : (rawStatus?.toString() ?? 'Chưa rõ');
 
   final bg = isInProgress
       ? const Color(0xFFE8F5E9)
       : isCompleted
           ? AppColors.antiqueIvory
-          : Colors.grey.shade100;
+          : isEndedByMuseum
+              ? const Color(0xFFFEF2F2)
+              : isExpired
+                  ? const Color(0xFFFFFBEB)
+                  : Colors.grey.shade100;
 
   final fg = isInProgress
       ? const Color(0xFF2E7D32)
       : isCompleted
           ? AppColors.deepBurgundy
-          : AppColors.secondaryText;
+          : isEndedByMuseum
+              ? const Color(0xFFB91C1C)
+              : isExpired
+                  ? const Color(0xFFB45309)
+                  : AppColors.secondaryText;
 
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -199,7 +219,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              _buildVisitStatusPill(v['status']),
+                              _buildVisitStatusPill(
+                                v['status'],
+                                endReason: v['endReason'],
+                              ),
                             ],
                           ),
                         ),
@@ -252,7 +275,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
         setState(() => _data = BackendApi.request('visits/${widget.visit.id}'));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = BackendApi.formatErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -308,7 +331,10 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        _buildVisitStatusPill(v['status']),
+                        _buildVisitStatusPill(
+                          v['status'],
+                          endReason: v['endReason'],
+                        ),
                       ],
                     ),
                     const Divider(height: 20, color: AppColors.border),

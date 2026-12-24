@@ -1802,7 +1802,7 @@ export default function CurationCenter() {
                 <button type="button" className="btn btn-secondary" disabled={submittingDecision} onClick={closeItem}>
                   Đóng
                 </button>
-                {selected.type === 'new_tour' && selected.rawStatus === 'approved' && (
+                {selected.type === 'new_tour' && selected.rawStatus === 'approved' && selected.tourOperationalStatus !== 'archived' && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"

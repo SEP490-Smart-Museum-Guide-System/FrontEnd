@@ -3347,6 +3347,24 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                   final thumbUrl = _resolveArtifactImageUrl(artifactIds);
                                   final artKinds = ['artifact_1', 'artifact_2', 'artifact_3', 'museum'];
                                   final fallbackKind = artKinds[idx % artKinds.length];
+                                  final verStatus = (p['versionStatus'] ?? '').toString().toLowerCase();
+                                  final opStatus = (p['tourOperationalStatus'] ?? 'active').toString().toLowerCase();
+                                  final unavailCount = (p['unavailableStopCount'] as num?)?.toInt() ?? 0;
+                                  final isWithdrawn = isCurated && verStatus == 'withdrawn';
+                                  String? warnLabel;
+                                  if (isCurated) {
+                                    if (isWithdrawn) {
+                                      warnLabel = l10n.isEn ? 'Version withdrawn' : 'Phiên bản đã thu hồi';
+                                    } else if (opStatus == 'archived') {
+                                      warnLabel = l10n.isEn ? 'Tour archived' : 'Tuyến đã lưu trữ';
+                                    } else if (opStatus == 'paused') {
+                                      warnLabel = l10n.isEn ? 'Temporarily paused' : 'Đang tạm ngưng';
+                                    } else if (unavailCount > 0) {
+                                      warnLabel = l10n.isEn
+                                          ? '$unavailCount stop(s) in maintenance'
+                                          : '$unavailCount trạm đang bảo trì';
+                                    }
+                                  }
 
                                   return InkWell(
                                     onTap: () {
@@ -3364,7 +3382,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                         color: Colors.white,
                                         borderRadius: BorderRadius.circular(VisitorRadius.lg),
                                         border: Border.all(
-                                          color: AppColors.mutedGold.withValues(alpha: 0.35),
+                                          color: warnLabel != null
+                                              ? const Color(0xFFF59E0B).withValues(alpha: 0.55)
+                                              : AppColors.mutedGold.withValues(alpha: 0.35),
                                         ),
                                       ),
                                       child: Row(
@@ -3416,6 +3436,35 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                                     ),
                                                   ],
                                                 ),
+                                                if (warnLabel != null) ...[
+                                                  const SizedBox(height: 5),
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                                    decoration: BoxDecoration(
+                                                      color: isWithdrawn
+                                                          ? const Color(0xFFFEF2F2)
+                                                          : const Color(0xFFFFFBEB),
+                                                      borderRadius: BorderRadius.circular(999),
+                                                      border: Border.all(
+                                                        color: isWithdrawn
+                                                            ? const Color(0xFFFECACA)
+                                                            : const Color(0xFFF59E0B).withValues(alpha: 0.55),
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      warnLabel,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 10.5,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: isWithdrawn
+                                                            ? const Color(0xFFB91C1C)
+                                                            : const Color(0xFF92400E),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ],
                                             ),
                                           ),
@@ -3463,13 +3512,21 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                           Container(
                                             width: 30,
                                             height: 30,
-                                            decoration: const BoxDecoration(
-                                              color: AppColors.deepBurgundy,
+                                            decoration: BoxDecoration(
+                                              color: isWithdrawn
+                                                  ? const Color(0xFFB45309)
+                                                  : (warnLabel != null
+                                                      ? AppColors.darkBrown.withValues(alpha: 0.4)
+                                                      : AppColors.deepBurgundy),
                                               shape: BoxShape.circle,
                                             ),
-                                            child: const Icon(
-                                              Icons.play_arrow_rounded,
-                                              size: 17,
+                                            child: Icon(
+                                              isWithdrawn
+                                                  ? Icons.update_rounded
+                                                  : (warnLabel != null
+                                                      ? Icons.info_outline_rounded
+                                                      : Icons.play_arrow_rounded),
+                                              size: 16,
                                               color: AppColors.antiqueIvory,
                                             ),
                                           ),

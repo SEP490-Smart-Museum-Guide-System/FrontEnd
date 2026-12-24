@@ -156,7 +156,7 @@ export default function Header({ setSearchHost, accountHost }) {
       setActiveTab('curation_queue');
     } else if (type === 'CONTENT_APPROVED' || type === 'CONTENT_REJECTED') {
       setActiveTab(currentRole === 'curator' ? 'curation_queue' : 'submission_status');
-    } else if (type === 'TOUR_APPROVED' || type === 'TOUR_REJECTED') {
+    } else if (type === 'TOUR_APPROVED' || type === 'TOUR_REJECTED' || type === 'TOUR_WITHDRAWN' || type === 'TOUR_ARTIFACT_MAINTENANCE') {
       setActiveTab(currentRole === 'curator' ? 'curation_queue' : 'tours');
     } else if (type === 'COMPLAINT_CREATED' || type === 'COMPLAINT_STATUS_UPDATED') {
       const matchedCase = referenceId != null

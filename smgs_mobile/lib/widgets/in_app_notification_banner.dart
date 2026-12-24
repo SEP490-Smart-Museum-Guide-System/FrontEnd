@@ -6,6 +6,7 @@ import '../core/theme/visitor_colors.dart';
 import '../models/notification_item.dart';
 import '../models/experience.dart';
 import '../services/notification_controller.dart';
+import '../screens/museum/visit_progress_screen.dart';
 import '../screens/profile/order_detail_screen.dart';
 import '../screens/profile/support_refund_screen.dart';
 import '../screens/profile/history_screen.dart';
@@ -92,6 +93,19 @@ class _NotificationBannerListenerState extends State<NotificationBannerListener>
               : const SupportRefundScreen(),
         ),
       );
+    } else if (item.type == 'TOUR_WITHDRAWN' ||
+        item.type == 'TOUR_ARTIFACT_MAINTENANCE') {
+      final actionUrl = (item.actionUrl ?? '').trim();
+      final visitId = actionUrl.startsWith('/visits/')
+          ? int.tryParse(actionUrl.split('/').last)
+          : null;
+      if (visitId != null) {
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => VisitProgressScreen(visitId: visitId),
+          ),
+        );
+      }
     } else if (item.type == 'FEEDBACK_RESPONDED') {
       final visitId = item.referenceId != null
           ? int.tryParse(item.referenceId!)

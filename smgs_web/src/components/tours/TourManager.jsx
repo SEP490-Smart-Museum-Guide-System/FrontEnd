@@ -1243,15 +1243,18 @@ export default function TourManager() {
                                 <RotateCcw size={13} /> Khôi phục tuyến
                               </button>
                             )}
-                            {!isArchivedTour && canGovernPublished && (tour.completedVisitCount || 0) > 0 && (
+                            {!isArchivedTour && canGovernPublished && (!!approvedVersion || tour.status === 'published' || (tour.completedVisitCount || 0) > 0) && (
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                                 disabled={isTourBusy}
                                 onClick={async () => {
+                                  const completedMsg = (tour.completedVisitCount || 0) > 0
+                                    ? `Tuyến "${tour.title}" đã có ${tour.completedVisitCount} lượt hoàn thành. `
+                                    : '';
                                   if (await confirmAppDialog(
-                                    `Tuyến "${tour.title}" đã có ${tour.completedVisitCount} lượt hoàn thành. Chuyển tuyến sang mục "Đã lưu trữ" để ngừng mở cho khách mới mà vẫn giữ nguyên lịch sử và số liệu đối chiếu?`,
+                                    `${completedMsg}Chuyển tuyến "${tour.title}" sang mục "Đã lưu trữ" để ngừng mở cho khách mới mà vẫn giữ nguyên lịch sử phiên bản và số liệu đối chiếu?`,
                                     { title: 'Lưu trữ tuyến tham quan', confirmText: 'Lưu trữ tuyến' }
                                   )) {
                                     setBusyTourId(tour.id);
@@ -2637,7 +2640,7 @@ export default function TourManager() {
                                       <Send size={12} /> Gửi duyệt v{v.versionNo}
                                     </button>
                                   )}
-                                  {v.status === 'approved' && canGovernPublished && (
+                                  {v.status === 'approved' && canGovernPublished && (activeModalTour.operationalStatus || 'active') !== 'archived' && (
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm"

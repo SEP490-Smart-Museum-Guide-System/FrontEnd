@@ -5,6 +5,7 @@ import '../../core/theme/visitor_colors.dart';
 import '../../models/notification_item.dart';
 import '../../models/experience.dart';
 import '../../services/notification_controller.dart';
+import '../museum/visit_progress_screen.dart';
 import '../profile/history_screen.dart';
 import '../profile/order_detail_screen.dart';
 import '../profile/support_refund_screen.dart';
@@ -58,6 +59,10 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       case 'TOUR_APPROVED':
       case 'TOUR_REJECTED':
         return Icons.route_outlined;
+      case 'TOUR_WITHDRAWN':
+        return Icons.update_rounded;
+      case 'TOUR_ARTIFACT_MAINTENANCE':
+        return Icons.build_circle_outlined;
       case 'CONTENT_SUBMITTED':
       case 'CONTENT_APPROVED':
       case 'CONTENT_REJECTED':
@@ -81,7 +86,10 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       case 'COMPLAINT_CREATED':
       case 'CONTENT_REJECTED':
       case 'TOUR_REJECTED':
+      case 'TOUR_WITHDRAWN':
         return VisitorColors.burgundy;
+      case 'TOUR_ARTIFACT_MAINTENANCE':
+        return const Color(0xFFB45309);
       default:
         return VisitorColors.burgundy;
     }
@@ -110,6 +118,19 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
               : const SupportRefundScreen(),
         ),
       );
+    } else if (item.type == 'TOUR_WITHDRAWN' ||
+        item.type == 'TOUR_ARTIFACT_MAINTENANCE') {
+      final actionUrl = (item.actionUrl ?? '').trim();
+      final visitId = actionUrl.startsWith('/visits/')
+          ? int.tryParse(actionUrl.split('/').last)
+          : null;
+      if (visitId != null) {
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => VisitProgressScreen(visitId: visitId),
+          ),
+        );
+      }
     } else if (item.type == 'FEEDBACK_RESPONDED') {
       final visitId = item.referenceId != null
           ? int.tryParse(item.referenceId!)

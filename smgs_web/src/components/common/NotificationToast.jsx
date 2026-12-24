@@ -10,7 +10,8 @@ import {
   MessageSquare,
   AlertTriangle,
   HelpCircle,
-  Compass
+  Compass,
+  RotateCcw
 } from 'lucide-react';
 
 function getToastIcon(type) {
@@ -27,6 +28,10 @@ function getToastIcon(type) {
       return <CheckCircle2 size={20} color="#16a34a" />;
     case 'TOUR_REJECTED':
       return <XCircle size={20} color="var(--color-burgundy-700)" />;
+    case 'TOUR_WITHDRAWN':
+      return <RotateCcw size={20} color="#B42318" />;
+    case 'TOUR_ARTIFACT_MAINTENANCE':
+      return <AlertTriangle size={20} color="#d97706" />;
     case 'PAYMENT_SUCCEEDED':
       return <CreditCard size={20} color="#16a34a" />;
     case 'FEEDBACK_RESPONDED':

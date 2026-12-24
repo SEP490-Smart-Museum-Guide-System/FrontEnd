@@ -4,7 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smgs_mobile/models/artifact.dart';
+import 'package:smgs_mobile/models/auth_session.dart';
 import 'package:smgs_mobile/models/museum.dart';
+import 'package:smgs_mobile/models/notification_item.dart';
+import 'package:smgs_mobile/screens/notification/notification_center_screen.dart';
+import 'package:smgs_mobile/screens/profile/history_screen.dart';
+import 'package:smgs_mobile/services/token_manager.dart';
 import 'package:smgs_mobile/services/app_services.dart';
 import 'package:smgs_mobile/services/visitor_experience_api.dart';
 import 'package:smgs_mobile/screens/museum/visit_progress_screen.dart';
@@ -747,6 +752,209 @@ void main() {
             ]);
           }
           return response([]);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'HistoryScreen translates Abandoned visits with endReason instead of showing raw English status',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(host(const HistoryScreen()));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Abandoned'), findsNothing);
+          expect(find.text('Bảo tàng tạm dừng'), findsOneWidget);
+          expect(find.text('Đã hủy'), findsOneWidget);
+          expect(find.text('Đã hết hạn'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          if (request.url.path.endsWith('/visits/me')) {
+            return response([
+              {
+                'id': 1,
+                'museumId': 7,
+                'status': 'Abandoned',
+                'endReason': 'ended_by_museum',
+                'startedAt': '2026-12-23T05:00:00Z',
+              },
+              {
+                'id': 2,
+                'museumId': 7,
+                'status': 'Abandoned',
+                'endReason': 'visitor_cancelled',
+                'startedAt': '2026-12-23T04:00:00Z',
+              },
+              {
+                'id': 3,
+                'museumId': 7,
+                'status': 'Abandoned',
+                'endReason': 'pass_expired',
+                'startedAt': '2026-12-23T03:00:00Z',
+              },
+            ]);
+          }
+          return response([]);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'PublishedTourDetailScreen shows non-blocking update notice for older non-withdrawn saved route',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(
+            host(
+              const PublishedTourDetailScreen(
+                tourId: 99,
+                savedRoute: {
+                  'id': 503,
+                  'museumId': 7,
+                  'tourId': 99,
+                  'tourVersionId': 9901,
+                  'versionNo': 1,
+                  'title': 'Cheems 1',
+                  'description': 'Bản cũ vẫn duyệt',
+                  'estimatedMinutes': 30,
+                  'artifactIds': [1],
+                  'versionStatus': 'approved',
+                  'tourOperationalStatus': 'active',
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Tuyến đã có bản cập nhật mới'), findsOneWidget);
+          expect(find.text('Xem bản mới nhất'), findsOneWidget);
+          expect(find.text('Bắt đầu chuyến tham quan'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          if (request.url.path.endsWith('/tours/99')) {
+            return response({
+              'id': 99,
+              'museumId': 7,
+              'title': 'Cheems 3',
+              'description': 'Bản mới nhất',
+              'estimatedMinutes': 45,
+              'operationalStatus': 'active',
+              'versions': [
+                {'id': 9903, 'versionNo': 3, 'status': 'approved'},
+              ],
+              'items': [
+                {'artifactId': 1, 'orderNo': 1, 'isAvailable': true},
+              ],
+            });
+          }
+          return response([]);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'NotificationCenterScreen deep-links TOUR_WITHDRAWN notification to VisitProgressScreen',
+    (tester) async {
+      addTearDown(TokenManager.clearSession);
+      await http.runWithClient(
+        () async {
+          await TokenManager.saveSession(
+            AuthSession(
+              accessToken: 'test-jwt',
+              expiresAt: DateTime.now().toUtc().add(const Duration(hours: 2)),
+              email: 'visitor@test.vn',
+              fullName: 'Khách kiểm thử',
+              role: 'Visitor',
+            ),
+          );
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(host(const NotificationCenterScreen()));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Cập nhật hành trình: Cheems 3'), findsOneWidget);
+
+          await tester.tap(find.text('Cập nhật hành trình: Cheems 3'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.byType(VisitProgressScreen), findsOneWidget);
+          expect(find.text('Hành trình đã được cập nhật'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/notifications')) {
+            return response({
+              'items': [
+                NotificationItem(
+                  id: 901,
+                  museumId: 7,
+                  type: 'TOUR_WITHDRAWN',
+                  title: 'Cập nhật hành trình: Cheems 3',
+                  body: 'Hành trình đã được bảo tàng tạm dừng.',
+                  referenceType: 'TourVersion',
+                  referenceId: '9903',
+                  actionUrl: '/visits/77',
+                  isRead: false,
+                  createdAt: DateTime(2026, 12, 23, 15, 0),
+                ).toJson(),
+              ],
+              'page': 1,
+              'pageSize': 20,
+              'totalCount': 1,
+              'totalPages': 1,
+            });
+          }
+          if (path.endsWith('/notifications/unread-count')) {
+            return response({'unreadCount': 1});
+          }
+          if (path.endsWith('/visits/77')) {
+            return response({
+              'id': 77,
+              'museumId': 7,
+              'tourId': 99,
+              'tourVersionId': 9903,
+              'status': 'Abandoned',
+              'endReason': 'ended_by_museum',
+              'startedAt': '2026-12-23T05:00:00Z',
+            });
+          }
+          if (path.endsWith('/visits/77/progress')) {
+            return response({
+              'visitId': 77,
+              'tourId': 99,
+              'tourVersionId': 9903,
+              'tourTitle': 'Cheems 3',
+              'status': 'Abandoned',
+              'endReason': 'ended_by_museum',
+              'stops': [
+                {
+                  'artifactId': 1,
+                  'orderNo': 1,
+                  'artifactName': 'Vòng đeo tay',
+                  'stopStatus': 'pending',
+                },
+              ],
+            });
+          }
+          if (path.endsWith('/tours/99')) {
+            return response({
+              'id': 99,
+              'museumId': 7,
+              'title': 'Cheems 4',
+              'description': 'Bản mới nhất',
+              'estimatedMinutes': 45,
+              'operationalStatus': 'active',
+              'items': [
+                {'artifactId': 1, 'orderNo': 1, 'isAvailable': true},
+              ],
+            });
+          }
+          return response({});
         }),
       );
     },
