@@ -1004,6 +1004,166 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     );
   }
 
+  ({
+    Map<String, dynamic> item,
+    int seats,
+    int quantity,
+    int coveredPeople,
+    double totalPrice,
+    double savingsAmount,
+  })? _findGroupOfferSuggestion({
+    required Map<String, dynamic> currentItem,
+    required int currentQuantity,
+    required List<Map<String, dynamic>> candidates,
+  }) {
+    if (candidates.length < 2) return null;
+    final currentSeats = _asInt(currentItem['seats'], fallback: 1).clamp(1, 1000);
+    final totalPeople = currentQuantity * currentSeats;
+    if (totalPeople <= 1) return null;
+
+    final currentPrice = (currentItem['price'] as num?)?.toDouble() ?? 0.0;
+    final currentTotal = currentPrice * currentQuantity;
+
+    ({
+      Map<String, dynamic> item,
+      int seats,
+      int quantity,
+      int coveredPeople,
+      double totalPrice,
+      double savingsAmount,
+    })? best;
+
+    for (final candidate in candidates) {
+      if (candidate['id'] == currentItem['id']) continue;
+      final candidateSeats = _asInt(candidate['seats'], fallback: 1).clamp(1, 1000);
+      if (candidateSeats <= currentSeats) continue;
+
+      final suggestedQty = (totalPeople + candidateSeats - 1) ~/ candidateSeats;
+      if (suggestedQty < 1 || suggestedQty > 99 || suggestedQty * candidateSeats > 1000) {
+        continue;
+      }
+
+      final coveredPeople = suggestedQty * candidateSeats;
+      final candidatePrice = (candidate['price'] as num?)?.toDouble() ?? 0.0;
+      final suggestedTotal = candidatePrice * suggestedQty;
+
+      // For exact person count matches, suggest if cheaper or same price (fewer tickets / shared QR).
+      // For larger-seat coverage, suggest only when strictly cheaper.
+      final isBetter = coveredPeople == totalPeople
+          ? suggestedTotal <= currentTotal
+          : suggestedTotal < currentTotal;
+      if (!isBetter) continue;
+
+      final savings = (currentTotal - suggestedTotal).clamp(0.0, double.infinity);
+      if (best == null) {
+        best = (
+          item: candidate,
+          seats: candidateSeats,
+          quantity: suggestedQty,
+          coveredPeople: coveredPeople,
+          totalPrice: suggestedTotal,
+          savingsAmount: savings,
+        );
+        continue;
+      }
+
+      final betterPrice = suggestedTotal < best.totalPrice;
+      final samePriceExact = suggestedTotal == best.totalPrice &&
+          coveredPeople == totalPeople &&
+          best.coveredPeople != totalPeople;
+      final samePriceFewerTickets = suggestedTotal == best.totalPrice &&
+          (coveredPeople == totalPeople) == (best.coveredPeople == totalPeople) &&
+          suggestedQty < best.quantity;
+      if (betterPrice || samePriceExact || samePriceFewerTickets) {
+        best = (
+          item: candidate,
+          seats: candidateSeats,
+          quantity: suggestedQty,
+          coveredPeople: coveredPeople,
+          totalPrice: suggestedTotal,
+          savingsAmount: savings,
+        );
+      }
+    }
+
+    return best;
+  }
+
+  Widget _buildGroupSuggestionBanner({
+    required bool isEn,
+    required ({
+      Map<String, dynamic> item,
+      int seats,
+      int quantity,
+      int coveredPeople,
+      double totalPrice,
+      double savingsAmount,
+    }) suggestion,
+    required String currency,
+    required VoidCallback onApply,
+    String? keyName,
+  }) {
+    final name = (suggestion.item['name'] as String?)?.trim();
+    final itemName = (name != null && name.isNotEmpty)
+        ? name
+        : (isEn ? 'Group package' : 'Gói nhóm');
+    final hasSavings = suggestion.savingsAmount >= 1;
+    final message = isEn
+        ? (hasSavings
+            ? 'Suggestion: Buy ${suggestion.quantity} × $itemName (${suggestion.coveredPeople} guests) for ${_formatPrice(suggestion.totalPrice)} $currency — save ${_formatPrice(suggestion.savingsAmount)} $currency'
+            : 'Suggestion: Switch to ${suggestion.quantity} × $itemName (${suggestion.coveredPeople} guests) for the same ${_formatPrice(suggestion.totalPrice)} $currency')
+        : (hasSavings
+            ? 'Đề xuất: Mua ${suggestion.quantity} $itemName (${suggestion.coveredPeople} người) với ${_formatPrice(suggestion.totalPrice)} $currency — tiết kiệm ${_formatPrice(suggestion.savingsAmount)} $currency'
+            : 'Đề xuất: Đổi sang ${suggestion.quantity} $itemName (${suggestion.coveredPeople} người) cùng giá ${_formatPrice(suggestion.totalPrice)} $currency');
+
+    return Container(
+      key: keyName != null ? ValueKey(keyName) : null,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8EC),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: const Color(0xFFD9A441)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.tips_and_updates_rounded, size: 18, color: Color(0xFF8A5A00)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF4A2E00),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: onApply,
+            style: TextButton.styleFrom(
+              backgroundColor: const Color(0xFF5E2323),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+            ),
+            child: Text(
+              isEn ? 'Switch' : 'Chọn',
+              style: const TextStyle(
+                fontFamily: AppTextStyles.sansFamily,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildQuantityRow({
     required String label,
     required int value,
@@ -1117,6 +1277,19 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
     final totalDigitalPeople = _useCustomDigitalSeats
         ? (customSeatsVal ?? 0)
         : _digitalPackageQuantity * selectedDigitalSeats;
+
+    final admissionSuggestion = _findGroupOfferSuggestion(
+      currentItem: selectedOffer,
+      currentQuantity: _ticketQuantity,
+      candidates: admissionOffers,
+    );
+    final digitalSuggestion = (_includeDigitalPackage && !_useCustomDigitalSeats && selectedDigital != null)
+        ? _findGroupOfferSuggestion(
+            currentItem: selectedDigital,
+            currentQuantity: _digitalPackageQuantity,
+            candidates: digitalProducts,
+          )
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1410,6 +1583,21 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
           unitWord: 'vé',
           subtotal: ticketSubtotal,
         ),
+        if (admissionSuggestion != null) ...[
+          const SizedBox(height: 8),
+          _buildGroupSuggestionBanner(
+            keyName: 'admission-group-suggestion',
+            isEn: isEn,
+            suggestion: admissionSuggestion,
+            currency: (admissionSuggestion.item['currency']?.toString().trim().isNotEmpty == true)
+                ? admissionSuggestion.item['currency'].toString().trim()
+                : 'VND',
+            onApply: () => setState(() {
+              _selectedAdmissionOffer = admissionSuggestion.item;
+              _ticketQuantity = admissionSuggestion.quantity;
+            }),
+          ),
+        ],
 
         if (digitalProducts.isNotEmpty) ...[
           _buildSparkleDivider(),
@@ -1644,6 +1832,21 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                       unitWord: 'gói',
                       subtotal: digitalPrice,
                     ),
+                    if (digitalSuggestion != null) ...[
+                      const SizedBox(height: 8),
+                      _buildGroupSuggestionBanner(
+                        keyName: 'combo-digital-group-suggestion',
+                        isEn: isEn,
+                        suggestion: digitalSuggestion,
+                        currency: (digitalSuggestion.item['currency']?.toString().trim().isNotEmpty == true)
+                            ? digitalSuggestion.item['currency'].toString().trim()
+                            : 'VND',
+                        onApply: () => setState(() {
+                          _selectedDigitalProduct = digitalSuggestion.item;
+                          _digitalPackageQuantity = digitalSuggestion.quantity;
+                        }),
+                      ),
+                    ],
                   ],
                 ],
               ],
@@ -1827,6 +2030,13 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
         : 'VND';
     final totalDigitalPeople = _digitalOnlyQuantity * selectedSeats;
     final totalDigitalPrice = selectedPrice * _digitalOnlyQuantity;
+    final digitalOnlySuggestion = !_digitalOnlyCustomSelected
+        ? _findGroupOfferSuggestion(
+            currentItem: selectedProduct,
+            currentQuantity: _digitalOnlyQuantity,
+            candidates: products,
+          )
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2153,6 +2363,21 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             subtotal: totalDigitalPrice,
             currency: selectedCurrency,
           ),
+          if (digitalOnlySuggestion != null) ...[
+            const SizedBox(height: 8),
+            _buildGroupSuggestionBanner(
+              keyName: 'digital-only-group-suggestion',
+              isEn: isEn,
+              suggestion: digitalOnlySuggestion,
+              currency: (digitalOnlySuggestion.item['currency']?.toString().trim().isNotEmpty == true)
+                  ? digitalOnlySuggestion.item['currency'].toString().trim()
+                  : selectedCurrency,
+              onApply: () => setState(() {
+                _selectedDigitalProduct = digitalOnlySuggestion.item;
+                _digitalOnlyQuantity = digitalOnlySuggestion.quantity;
+              }),
+            ),
+          ],
         ],
 
         _buildSparkleDivider(),

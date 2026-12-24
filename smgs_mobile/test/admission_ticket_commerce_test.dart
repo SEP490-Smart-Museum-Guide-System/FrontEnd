@@ -1226,5 +1226,77 @@ void main() {
         return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
       }));
     });
+
+    testWidgets('suggests buying 1 5-person ticket when selecting quantity 5 for 1-person ticket and switches on tap', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await http.runWithClient(() async {
+        await tester.pumpWidget(host(const ServicesScreen()));
+        await tester.pumpAndSettle();
+
+        // Initially 1 x 1-person ticket: no suggestion
+        expect(find.byKey(const ValueKey('admission-group-suggestion')), findsNothing);
+
+        // Tap + four times to reach quantity 5 (5 x 40k = 200k)
+        final addBtn = find.byIcon(Icons.add).first;
+        for (var i = 0; i < 4; i++) {
+          await tester.tap(addBtn);
+          await tester.pumpAndSettle();
+        }
+
+        // Suggestion banner appears for 1 x Vé nhóm 5 người (180k, saving 20k)
+        final banner = find.byKey(const ValueKey('admission-group-suggestion'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.descendant(
+            of: banner,
+            matching: find.textContaining('Mua 1 Vé nhóm 5 người (5 người) với 180.000 VND — tiết kiệm 20.000 VND'),
+          ),
+          findsOneWidget,
+        );
+
+        // Tap "Chọn" inside the suggestion banner
+        await tester.tap(find.descendant(of: banner, matching: find.text('Chọn')));
+        await tester.pumpAndSettle();
+
+        // Switched to 1 x Vé nhóm 5 người: suggestion disappears and total is 180k
+        expect(find.byKey(const ValueKey('admission-group-suggestion')), findsNothing);
+        expect(find.text('1 vé nhóm (5 người)'), findsOneWidget);
+        expect(find.text('180.000 VND'), findsWidgets);
+      }, () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.contains('/api/museums')) {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'id': '1', 'name': 'Bảo tàng Lịch sử Quốc gia'},
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.contains('/admission-offers')) {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'id': 101, 'name': 'Vé 1 người', 'price': 40000, 'seats': 1, 'isActive': true},
+                {'id': 102, 'name': 'Vé nhóm 5 người', 'price': 180000, 'seats': 5, 'isActive': true},
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.contains('/products')) {
+          return http.Response(
+            jsonEncode({'data': []}),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(jsonEncode({'data': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+    });
   });
 }
