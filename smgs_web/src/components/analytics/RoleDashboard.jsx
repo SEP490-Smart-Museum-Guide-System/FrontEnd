@@ -119,7 +119,7 @@ export default function RoleDashboard({ onNavigate }) {
   const curatorPendingTours = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.submittedTourVersionsCount ?? museumQueue.filter(item => item.type === 'new_tour' && item.status === 'pending_review').length);
   const curatorPendingQuestions = isDashboardLoading ? '…' : formatNumber(d?.curationPipeline?.draftQuestionsCount ?? 0);
   const curatorTotalArtifacts = isDashboardLoading && !museumArtifacts.length ? '…' : formatNumber(d?.catalog?.totalArtifacts ?? museumArtifacts.length);
-  const queuePriorityRank = { pending_review: 0, rejected: 1, draft: 2, published: 3, withdrawn: 4 };
+  const queuePriorityRank = { pending_review: 0, rejected: 1, draft: 2, published: 3, withdrawn: 4, archived: 5 };
   const curatorPriorityRows = [...museumQueue]
     .sort((a, b) => {
       const rankDiff = (queuePriorityRank[a.status] ?? 9) - (queuePriorityRank[b.status] ?? 9);
@@ -130,7 +130,17 @@ export default function RoleDashboard({ onNavigate }) {
     .map(item => ({
       title: item.title,
       subtitle: `${item.type === 'new_tour' ? `Tuyến tham quan · v${item.versionNo} · ${item.items?.length || 0} trạm` : item.targetArtifactName} · ${formatCurationDate(item.submittedDate)}`,
-      badge: item.status === 'pending_review' ? 'Chờ duyệt' : item.status === 'published' ? 'Đã duyệt' : item.status === 'draft' ? 'Bản nháp' : 'Từ chối',
+      badge: item.status === 'pending_review'
+        ? 'Chờ duyệt'
+        : item.status === 'published'
+          ? 'Đã duyệt'
+          : item.status === 'draft'
+            ? 'Bản nháp'
+            : item.status === 'withdrawn'
+              ? 'Đã thu hồi'
+              : item.status === 'archived'
+                ? 'Đã lưu trữ'
+                : 'Từ chối',
       status: item.status
     }));
 

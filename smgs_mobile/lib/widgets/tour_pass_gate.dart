@@ -14,6 +14,8 @@ class TourPassStatus {
     this.activePass,
     this.scheduledPass,
     this.lowestPriceProduct,
+    this.checkFailed = false,
+    this.errorMessage,
   });
 
   final int museumId;
@@ -21,9 +23,11 @@ class TourPassStatus {
   final Map<String, dynamic>? activePass;
   final Map<String, dynamic>? scheduledPass;
   final Map<String, dynamic>? lowestPriceProduct;
+  final bool checkFailed;
+  final String? errorMessage;
 
   bool get hasActivePass => activePass != null;
-  bool get isUnlocked => !requiresPass || hasActivePass;
+  bool get isUnlocked => !checkFailed && (!requiresPass || hasActivePass);
 }
 
 class TourPassGate {
@@ -61,8 +65,14 @@ class TourPassGate {
           .map((e) => Map<String, dynamic>.from(e))
           .where((p) => p['isActive'] != false)
           .toList();
-    } catch (_) {
-      products = const [];
+    } catch (e) {
+      // Fail-closed: never silently unlock paid museum tours when network/API fails.
+      return TourPassStatus(
+        museumId: museumId,
+        requiresPass: true,
+        checkFailed: true,
+        errorMessage: BackendApi.formatErrorMessage(e),
+      );
     }
 
     if (products.isEmpty) {
@@ -122,11 +132,14 @@ class TourPassGate {
         scheduledPass: scheduledPass,
         lowestPriceProduct: lowestProduct,
       );
-    } catch (_) {
+    } catch (e) {
+      // Do not falsely claim the visitor has no pass when checking passes/me fails.
       return TourPassStatus(
         museumId: museumId,
         requiresPass: true,
         lowestPriceProduct: lowestProduct,
+        checkFailed: true,
+        errorMessage: BackendApi.formatErrorMessage(e),
       );
     }
   }
@@ -139,7 +152,50 @@ class TourPassGate {
     String? museumName,
     VoidCallback? onPassActivated,
   }) async {
-    final status = await fetchStatus(museumId);
+    var status = await fetchStatus(museumId);
+    while (status.checkFailed) {
+      if (!context.mounted) return false;
+      final isEn = AppPreferences.instance.language == 'en';
+      final retry = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.antiqueIvory,
+          title: Text(
+            isEn
+                ? 'Could Not Verify Service Pass'
+                : 'Không thể kiểm tra Gói dịch vụ số',
+            style: AppTextStyles.cardTitle,
+          ),
+          content: Text(
+            status.errorMessage?.trim().isNotEmpty == true
+                ? status.errorMessage!
+                : (isEn
+                    ? 'A connection error occurred while checking your pass. Please try again.'
+                    : 'Đã xảy ra lỗi kết nối khi kiểm tra trạng thái gói dịch vụ. Vui lòng thử lại.'),
+            style: const TextStyle(color: AppColors.darkBrown, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(
+                isEn ? 'Close' : 'Đóng',
+                style: const TextStyle(color: AppColors.secondaryText),
+              ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.deepBurgundy,
+                foregroundColor: AppColors.antiqueIvory,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(isEn ? 'Retry' : 'Thử lại'),
+            ),
+          ],
+        ),
+      );
+      if (retry != true || !context.mounted) return false;
+      status = await fetchStatus(museumId);
+    }
     if (status.isUnlocked) return true;
     if (!context.mounted) return false;
 
@@ -577,6 +633,60 @@ class _TourPassStatusBannerState extends State<TourPassStatusBanner> {
         final status = snapshot.data;
         if (status == null || !status.requiresPass) {
           return const SizedBox.shrink();
+        }
+
+        if (status.checkFailed) {
+          return Container(
+            margin: EdgeInsets.only(bottom: widget.onDarkHero ? 0 : 12),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            decoration: BoxDecoration(
+              color: widget.onDarkHero
+                  ? Colors.white.withValues(alpha: 0.94)
+                  : const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.wifi_off_rounded,
+                  size: 18,
+                  color: Color(0xFFB45309),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    isEn
+                        ? 'Unable to verify pass status right now.'
+                        : 'Chưa thể kiểm tra trạng thái Gói dịch vụ số.',
+                    style: AppTextStyles.caption.copyWith(
+                      color: const Color(0xFF92400E),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.deepBurgundy,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => setState(_reload),
+                  child: Text(
+                    isEn ? 'Retry' : 'Thử lại',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
         }
 
         if (status.hasActivePass) {

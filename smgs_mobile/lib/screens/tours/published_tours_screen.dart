@@ -150,19 +150,20 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
   }
 
   Future<void> _startRecommendedVisit(int tourId, {int? tourVersionId}) async {
-    final unlocked = await TourPassGate.ensureUnlocked(
-      context,
-      museumId: widget.museumId,
-      onPassActivated: () {
-        if (mounted) setState(() => _passRefreshToken++);
-      },
-    );
-    if (!unlocked || !mounted) return;
+    if (_isRecommending) return;
     setState(() {
       _isRecommending = true;
       _recommendError = null;
     });
     try {
+      final unlocked = await TourPassGate.ensureUnlocked(
+        context,
+        museumId: widget.museumId,
+        onPassActivated: () {
+          if (mounted) setState(() => _passRefreshToken++);
+        },
+      );
+      if (!unlocked || !mounted) return;
       // Tự động lưu vào lộ trình cá nhân đã lưu khi khách bấm Bắt đầu chuyến tham quan
       try {
         int? resolvedVersionId = tourVersionId;
@@ -1436,6 +1437,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         };
         final Map<String, dynamic> tour;
         final List<Map<String, dynamic>> items;
+        final hasCatalogLoaded = AppServices.catalog.artifacts.isNotEmpty;
         if (saved != null) {
           final savedArtIds = (saved['artifactIds'] as List?) ?? const [];
           items = [
@@ -1446,9 +1448,11 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
                 final rawMatch = rawItemByArtId[aidStr];
                 final inPublicCatalog = AppServices.catalog.artifacts
                     .any((a) => a.id == aidStr);
+                // Trust authoritative server item availability when returned;
+                // only fall back to local catalog lookup when server item is absent.
                 final isAvailable = rawMatch != null
-                    ? (rawMatch['isAvailable'] != false && inPublicCatalog)
-                    : inPublicCatalog;
+                    ? (rawMatch['isAvailable'] != false)
+                    : (!hasCatalogLoaded || inPublicCatalog);
                 final reason = rawMatch?['unavailableReason']?.toString() ??
                     (!isAvailable
                         ? (l10n.isEn
@@ -1475,10 +1479,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         } else {
           tour = rawTour;
           items = rawItemsList.map((it) {
-            final aidStr = it['artifactId']?.toString() ?? '';
-            final inPublicCatalog = AppServices.catalog.artifacts
-                .any((a) => a.id == aidStr);
-            final isAvailable = it['isAvailable'] != false && inPublicCatalog;
+            final isAvailable = it['isAvailable'] != false;
             return <String, dynamic>{
               ...it,
               'isAvailable': isAvailable,

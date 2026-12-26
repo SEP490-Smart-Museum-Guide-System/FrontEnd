@@ -67,26 +67,19 @@ class PersonalizedTourApi {
   );
 
   static Future<Map<String, dynamic>> save(String id) async {
-    await unhideSavedId('ai:$id');
-    return Map<String, dynamic>.from(
+    final saved = Map<String, dynamic>.from(
       await BackendApi.request(
         'personalized-tours',
         method: 'POST',
         body: {'recommendationId': id},
       ),
     );
+    await unhideSavedId('ai:$id');
+    return saved;
   }
 
   static Future<void> unsave(String id) async {
     await hideSavedId('ai:$id');
-    try {
-      await BackendApi.request(
-        'personalized-tours/$id',
-        method: 'DELETE',
-      );
-    } catch (_) {
-      // Backend might not expose DELETE yet on remote server; local hide ensures immediate removal.
-    }
   }
 
   static Future<List<Map<String, dynamic>>> saved() async {

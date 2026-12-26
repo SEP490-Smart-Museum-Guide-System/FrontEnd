@@ -84,6 +84,7 @@ export default function CurationCenter() {
   const [note, setNote] = useState('');
   const [decision, setDecision] = useState(''); // 'approve' | 'reject'
   const decisionLock = useRef(false);
+  const openRequestSeq = useRef(0);
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [publishMode, setPublishMode] = useState('immediate'); // 'immediate' | 'scheduled'
   const [scheduledPublicAt, setScheduledPublicAt] = useState('');
@@ -385,6 +386,7 @@ export default function CurationCenter() {
 
   const openItem = async (item) => {
     if (decisionLock.current) return;
+    const reqSeq = ++openRequestSeq.current;
     setSelected(item);
     setNote(item.feedback || '');
     setDecision('');
@@ -392,6 +394,7 @@ export default function CurationCenter() {
     setScheduledPublicAt('');
     setTourDiff(null);
     setTourVersionDetail(null);
+    setLoadingDiff(false);
     setChecklist({
       factualAccuracy: true,
       heritageTone: true,
@@ -402,20 +405,27 @@ export default function CurationCenter() {
     if (backendId && item.type === 'new_tour') {
       try {
         const detail = await backend(`tours/versions/${backendId}`);
+        if (reqSeq !== openRequestSeq.current) return;
         if (detail) {
           setTourVersionDetail(detail);
         }
-      } catch (_) {}
+      } catch (_) {
+        if (reqSeq !== openRequestSeq.current) return;
+      }
 
       if (item.tourId && (item.versionNo || 1) > 1) {
         setLoadingDiff(true);
         try {
           const diff = await backend(`tours/${item.tourId}/versions/compare?toVersionId=${backendId}`);
+          if (reqSeq !== openRequestSeq.current) return;
           if (diff) setTourDiff(diff);
         } catch (_) {
+          if (reqSeq !== openRequestSeq.current) return;
           setTourDiff(null);
         } finally {
-          setLoadingDiff(false);
+          if (reqSeq === openRequestSeq.current) {
+            setLoadingDiff(false);
+          }
         }
       }
       return;
@@ -424,6 +434,7 @@ export default function CurationCenter() {
     if (backendId && item.type !== 'new_tour') {
       try {
         const res = await getCurationContentByIdApi(backendId);
+        if (reqSeq !== openRequestSeq.current) return;
         if (res?.data) {
           setSelected(prev => (prev && prev.id === item.id) ? {
             ...prev,
@@ -446,6 +457,7 @@ export default function CurationCenter() {
 
   const closeItem = (force = false) => {
     if (decisionLock.current && force !== true) return;
+    openRequestSeq.current += 1;
     setSelected(null);
     setNote('');
     setDecision('');
@@ -453,6 +465,7 @@ export default function CurationCenter() {
     setScheduledPublicAt('');
     setTourDiff(null);
     setTourVersionDetail(null);
+    setLoadingDiff(false);
   };
 
   const submitDecision = async () => {
@@ -960,26 +973,26 @@ export default function CurationCenter() {
                             : [];
                           const olderActiveTotal = olderActiveRows.reduce((sum, o) => sum + (o.activeVisitorCount || 0), 0);
                           const describeCollapsedRow = (o) => {
-                            const b = getRowStatusBadge(o);
+                            const txt = getRowStatusBadge(o).text;
                             const vNo = o.versionNo || 1;
                             if (o.status === 'withdrawn') return `v${vNo} đã thu hồi (${o.activeVisitorCount})`;
-                            if (b.label === 'Đang công khai') return `v${vNo} đang công khai (${o.activeVisitorCount})`;
-                            if (b.label === 'Tạm ngưng') return `v${vNo} tạm ngưng (${o.activeVisitorCount})`;
-                            if (b.label === 'Đã lưu trữ') return `v${vNo} lưu trữ (${o.activeVisitorCount})`;
+                            if (txt === 'Đang công khai') return `v${vNo} đang công khai (${o.activeVisitorCount})`;
+                            if (txt === 'Đã duyệt · Tạm ngưng' || txt === 'Tạm ngưng') return `v${vNo} tạm ngưng (${o.activeVisitorCount})`;
+                            if (txt === 'Đã duyệt · Lưu trữ' || txt === 'Đã lưu trữ') return `v${vNo} lưu trữ (${o.activeVisitorCount})`;
                             return `v${vNo} bản cũ (${o.activeVisitorCount})`;
                           };
-                          const hasNonLiveCollapsed = olderActiveRows.some(o => getRowStatusBadge(o).label !== 'Đang công khai');
+                          const hasNonLiveCollapsed = olderActiveRows.some(o => getRowStatusBadge(o).text !== 'Đang công khai');
                           const olderActiveTag = olderActiveRows.length === 1
                             ? (() => {
                                 const only = olderActiveRows[0];
-                                const lbl = getRowStatusBadge(only).label;
+                                const txt = getRowStatusBadge(only).text;
                                 const roleText = only.status === 'withdrawn'
                                   ? 'bản đã thu hồi'
-                                  : (lbl === 'Đang công khai'
+                                  : (txt === 'Đang công khai'
                                     ? 'bản đang công khai'
-                                    : (lbl === 'Tạm ngưng'
+                                    : ((txt === 'Đã duyệt · Tạm ngưng' || txt === 'Tạm ngưng')
                                       ? 'bản tạm ngưng'
-                                      : (lbl === 'Đã lưu trữ' ? 'bản lưu trữ' : 'bản cũ')));
+                                      : ((txt === 'Đã duyệt · Lưu trữ' || txt === 'Đã lưu trữ') ? 'bản lưu trữ' : 'bản cũ')));
                                 return `Có ${olderActiveTotal} khách đang đi ${roleText} v${only.versionNo || 1}`;
                               })()
                             : olderActiveRows.length <= 3
@@ -1126,7 +1139,9 @@ export default function CurationCenter() {
                   </span>
                   <span style={{ color: 'var(--color-charcoal-300)' }}>·</span>
                   <span style={{ fontSize: '0.8rem', color: 'var(--color-charcoal-500)' }}>
-                    Mã hồ sơ: {selected.id}
+                    {selected.type === 'new_tour'
+                      ? `Phiên bản v${selected.versionNo || 1}`
+                      : `Mã hồ sơ #${selected.backendId || selected.id}`}
                   </span>
                   {selected.languageCode && (
                     <>
@@ -1484,7 +1499,7 @@ export default function CurationCenter() {
                   {selected.status === 'pending_review' && (
                     <div style={{ padding: '12px 14px', background: '#FAF7F2', borderRadius: '8px', border: '1px solid var(--color-paper-border)' }}>
                       <strong style={{ display: 'block', fontSize: '0.8125rem', color: 'var(--color-burgundy-900)', marginBottom: '8px' }}>
-                        Chế độ Công bố Phiên bản Lộ trình (PublicAt):
+                        Thời điểm công bố phiên bản lộ trình:
                       </strong>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' }}>
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', cursor: 'pointer', fontWeight: publishMode === 'immediate' ? '600' : 'normal' }}>
@@ -1610,11 +1625,11 @@ export default function CurationCenter() {
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                             <div>
                               <div style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', marginBottom: '2px' }}>Người đệ trình</div>
-                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{selected.submittedByName || 'Nhân viên Bảo tàng'}</div>
+                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{selected.submittedByName || selected.submittedBy || 'Nhân viên Bảo tàng'}</div>
                             </div>
                             <div>
                               <div style={{ fontSize: '0.72rem', color: 'var(--color-charcoal-500)', marginBottom: '2px' }}>Thời gian</div>
-                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{selected.submittedAt ? new Date(selected.submittedAt).toLocaleString('vi-VN') : '—'}</div>
+                              <div style={{ fontWeight: 600, color: 'var(--color-charcoal-800)' }}>{formatCurationDate(selected.submittedAt || selected.submittedDate) || '—'}</div>
                             </div>
                           </div>
                           <div style={{ paddingTop: '8px', borderTop: '1px dashed var(--color-paper-border)', fontSize: '0.78rem', color: 'var(--color-charcoal-500)' }}>

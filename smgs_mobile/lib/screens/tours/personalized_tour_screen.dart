@@ -4062,8 +4062,10 @@ class _PersonalizedTourDetailScreenState
           final saved = await PersonalizedTourApi.save(planId);
           if (!mounted) return;
           setState(() => _plan = saved);
-        } catch (_) {
-          // If it was already saved on backend earlier and just unhidden locally
+        } catch (e) {
+          final msg = BackendApi.formatErrorMessage(e).toLowerCase();
+          final alreadySaved = msg.contains('đã lưu') || msg.contains('already saved');
+          if (!alreadySaved) rethrow;
           await PersonalizedTourApi.unhideSavedId('ai:$planId');
           if (!mounted) return;
           setState(() => _plan = {..._plan, 'isSaved': true});
@@ -4077,7 +4079,7 @@ class _PersonalizedTourDetailScreenState
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = BackendApi.formatErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

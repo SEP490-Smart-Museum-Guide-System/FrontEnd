@@ -1251,8 +1251,8 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                 title: Text(l10n.isEn ? 'Stop tour early?' : 'Dừng / Hủy hành trình sớm?'),
                                 content: Text(
                                   l10n.isEn
-                                      ? 'You have explored $visitedCount/$totalCount stops. If you cancel now:\n• Points from already scanned stops are kept.\n• You will not receive the +30 completion bonus.\n• This route stays in your Saved list to revisit later.'
-                                      : 'Bạn mới khám phá $visitedCount/$totalCount điểm dừng. Nếu bạn bận việc và dừng hành trình lúc này:\n• Điểm tại các trạm đã quét vẫn được giữ nguyên.\n• Không nhận được +30 điểm thưởng hoàn thành tour.\n• Lộ trình vẫn nằm trong mục "Đã lưu" để bạn đi lại vào dịp khác.',
+                                      ? 'You have explored $visitedCount/$totalCount stops. If you cancel now:\n• Points from already scanned stops are kept.\n• You will not receive the tour completion bonus points.\n• This route stays in your Saved list to revisit later.'
+                                      : 'Bạn mới khám phá $visitedCount/$totalCount điểm dừng. Nếu bạn bận việc và dừng hành trình lúc này:\n• Điểm tại các trạm đã quét vẫn được giữ nguyên.\n• Không nhận được điểm thưởng hoàn thành tour.\n• Lộ trình vẫn nằm trong mục "Đã lưu" để bạn đi lại vào dịp khác.',
                                 ),
                                 actions: [
                                   TextButton(

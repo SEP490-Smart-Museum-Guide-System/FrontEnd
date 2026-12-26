@@ -16,6 +16,7 @@ import 'package:smgs_mobile/screens/museum/visit_progress_screen.dart';
 import 'package:smgs_mobile/screens/tours/personalized_tour_screen.dart';
 import 'package:smgs_mobile/screens/tours/published_tours_screen.dart';
 import 'package:smgs_mobile/widgets/curated_tour_recommendation_card.dart';
+import 'package:smgs_mobile/widgets/tour_pass_gate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_services.dart';
 import 'widget_test.dart' show host, screenSize, tapText;
@@ -92,7 +93,10 @@ void main() {
         () => MockClient((request) async {
           final path = request.url.path;
           if (request.method == 'POST') writes.add(path);
-          if (path.endsWith('/interests') || path.endsWith('/me')) {
+          if (path.endsWith('/interests') ||
+              path.endsWith('/me') ||
+              path.endsWith('/products') ||
+              path.endsWith('/saved-routes')) {
             return response([]);
           }
           if (path.endsWith('/recommendations')) {
@@ -955,6 +959,70 @@ void main() {
             });
           }
           return response({});
+        }),
+      );
+    },
+  );
+
+  test(
+    'TourPassGate fails closed (checkFailed=true, isUnlocked=false) on network/API errors',
+    () async {
+      await http.runWithClient(
+        () async {
+          final status = await TourPassGate.fetchStatus(7);
+          expect(status.checkFailed, isTrue);
+          expect(status.isUnlocked, isFalse);
+        },
+        () => MockClient((request) async => response(null, status: 503)),
+      );
+    },
+  );
+
+  testWidgets(
+    'PersonalizedTourDetailScreen does not falsely claim saved when save API fails',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(
+            host(
+              const PersonalizedTourDetailScreen(
+                isNewlyGenerated: true,
+                plan: {
+                  'id': 'ai-fail-save',
+                  'museumId': 7,
+                  'museumName': 'Bảo tàng Kiểm thử',
+                  'interests': ['Gốm sứ'],
+                  'availableMinutes': 30,
+                  'estimatedMinutes': 10,
+                  'isSaved': false,
+                  'stops': [
+                    {
+                      'artifactId': 1,
+                      'orderNo': 1,
+                      'name': 'Vòng đeo tay',
+                      'galleryName': 'Phòng 1',
+                      'visitMinutes': 8,
+                      'walkMinutes': 2,
+                      'reason': 'Khớp chủ đề Gốm sứ.',
+                    },
+                  ],
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tapText(tester, 'Lưu để đi sau');
+          expect(find.text('Đã lưu vào hành trình của bạn'), findsNothing);
+          expect(find.text('Dịch vụ tạm ngừng'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/products')) return response([]);
+          if (path == '/api/personalized-tours') {
+            return response(null, status: 503);
+          }
+          return response([]);
         }),
       );
     },

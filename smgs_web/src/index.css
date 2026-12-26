@@ -708,13 +708,13 @@ button {
   border: 1px solid #FDE68A;
 }
 
-.badge-draft, .badge-inactive {
+.badge-draft, .badge-inactive, .badge-archived {
   background: #F1F5F9;
   color: #475569;
   border: 1px solid #E2E8F0;
 }
 
-.badge-rejected, .badge-refunded, .badge-danger {
+.badge-rejected, .badge-refunded, .badge-danger, .badge-withdrawn {
   background: #FEE2E2;
   color: #991B1B;
   border: 1px solid #FECACA;

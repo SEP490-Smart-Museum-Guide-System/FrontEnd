@@ -2632,12 +2632,21 @@ export default function TourManager() {
                                     <button
                                       type="button"
                                       className="btn btn-primary btn-sm"
+                                      disabled={busyTourId === activeModalTour.id}
                                       onClick={async () => {
-                                        await submitTourVersion(v.id);
-                                        setVersionModalTour(null);
+                                        if (busyTourId === activeModalTour.id) return;
+                                        setBusyTourId(activeModalTour.id);
+                                        try {
+                                          const res = await submitTourVersion(v.id);
+                                          if (res?.success) {
+                                            setVersionModalTour(null);
+                                          }
+                                        } finally {
+                                          setBusyTourId(null);
+                                        }
                                       }}
                                     >
-                                      <Send size={12} /> Gửi duyệt v{v.versionNo}
+                                      <Send size={12} /> {busyTourId === activeModalTour.id ? 'Đang gửi…' : `Gửi duyệt v${v.versionNo}`}
                                     </button>
                                   )}
                                   {v.status === 'approved' && canGovernPublished && (activeModalTour.operationalStatus || 'active') !== 'archived' && (
