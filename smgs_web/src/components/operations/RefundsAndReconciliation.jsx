@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { backend } from '../../services/backend';
+import { allPages, backend } from '../../services/backend';
 import { isoToViDate } from '../../utils/viDate';
 import { ErrorNotice, LoadState, useData } from '../common/BusinessUI';
+import { confirmAppDialog } from '../common/appDialogs';
 import { useApp } from '../../context/AppContext';
 import {
   Activity,
@@ -60,9 +61,28 @@ export function RefundsPanel() {
   const [reasons, setReasons] = useState({});
   const [busyOrderId, setBusyOrderId] = useState(null);
 
+  const normalizedQuery = orderSearch.trim().toLowerCase().replace(/^#/, '');
+
   const refundsData = useData(
-    `commerce-refunds:${scope}:${page}`,
-    signal => backend(`commerce/refunds?scope=${encodeURIComponent(scope)}&page=${page}&pageSize=${PAGE_SIZE}`, { signal }),
+    normalizedQuery ? `commerce-refunds:${scope}:all` : `commerce-refunds:${scope}:${page}`,
+    async signal => {
+      if (normalizedQuery) {
+        const allItems = await allPages(`commerce/refunds?scope=${encodeURIComponent(scope)}`, { signal });
+        return { items: allItems, totalCount: allItems.length };
+      }
+      return backend(`commerce/refunds?scope=${encodeURIComponent(scope)}&page=${page}&pageSize=${PAGE_SIZE}`, { signal });
+    },
+    { items: [], totalCount: 0 }
+  );
+
+  const requestedSummary = useData(
+    'commerce-refunds:summary:requested',
+    signal => backend('commerce/refunds?scope=requested&page=1&pageSize=1', { signal }),
+    { items: [], totalCount: 0 }
+  );
+  const refundedSummary = useData(
+    'commerce-refunds:summary:refunded',
+    signal => backend('commerce/refunds?scope=refunded&page=1&pageSize=1', { signal }),
     { items: [], totalCount: 0 }
   );
 
@@ -82,15 +102,14 @@ export function RefundsPanel() {
     }
   }, [pendingNotificationTarget, setPendingNotificationTarget]);
 
-  const normalizedQuery = orderSearch.trim().toLowerCase().replace(/^#/, '');
   const items = normalizedQuery
     ? rawItems.filter(x =>
         `${x.orderId} ${x.buyerName} ${x.productName} ${x.museumName}`.toLowerCase().includes(normalizedQuery)
       )
     : rawItems;
-  const refundedCount = rawItems.filter(x => x.refundedAmount > 0).length;
+  const pendingRequestCount = requestedSummary.data?.totalCount ?? (scope === 'requested' ? totalCount : 0);
+  const refundedTotalCount = refundedSummary.data?.totalCount ?? (scope === 'refunded' ? totalCount : 0);
   const cancelledCount = rawItems.filter(x => x.status === 'cancelled').length;
-  const pendingRequestCount = rawItems.filter(x => x.status === 'paid' && x.refundedAmount < x.originalAmount).length;
 
   const submitRefundDecision = async (item, { approved, reason, fallbackSuccessMessage }) => {
     setBusyOrderId(item.orderId);
@@ -107,6 +126,8 @@ export function RefundsPanel() {
       showToast(res?.message || fallbackSuccessMessage);
       setReasons(prev => ({ ...prev, [item.orderId]: '' }));
       refundsData.reload();
+      requestedSummary.reload();
+      refundedSummary.reload();
       reloadApp();
     } catch (err) {
       showToast(err.message || 'Không thể xử lý yêu cầu hoàn tiền.', 'warning');
@@ -125,6 +146,11 @@ export function RefundsPanel() {
       showToast('Ghi chú duyệt hoàn phải có tối thiểu 3 ký tự (hoặc để trống để dùng mẫu mặc định).', 'warning');
       return;
     }
+    const confirmed = await confirmAppDialog(
+      `Xác nhận duyệt hoàn ${money(previewAmount, item.currency)} vào ví SMGS cho đơn #${shortOrder(item.orderId)} của khách "${item.buyerName}"?`,
+      { title: 'Xác nhận duyệt hoàn tiền', confirmText: 'Duyệt hoàn tiền' }
+    );
+    if (!confirmed) return;
     const reason = typedReason || `Đã duyệt hoàn tiền theo chính sách cho đơn #${shortOrder(item.orderId)}`;
     await submitRefundDecision(item, {
       approved: true,
@@ -139,6 +165,11 @@ export function RefundsPanel() {
       showToast('Lý do đóng yêu cầu phải có tối thiểu 3 ký tự (hoặc để trống để dùng mẫu mặc định).', 'warning');
       return;
     }
+    const confirmed = await confirmAppDialog(
+      `Xác nhận từ chối và đóng yêu cầu hoàn tiền cho đơn #${shortOrder(item.orderId)} của khách "${item.buyerName}"?`,
+      { title: 'Xác nhận đóng yêu cầu', destructive: true, confirmText: 'Đóng yêu cầu' }
+    );
+    if (!confirmed) return;
     const reason = typedReason || `Đơn #${shortOrder(item.orderId)} đã quá hạn hoặc không đủ điều kiện hoàn tiền theo quy chế.`;
     await submitRefundDecision(item, {
       approved: false,
@@ -188,18 +219,18 @@ export function RefundsPanel() {
       <div className="operations-metrics" style={{ marginBottom: '20px' }}>
         <div className="card">
           <CreditCard size={20} color="var(--color-burgundy-700)" />
-          <strong>{scope === 'requested' ? totalCount : pendingRequestCount}</strong>
+          <strong>{pendingRequestCount}</strong>
           <span>Yêu cầu hoàn đang chờ duyệt</span>
         </div>
         <div className="card">
           <CheckCircle2 size={20} color="var(--color-success)" />
-          <strong>{refundedCount}</strong>
-          <span>Đơn đã hoàn vào ví (trang hiện tại)</span>
+          <strong>{refundedTotalCount}</strong>
+          <span>Tổng đơn đã hoàn vào ví</span>
         </div>
         <div className="card">
           <Activity size={20} color="var(--color-gold-600)" />
-          <strong>{cancelledCount}</strong>
-          <span>Đơn đã hủy hiệu lực vé/gói</span>
+          <strong>{scope === 'refunded' ? cancelledCount : refundedTotalCount}</strong>
+          <span>{scope === 'refunded' ? 'Đơn đã hủy hiệu lực (trang hiện tại)' : 'Đơn đã xử lý hoàn tiền'}</span>
         </div>
       </div>
 
@@ -342,7 +373,7 @@ export function RefundsPanel() {
             <div className="card operations-empty" style={{ padding: '40px', textAlign: 'center', color: 'var(--color-charcoal-500)' }}>
               {normalizedQuery ? (
                 <>
-                  <p style={{ marginBottom: '10px' }}>Không tìm thấy đơn hàng khớp với "{orderSearch.trim()}" trên trang hiện tại.</p>
+                  <p style={{ marginBottom: '10px' }}>Không tìm thấy đơn hàng khớp với "{orderSearch.trim()}".</p>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOrderSearch('')}>
                     Xóa từ khóa tìm kiếm
                   </button>

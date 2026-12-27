@@ -278,10 +278,15 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     if (!_form.currentState!.validate()) return;
     final isEn = context.l10n.isEn;
+    setState(() {
+      _busy = true;
+    });
     if (_category == 'refund') {
       if (_selectedOrderId == null || _selectedOrderId!.trim().isEmpty) {
+        setState(() => _busy = false);
         await _showWarningDialog(
           title: isEn ? 'No order selected' : 'Chưa chọn đơn hàng',
           message: isEn
@@ -297,6 +302,7 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
           .firstOrNull;
       final days = selected != null ? _daysBeforeVisit(selected) : null;
       if (selected == null || !_isOrderRefundCandidate(selected) || days == null || days < 2) {
+        setState(() => _busy = false);
         await _showWarningDialog(
           title: isEn ? 'Not eligible for refund' : 'Không đủ điều kiện hoàn tiền',
           message: isEn
@@ -306,9 +312,6 @@ class _SupportRefundScreenState extends State<SupportRefundScreen> {
         return;
       }
     }
-    setState(() {
-      _busy = true;
-    });
     try {
       final rawBody = _body.text.trim();
       final orderRef = _category == 'refund' && _selectedOrderId != null

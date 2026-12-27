@@ -266,7 +266,8 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
     }
     final storyText = paragraphs.join('\n').trim();
     final hasNarration = audio.isNotEmpty ||
-        (a.accessLevel == 'free' && script.trim().isNotEmpty);
+        ((a.accessLevel == 'free' || _hasDigitalPass == true) &&
+            script.trim().isNotEmpty);
     final isPremiumPreviewOnly =
         a.accessLevel == 'premium' &&
         audio.isEmpty &&
@@ -653,7 +654,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
                 photos: photos,
                 name: a.name,
                 cover: true,
-                onModel: hasModel ? model : null,
+                onModel: hasModel && !isStopLocked ? model : null,
                 onLockedModel: isPremiumPreviewOnly && !isStopLocked
                     ? () => _showPremiumUpgradeSheet(
                         context,

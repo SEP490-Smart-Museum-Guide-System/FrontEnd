@@ -89,6 +89,7 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
   Future<List<List<Map<String, dynamic>>>>? _passesOrdersData;
   final Map<String, CachedGroupKey> _groupKeysByOrderId = {};
   final Set<String> _issuingGroupKeyIds = {};
+  Set<String> _claimedOrderIds = const {};
   bool _showExpiredTickets = false;
 
   // State cho màn hình Vé & Gói dịch vụ
@@ -2743,24 +2744,6 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
         body: {'key': key},
       );
       if (!mounted) return;
-      final existing = _groupKeysByOrderId[orderId];
-      if (existing != null &&
-          existing.remainingClaims != null &&
-          existing.remainingClaims! > 0) {
-        final nextClaims = existing.remainingClaims! - 1;
-        await GroupKeyStore.save(
-          orderId,
-          key: existing.key,
-          remainingClaims: nextClaims,
-        );
-        if (mounted) {
-          _groupKeysByOrderId[orderId] = CachedGroupKey(
-            key: existing.key,
-            remainingClaims: nextClaims,
-          );
-        }
-      }
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Đã kích hoạt vé cho tài khoản này!')),
       );
@@ -2785,8 +2768,17 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
             ),
           );
         }
-        if (snapshot.hasError) return Notice(snapshot.error.toString());
+        if (snapshot.hasError) return Notice(BackendApi.formatErrorMessage(snapshot.error!));
         final orders = snapshot.data![0], passes = snapshot.data![1];
+        final claimedOrderIds = passes
+            .map((p) => (p['orderId'] ?? '').toString())
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        _claimedOrderIds = claimedOrderIds;
+        final pendingOrders = orders.where((o) {
+          final status = (o['status'] ?? '').toString().toLowerCase();
+          return status == 'pending' && o['cancelledAt'] == null;
+        }).toList();
 
         // Chỉ giữ các đơn đã thanh toán hoặc đơn có vé tham quan (bỏ hết đơn test/nháp/lỗi chưa thanh toán).
         final meaningfulOrders = orders.where((o) {
@@ -2964,6 +2956,46 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                 _buildDigitalGroupOrderCard(groupOrder),
               for (final p in activeExtraPasses)
                 _buildPassCard(p),
+            ],
+
+            if (pendingOrders.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'Đơn hàng chờ thanh toán',
+                style: AppTextStyles.sectionTitle,
+              ),
+              const SizedBox(height: 8),
+              for (final po in pendingOrders)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  color: AppColors.antiqueIvory,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: AppColors.mutedGold),
+                  ),
+                  child: ListTile(
+                    title: Text(
+                      po['productName']?.toString() ?? 'Đơn hàng',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                    ),
+                    subtitle: Text(
+                      '${_formatPrice(po['amount'])} ${po['currency'] ?? 'VND'} · Ngày: ${_formatDateOnly(po['visitDate'])}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: AppColors.deepBurgundy),
+                    onTap: () {
+                      final oid = (po['id'] ?? '').toString();
+                      if (oid.isEmpty) return;
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => OrderDetailScreen(orderId: oid),
+                        ),
+                      ).then((_) {
+                        if (mounted) _refreshPassesAndOrders();
+                      });
+                    },
+                  ),
+                ),
             ],
 
             if (expiredEntries.isNotEmpty) ...[
@@ -3212,15 +3244,16 @@ class _ServicesHubScreenState extends State<ServicesHubScreen> {
                     'Còn ${cached.remainingClaims} lượt kích hoạt',
                     style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
                   ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                if (!_claimedOrderIds.contains(orderId))
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    ),
+                    icon: const Icon(Icons.how_to_reg_outlined, size: 15),
+                    label: const Text('Kích hoạt cho tôi', style: TextStyle(fontSize: 12)),
+                    onPressed: () => _redeemGroupKeyInline(orderId, cached.key),
                   ),
-                  icon: const Icon(Icons.how_to_reg_outlined, size: 15),
-                  label: const Text('Kích hoạt cho tôi', style: TextStyle(fontSize: 12)),
-                  onPressed: () => _redeemGroupKeyInline(orderId, cached.key),
-                ),
               ],
             ),
           ] else ...[
@@ -4558,7 +4591,8 @@ class _VietQRPaymentScreenState extends State<VietQRPaymentScreen> {
 
   Future<void> _checkPaymentStatus({bool silent = false}) async {
     if (_checking) return;
-    if (!silent) setState(() => _checking = true);
+    _checking = true;
+    if (!silent && mounted) setState(() {});
 
     try {
       final orderId = widget.order['id'].toString();
@@ -4587,10 +4621,9 @@ class _VietQRPaymentScreenState extends State<VietQRPaymentScreen> {
     } catch (_) {
       // Bỏ qua lỗi mạng chập chờn khi polling ngầm
     } finally {
+      _checking = false;
       if (mounted && !silent) {
-        setState(() {
-          _checking = false;
-        });
+        setState(() {});
       }
     }
   }
@@ -4902,10 +4935,12 @@ class _VietQRPaymentScreenState extends State<VietQRPaymentScreen> {
                   );
                   final msg = res is Map ? res['message']?.toString() ?? 'Đã hủy đơn hàng.' : 'Đã hủy đơn hàng.';
                   scaffoldMessenger.showSnackBar(SnackBar(content: Text(msg)));
+                  nav.pop();
                 } catch (e) {
-                  scaffoldMessenger.showSnackBar(SnackBar(content: Text('Không thể hủy đơn: $e')));
+                  scaffoldMessenger.showSnackBar(
+                    SnackBar(content: Text(BackendApi.formatErrorMessage(e))),
+                  );
                 }
-                nav.pop();
               }
             });
           },

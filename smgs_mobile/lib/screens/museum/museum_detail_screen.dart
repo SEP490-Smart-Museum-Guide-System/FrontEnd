@@ -442,7 +442,8 @@ class _MuseumDetailScreenState extends State<MuseumDetailScreen> {
                             ),
                           ),
                         ],
-                      ] else ...[
+                      ],
+                      if (_products.isNotEmpty) ...[
                         for (final p in _products.take(2)) ...[
                           Container(
                             margin: const EdgeInsets.only(bottom: 12),

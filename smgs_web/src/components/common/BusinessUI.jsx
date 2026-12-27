@@ -147,4 +147,4 @@ export function ErrorNotice({ children }) { return children ? <p role="alert" cl
 export function Empty({ children = 'Chưa có dữ liệu.' }) { return <p className="business-empty">{children}</p>; }
 export function PageTitle({ children, description }) { return <div className="business-heading"><h2>{children}</h2><p>{description}</p></div>; }
 export const roleLabels = { Admin: 'Quản trị viên', 'Museum Staff': 'Nhân viên bảo tàng', Staff: 'Nhân viên hệ thống', Curator: 'Giám tuyển', Visitor: 'Khách tham quan' };
-export const statusLabels = { draft: 'Bản nháp', approved: 'Đã duyệt', rejected: 'Từ chối', published: 'Đã xuất bản', pending: 'Chờ xử lý', paid: 'Đã thanh toán', succeeded: 'Thành công', failed: 'Thất bại', in_progress: 'Đang thực hiện', completed: 'Hoàn thành' };
+export const statusLabels = { draft: 'Bản nháp', approved: 'Đã duyệt', rejected: 'Từ chối', published: 'Đã xuất bản', pending: 'Chờ xử lý', paid: 'Đã thanh toán', cancelled: 'Đã hủy', succeeded: 'Thành công', failed: 'Thất bại', in_progress: 'Đang thực hiện', completed: 'Hoàn thành' };

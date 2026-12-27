@@ -18,6 +18,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _groupKey;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -147,15 +148,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             throw const FormatException('Không tìm thấy đơn hàng của bạn.');
           }
           Map<String, dynamic>? admissionTicket;
-          try {
-            final t = await BackendApi.request('commerce/orders/${widget.orderId}/admission-ticket');
-            if (t is Map) admissionTicket = Map<String, dynamic>.from(t);
-          } catch (_) {}
+          final rawKind = (order['productKind'] ?? '').toString().toLowerCase();
+          if (rawKind != 'digital') {
+            try {
+              final t = await BackendApi.request('commerce/orders/${widget.orderId}/admission-ticket');
+              if (t is Map) admissionTicket = Map<String, dynamic>.from(t);
+            } catch (e) {
+              if (e is! ApiException || e.statusCode != 404) rethrow;
+            }
+          }
           Map<String, dynamic>? orderItems;
           try {
             final it = await BackendApi.request('commerce/orders/${widget.orderId}/items');
             if (it is Map) orderItems = Map<String, dynamic>.from(it);
-          } catch (_) {}
+          } catch (e) {
+            if (e is! ApiException || e.statusCode != 404) rethrow;
+          }
           return [order, admissionTicket, orderItems];
         },
         builder: (data, reload) {
@@ -442,7 +450,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           if (order['status'] == 'pending')
                             Flexible(
                               child: TextButton.icon(
-                                onPressed: () async {
+                                onPressed: _busy ? null : () async {
                                   final confirmed = await showDialog<bool>(
                                     context: context,
                                     builder: (ctx) => AlertDialog(
@@ -455,6 +463,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                     ),
                                   );
                                   if (confirmed == true && mounted) {
+                                    setState(() => _busy = true);
                                     try {
                                       final res = await BackendApi.request('commerce/orders/${widget.orderId}/cancel', method: 'POST');
                                       final msg = res is Map ? res['message']?.toString() ?? 'Đã hủy đơn hàng.' : 'Đã hủy đơn.';
@@ -468,6 +477,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                           SnackBar(content: Text(BackendApi.formatErrorMessage(e))),
                                         );
                                       }
+                                    } finally {
+                                      if (mounted) setState(() => _busy = false);
                                     }
                                   }
                                 },
@@ -1110,9 +1121,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     if (visitDateStr != null && visitDateStr.trim().isNotEmpty) {
       try {
         final parsed = DateTime.parse(visitDateStr.trim());
-        final visitDay = DateTime(parsed.year, parsed.month, parsed.day);
-        final now = DateTime.now();
-        final days = visitDay.difference(DateTime(now.year, now.month, now.day)).inDays;
+        final visitDay = DateTime.utc(parsed.year, parsed.month, parsed.day);
+        final vnNow = DateTime.now().toUtc().add(const Duration(hours: 7));
+        final days = visitDay.difference(DateTime.utc(vnNow.year, vnNow.month, vnNow.day)).inDays;
         if (days >= 3) {
           refundNotice = 'Hủy trước ≥ 3 ngày: Hoàn 100% (${_formatAmount(amount, currency)}) vào Ví SMGS.';
         } else if (days == 2) {
