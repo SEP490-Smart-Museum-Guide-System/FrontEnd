@@ -520,7 +520,7 @@ void main() {
     });
 
     testWidgets(
-      'PurchasedServicesScreen shows cached group key inline, hides pending test orders, and collapses expired tickets',
+      'PurchasedServicesScreen shows cached group key inline, shows pending orders, and collapses expired tickets',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -544,8 +544,9 @@ void main() {
             findsOneWidget,
           );
 
-          // Pending/failed test order is hidden.
-          expect(find.text('Đơn test lỗi chưa thanh toán'), findsNothing);
+          // Pending orders are shown so users can resume payment or cancel to release wallet holds (B11).
+          expect(find.text('Đơn hàng chờ thanh toán'), findsOneWidget);
+          expect(find.text('Đơn test lỗi chưa thanh toán'), findsOneWidget);
 
           // Expired/used tickets are collapsed initially.
           expect(find.text('Vé đã hết hạn / Đã sử dụng (2)'), findsOneWidget);
