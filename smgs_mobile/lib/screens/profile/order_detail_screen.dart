@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../widgets/museum_ui.dart';
 import '../../widgets/backend_panel.dart';
 import '../../services/backend_api.dart';
+import '../../services/discovery_api_service.dart';
 import '../../services/group_key_store.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -18,7 +19,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _groupKey;
-  bool _busy = false;
 
   @override
   void initState() {
@@ -154,7 +154,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               final t = await BackendApi.request('commerce/orders/${widget.orderId}/admission-ticket');
               if (t is Map) admissionTicket = Map<String, dynamic>.from(t);
             } catch (e) {
-              if (e is! ApiException || e.statusCode != 404) rethrow;
+              if (e is! BackendResponseException || e.statusCode != 404) rethrow;
             }
           }
           Map<String, dynamic>? orderItems;
@@ -162,7 +162,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             final it = await BackendApi.request('commerce/orders/${widget.orderId}/items');
             if (it is Map) orderItems = Map<String, dynamic>.from(it);
           } catch (e) {
-            if (e is! ApiException || e.statusCode != 404) rethrow;
+            if (e is! BackendResponseException || e.statusCode != 404) rethrow;
           }
           return [order, admissionTicket, orderItems];
         },
