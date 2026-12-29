@@ -2583,7 +2583,10 @@ export default function TourManager() {
                         );
                       })()}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        {allVersions.map(v => {
+                        {(() => {
+                          const modalSubmittedVer = allVersions.find(ver => ver.status === 'submitted');
+                          const modalDraftVer = allVersions.find(ver => ver.status === 'draft');
+                          return allVersions.map(v => {
                           const st = getVersionBadge(v);
                           const isLive = v.id === liveVersionId;
                           const verActive = v.activeVisitorCount || 0;
@@ -2666,11 +2669,28 @@ export default function TourManager() {
                                       <RotateCcw size={12} /> Thu hồi v{v.versionNo}
                                     </button>
                                   )}
-                                  {canAuthorTour && (activeModalTour.operationalStatus || 'active') !== 'archived' && (
+                                  {canAuthorTour && (activeModalTour.operationalStatus || 'active') !== 'archived' && v.status === 'draft' && (
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm"
-                                      title="Mở trình soạn thảo bản nháp mới sao chép từ phiên bản này"
+                                      title="Mở trình soạn thảo để tiếp tục chỉnh sửa bản nháp này"
+                                      onClick={() => {
+                                        const targetTour = activeModalTour;
+                                        setVersionModalTour(null);
+                                        openTourEditor(targetTour, v);
+                                      }}
+                                    >
+                                      <Pencil size={12} /> Chỉnh sửa v{v.versionNo}
+                                    </button>
+                                  )}
+                                  {canAuthorTour && (activeModalTour.operationalStatus || 'active') !== 'archived' && v.status !== 'draft' && v.status !== 'submitted' && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      disabled={!!modalSubmittedVer && !modalDraftVer}
+                                      title={modalSubmittedVer && !modalDraftVer
+                                        ? `Đang có phiên bản v${modalSubmittedVer.versionNo} chờ Giám tuyển phê duyệt`
+                                        : 'Mở trình soạn thảo bản nháp mới sao chép từ phiên bản này'}
                                       onClick={() => {
                                         const targetTour = activeModalTour;
                                         setVersionModalTour(null);
@@ -2760,7 +2780,8 @@ export default function TourManager() {
                               )}
                             </article>
                           );
-                        })}
+                        });
+                        })()}
                       </div>
                     </section>
                   </>

@@ -52,7 +52,9 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
     _notifSub = NotificationController.instance.onNewNotification.listen((item) {
       if (!mounted) return;
       if (item.type == 'TOUR_ARTIFACT_MAINTENANCE' ||
-          item.type == 'TOUR_WITHDRAWN') {
+          item.type == 'TOUR_WITHDRAWN' ||
+          item.type == 'GALLERY_CLOSED' ||
+          item.type == 'GALLERY_REOPENED') {
         setState(() => _liveRefreshVersion++);
       }
     });
@@ -1228,7 +1230,7 @@ class _VisitProgressScreenState extends State<VisitProgressScreen> {
                                 );
                               }
                             } catch (e) {
-                              if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+                              if (mounted) setState(() => _error = BackendApi.formatErrorMessage(e));
                             } finally {
                               if (mounted) setState(() => _busy = false);
                             }

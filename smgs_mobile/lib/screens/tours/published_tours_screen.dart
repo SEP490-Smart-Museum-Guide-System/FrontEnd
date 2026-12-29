@@ -140,7 +140,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _recommendError = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _recommendError = BackendApi.formatErrorMessage(e));
       }
     } finally {
       if (mounted) {
@@ -199,7 +199,7 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _recommendError = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _recommendError = BackendApi.formatErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isRecommending = false);
@@ -595,7 +595,23 @@ class _PublishedToursScreenState extends State<PublishedToursScreen> {
         else
           // Tab 2: Saved Routes (GET /api/tours/saved-routes)
           FutureBuilder<List<Map<String, dynamic>>>(
-            future: VisitorExperienceApi.getSavedRoutes(museumId: widget.museumId),
+            future: () async {
+              final raw = await VisitorExperienceApi.getSavedRoutes(museumId: widget.museumId);
+              final hiddenIds = await PersonalizedTourApi.getHiddenIds();
+              final seenTourKeys = <String>{};
+              final filtered = <Map<String, dynamic>>[];
+              for (final r in raw) {
+                final tourKey = '${r['tourId'] ?? r['title'] ?? ''}';
+                if (hiddenIds.contains('curated:$tourKey') ||
+                    hiddenIds.contains('curated_id:${r['id']}')) {
+                  continue;
+                }
+                if (seenTourKeys.add(tourKey)) {
+                  filtered.add(r);
+                }
+              }
+              return filtered;
+            }(),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: Padding(
@@ -1026,7 +1042,8 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         if (mounted) _checkActiveVisit();
       }
     } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
+      final rawErrStr = e.toString();
+      final msg = BackendApi.formatErrorMessage(e);
       final lowerMsg = msg.toLowerCase();
       final isVersionOrStateError = lowerMsg.contains('thu hồi') ||
           lowerMsg.contains('bảo trì') ||
@@ -1188,7 +1205,7 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
         }
         return;
       }
-      if (msg.contains('đang có lượt tham quan') || (msg.contains('409') && !isVersionOrStateError)) {
+      if (msg.contains('đang có lượt tham quan') || (rawErrStr.contains('409') && !isVersionOrStateError)) {
         try {
           final list = await BackendApi.list('visits/me?status=InProgress');
           final active = list.firstWhere(
@@ -1343,29 +1360,44 @@ class _PublishedTourDetailScreenState extends State<PublishedTourDetailScreen> {
               try {
                 await VisitorExperienceApi.abandonVisit(activeId);
                 VisitorSession.clear();
-                try {
-                  final versionRes = await BackendApi.request('tours/${widget.tourId}/public-version');
-                  final versionId = versionRes['id'] as int?;
-                  final minutes = widget.availableMinutes ??
-                      (tour['estimatedMinutes'] is num ? (tour['estimatedMinutes'] as num).toInt() : 60);
-                  if (versionId != null) {
-                    final savedRoute = await VisitorExperienceApi.saveRoute(
-                      tourVersionId: versionId,
-                      availableMinutes: minutes,
-                      topicIds: widget.selectedTopicIds,
-                    );
-                    await PersonalizedTourApi.unhideSavedId('curated:${widget.tourId}');
-                    if (savedRoute['id'] != null) {
-                      await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+                final savedRouteId = widget.savedRoute?['id'] as int?;
+                final Map<String, dynamic> newVisit;
+                if (savedRouteId != null) {
+                  final res = await BackendApi.request(
+                    'visits',
+                    method: 'POST',
+                    body: {
+                      'museumId': museumId,
+                      'savedRouteId': savedRouteId,
+                    },
+                  );
+                  newVisit = Map<String, dynamic>.from(res as Map);
+                  VisitorSession.activeVisit = newVisit;
+                } else {
+                  try {
+                    final versionRes = await BackendApi.request('tours/${widget.tourId}/public-version');
+                    final versionId = versionRes['id'] as int?;
+                    final minutes = widget.availableMinutes ??
+                        (tour['estimatedMinutes'] is num ? (tour['estimatedMinutes'] as num).toInt() : 60);
+                    if (versionId != null) {
+                      final savedRoute = await VisitorExperienceApi.saveRoute(
+                        tourVersionId: versionId,
+                        availableMinutes: minutes,
+                        topicIds: widget.selectedTopicIds,
+                      );
+                      await PersonalizedTourApi.unhideSavedId('curated:${widget.tourId}');
+                      if (savedRoute['id'] != null) {
+                        await PersonalizedTourApi.unhideSavedId('curated_id:${savedRoute['id']}');
+                      }
                     }
+                  } catch (e) {
+                    debugPrint('Auto saveRoute failed: $e');
                   }
-                } catch (e) {
-          debugPrint('Auto saveRoute failed: $e');
-        }
-                final newVisit = await VisitorExperienceApi.startVisit(
-                  museumId,
-                  tourId: widget.tourId,
-                );
+                  newVisit = await VisitorExperienceApi.startVisit(
+                    museumId,
+                    tourId: widget.tourId,
+                  );
+                }
                 if (!mounted) return;
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(

@@ -139,7 +139,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          if (snapshot.hasError) return Notice(snapshot.error.toString());
+          if (snapshot.hasError) {
+            return Notice(BackendApi.formatErrorMessage(snapshot.error!));
+          }
           if (snapshot.data!.isEmpty) {
             return const EmptyState(
               title: 'Chưa có lượt tham quan',
@@ -298,7 +300,9 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          if (snapshot.hasError) return Notice(snapshot.error.toString());
+          if (snapshot.hasError) {
+            return Notice(BackendApi.formatErrorMessage(snapshot.error!));
+          }
           final v = snapshot.data as Map<String, dynamic>;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -213,7 +213,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     _notifSub = NotificationController.instance.onNewNotification.listen((item) {
       if (!mounted) return;
       if (item.type == 'TOUR_ARTIFACT_MAINTENANCE' ||
-          item.type == 'TOUR_WITHDRAWN') {
+          item.type == 'TOUR_WITHDRAWN' ||
+          item.type == 'GALLERY_CLOSED' ||
+          item.type == 'GALLERY_REOPENED') {
         setState(() {
           _activeVisitRefreshKey++;
           _saved = _loadSaved();
@@ -4010,10 +4012,11 @@ class _PersonalizedTourDetailScreenState
         if (mounted) _checkActiveVisit();
       } catch (e) {
         if (mounted) {
+          final cleanErr = BackendApi.formatErrorMessage(e);
           setState(() {
             _error = isEn
-                ? 'Could not switch tour: ${e.toString().replaceFirst("Exception: ", "")}'
-                : 'Không thể chuyển hành trình: ${e.toString().replaceFirst("Exception: ", "")}';
+                ? 'Could not switch tour: $cleanErr'
+                : 'Không thể chuyển hành trình: $cleanErr';
           });
         }
       } finally {
