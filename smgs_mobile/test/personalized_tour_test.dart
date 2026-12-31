@@ -1027,4 +1027,64 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'PersonalizedTourBuilder stays unlocked for selected museum when an active visit belongs to another museum and scopes saved routes',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await screenSize(tester, const Size(390, 844));
+          await tester.pumpWidget(host(const PersonalizedTourBuilder()));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          // Builder for museum 7 remains accessible (not hijacked by museum 99's active visit)
+          expect(find.text('Tạo lộ trình AI'), findsOneWidget);
+          expect(find.textContaining('Đang có chuyến đi tại'), findsOneWidget);
+          expect(find.text('Tiếp tục ›'), findsOneWidget);
+          // Only museum 7's saved route is counted/displayed, not museum 99's
+          expect(find.text('Gần nhất: Tuyến Bảo tàng 7'), findsOneWidget);
+          expect(find.textContaining('Tuyến Bảo tàng 99'), findsNothing);
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/visits/me')) {
+            return response([
+              {
+                'id': 888,
+                'museumId': 99,
+                'tourId': 12,
+                'status': 'InProgress',
+                'startedAt': '2026-12-31T02:00:00Z',
+              },
+            ]);
+          }
+          if (path.endsWith('/tours/saved-routes')) {
+            return response([
+              {
+                'id': 701,
+                'museumId': 99,
+                'tourId': 12,
+                'tourVersionId': 1201,
+                'title': 'Tuyến Bảo tàng 99',
+                'estimatedMinutes': 45,
+                'artifactIds': [1],
+                'versionStatus': 'approved',
+              },
+              {
+                'id': 702,
+                'museumId': 7,
+                'tourId': 34,
+                'tourVersionId': 3401,
+                'title': 'Tuyến Bảo tàng 7',
+                'estimatedMinutes': 30,
+                'artifactIds': [1],
+                'versionStatus': 'approved',
+              },
+            ]);
+          }
+          return response([]);
+        }),
+      );
+    },
+  );
 }

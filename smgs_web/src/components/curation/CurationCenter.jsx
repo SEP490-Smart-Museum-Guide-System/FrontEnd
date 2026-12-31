@@ -1406,94 +1406,128 @@ export default function CurationCenter() {
                     </div>
                   )}
 
-                  <div>
-                    <strong style={{ display: 'block', marginBottom: '8px', fontSize: '0.825rem', color: 'var(--color-charcoal-900)' }}>
-                      Danh sách trạm dừng hiện vật theo thứ tự ({ (tourVersionDetail?.stops || selected.items || []).length } trạm):
-                    </strong>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '240px', overflowY: 'auto' }}>
-                      {(tourVersionDetail?.stops || selected.items || []).length === 0 ? (
-                        <div style={{ padding: '12px', background: '#FFF', borderRadius: '6px', border: '1px dashed var(--color-paper-border)', fontSize: '0.825rem', color: 'var(--color-charcoal-500)', textAlign: 'center' }}>
-                          Lộ trình này chưa gắn trạm dừng hiện vật nào.
-                        </div>
-                      ) : (
-                        (tourVersionDetail?.stops || selected.items || []).map((stop, idx) => {
-                          const art = museumArtifacts.find(a => a.id === stop.artifactId);
-                          const stopTopics = stop.topicNames?.length
-                            ? stop.topicNames
-                            : (art?.topics?.map(t => typeof t === 'string' ? t : t?.name).filter(Boolean) || []);
-                          const isNewlyAdded = (tourDiff?.addedStops || []).some(a => a.artifactId === stop.artifactId);
-                          return (
-                            <div
-                              key={stop.artifactId || idx}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '12px',
-                                padding: '10px 14px',
-                                background: isNewlyAdded ? '#F0FDF4' : '#FFFFFF',
-                                border: isNewlyAdded ? '1px solid #86EFAC' : '1px solid var(--color-paper-border)',
-                                borderRadius: '6px'
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                                <div style={{
-                                  width: '26px',
-                                  height: '26px',
-                                  borderRadius: '50%',
-                                  background: isNewlyAdded ? '#16A34A' : 'var(--color-burgundy-700)',
-                                  color: '#FFFFFF',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: '0.75rem',
-                                  fontWeight: '700',
-                                  flexShrink: 0
-                                }}>
-                                  {stop.orderNo || idx + 1}
-                                </div>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                    <span style={{ fontWeight: '600', fontSize: '0.85rem', color: 'var(--color-charcoal-900)' }}>
-                                      {stop.artifactName || (art ? art.name : `Hiện vật #${stop.artifactId}`)}
-                                    </span>
-                                    {isNewlyAdded && (
-                                      <span style={{ fontSize: '0.68rem', fontWeight: '700', padding: '1px 6px', borderRadius: '8px', background: '#DCFCE7', color: '#15803D' }}>
-                                        + MỚI
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)' }}>
-                                    Mã: {stop.artifactCode || art?.code || `#${stop.artifactId}`} {(stop.galleryName || art?.galleryName) ? `• Phòng: ${stop.galleryName || art?.galleryName}` : ''}
-                                  </div>
-                                </div>
-                              </div>
-                              {stopTopics.length > 0 && (
-                                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  {stopTopics.map(tName => (
-                                    <span
-                                      key={tName}
-                                      style={{
-                                        fontSize: '0.68rem',
-                                        fontWeight: '600',
-                                        padding: '2px 8px',
-                                        borderRadius: '10px',
-                                        background: '#F1ECE1',
-                                        color: 'var(--color-burgundy-800)',
-                                        border: '1px solid var(--color-paper-border)'
-                                      }}
-                                    >
-                                      {tName}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
+                  {(() => {
+                    const reviewStops = tourVersionDetail?.stops || selected.items || [];
+                    const maintenanceStops = reviewStops.filter(st => {
+                      const art = museumArtifacts.find(a => a.id === st.artifactId);
+                      return st.isAvailable === false || art?.isActive === false;
+                    });
+                    return (
+                      <div>
+                        {maintenanceStops.length > 0 && selected.status === 'pending_review' && (
+                          <div style={{
+                            marginBottom: '10px',
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            background: '#FFFBEB',
+                            border: '1px solid #FCD34D',
+                            fontSize: '0.79rem',
+                            color: '#92400E',
+                            lineHeight: 1.45
+                          }}>
+                            <strong>⚠ Có {maintenanceStops.length} trạm hiện vật đang tạm bảo trì:</strong> Hệ thống sẽ chặn phê duyệt phiên bản chứa hiện vật bảo trì. Hãy từ chối để Nhân viên thay thế trạm dừng hoặc chờ hiện vật mở trưng bày lại.
+                          </div>
+                        )}
+                        <strong style={{ display: 'block', marginBottom: '8px', fontSize: '0.825rem', color: 'var(--color-charcoal-900)' }}>
+                          Danh sách trạm dừng hiện vật theo thứ tự ({reviewStops.length} trạm):
+                        </strong>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '240px', overflowY: 'auto' }}>
+                          {reviewStops.length === 0 ? (
+                            <div style={{ padding: '12px', background: '#FFF', borderRadius: '6px', border: '1px dashed var(--color-paper-border)', fontSize: '0.825rem', color: 'var(--color-charcoal-500)', textAlign: 'center' }}>
+                              Lộ trình này chưa gắn trạm dừng hiện vật nào.
                             </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
+                          ) : (
+                            reviewStops.map((stop, idx) => {
+                              const art = museumArtifacts.find(a => a.id === stop.artifactId);
+                              const stopTopics = stop.topicNames?.length
+                                ? stop.topicNames
+                                : (art?.topics?.map(t => typeof t === 'string' ? t : t?.name).filter(Boolean) || []);
+                              const isNewlyAdded = (tourDiff?.addedStops || []).some(a => a.artifactId === stop.artifactId);
+                              const isStopMaintenance = stop.isAvailable === false || art?.isActive === false;
+                              return (
+                                <div
+                                  key={stop.artifactId || idx}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '12px',
+                                    padding: '10px 14px',
+                                    background: isStopMaintenance ? '#FFFBEB' : (isNewlyAdded ? '#F0FDF4' : '#FFFFFF'),
+                                    border: isStopMaintenance
+                                      ? '1px solid #FCD34D'
+                                      : (isNewlyAdded ? '1px solid #86EFAC' : '1px solid var(--color-paper-border)'),
+                                    borderRadius: '6px'
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                                    <div style={{
+                                      width: '26px',
+                                      height: '26px',
+                                      borderRadius: '50%',
+                                      background: isStopMaintenance ? '#D97706' : (isNewlyAdded ? '#16A34A' : 'var(--color-burgundy-700)'),
+                                      color: '#FFFFFF',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      fontSize: '0.75rem',
+                                      fontWeight: '700',
+                                      flexShrink: 0
+                                    }}>
+                                      {stop.orderNo || idx + 1}
+                                    </div>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        <span style={{ fontWeight: '600', fontSize: '0.85rem', color: 'var(--color-charcoal-900)' }}>
+                                          {stop.artifactName || (art ? art.name : `Hiện vật #${stop.artifactId}`)}
+                                        </span>
+                                        {isNewlyAdded && (
+                                          <span style={{ fontSize: '0.68rem', fontWeight: '700', padding: '1px 6px', borderRadius: '8px', background: '#DCFCE7', color: '#15803D' }}>
+                                            + MỚI
+                                          </span>
+                                        )}
+                                        {isStopMaintenance && (
+                                          <span
+                                            title={stop.unavailableReason || 'Tạm bảo trì / ngừng trưng bày'}
+                                            style={{ fontSize: '0.68rem', fontWeight: '700', padding: '1px 7px', borderRadius: '8px', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}
+                                          >
+                                            ⚠ Tạm bảo trì
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div style={{ fontSize: '0.75rem', color: 'var(--color-charcoal-500)' }}>
+                                        Mã: {stop.artifactCode || art?.code || `#${stop.artifactId}`} {(stop.galleryName || art?.galleryName) ? `• Phòng: ${stop.galleryName || art?.galleryName}` : ''}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  {stopTopics.length > 0 && (
+                                    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                      {stopTopics.map(tName => (
+                                        <span
+                                          key={tName}
+                                          style={{
+                                            fontSize: '0.68rem',
+                                            fontWeight: '600',
+                                            padding: '2px 8px',
+                                            borderRadius: '10px',
+                                            background: '#F1ECE1',
+                                            color: 'var(--color-burgundy-800)',
+                                            border: '1px solid var(--color-paper-border)'
+                                          }}
+                                        >
+                                          {tName}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* TÙY CHỌN THỜI ĐIỂM CÔNG BỐ (PUBLIC_AT) CHO GIÁM TUYỂN */}
                   {selected.status === 'pending_review' && (

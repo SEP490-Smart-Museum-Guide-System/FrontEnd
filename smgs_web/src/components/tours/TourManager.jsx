@@ -799,9 +799,21 @@ export default function TourManager() {
                   const opStatus = tour.operationalStatus || 'active';
                   const isArchivedTour = opStatus === 'archived';
                   const isManualPaused = opStatus === 'paused';
-                  const unavailableStops = tour.unavailableStopCount || 0;
+                  const unavailableStops = liveApprovedVersion
+                    ? (liveApprovedVersion.unavailableStopCount ?? tour.unavailableStopCount ?? 0)
+                    : 0;
+                  const draftUnavailableStops = draftVersion
+                    ? (draftVersion.unavailableStopCount ?? 0)
+                    : (!liveApprovedVersion && !submittedVersion && !scheduledApprovedVersion
+                      ? (tour.unavailableStopCount || 0)
+                      : 0);
+                  const submittedUnavailableStops = submittedVersion
+                    ? (submittedVersion.unavailableStopCount ?? 0)
+                    : 0;
                   const hasMaintenancePause = !!liveApprovedVersion && unavailableStops > 0;
-                  const hasDraftMaintenanceWarning = !liveApprovedVersion && unavailableStops > 0;
+                  const hasDraftMaintenanceWarning = (!!draftVersion && draftUnavailableStops > 0)
+                    || (!liveApprovedVersion && !draftVersion && draftUnavailableStops > 0);
+                  const hasSubmittedMaintenanceWarning = !!submittedVersion && submittedUnavailableStops > 0;
                   // Prioritize the live public version's content on the card when the tour is already published,
                   // so card title/duration/stops always match its primary operational badge.
                   const displayVersion = liveApprovedVersion || draftVersion || submittedVersion || scheduledApprovedVersion || latestVersion || null;
@@ -900,9 +912,15 @@ export default function TourManager() {
                           </div>
                         )}
 
-                        {!isArchivedTour && !isManualPaused && hasDraftMaintenanceWarning && (
+                        {!isArchivedTour && hasDraftMaintenanceWarning && (
                           <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.77rem', color: '#92400E', lineHeight: 1.45 }}>
-                            <strong>⚠ {unavailableStops} trạm đang tạm bảo trì:</strong> Hãy thay thế các hiện vật đang tạm bảo trì trong bản nháp trước khi gửi Giám tuyển phê duyệt.
+                            <strong>⚠ Bản nháp{draftVersion ? ` v${draftVersion.versionNo}` : ''} có {draftUnavailableStops} trạm đang tạm bảo trì:</strong> Hãy thay thế hiện vật đang tạm bảo trì trong bản nháp trước khi gửi Giám tuyển phê duyệt.
+                          </div>
+                        )}
+
+                        {!isArchivedTour && !hasDraftMaintenanceWarning && hasSubmittedMaintenanceWarning && (
+                          <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.77rem', color: '#92400E', lineHeight: 1.45 }}>
+                            <strong>⚠ Bản chờ duyệt v{submittedVersion.versionNo} có {submittedUnavailableStops} trạm đang tạm bảo trì:</strong> Cần mở trưng bày lại hiện vật hoặc hiệu đính trước khi phê duyệt công bố.
                           </div>
                         )}
 
@@ -2197,14 +2215,29 @@ export default function TourManager() {
                           const isSelected = tourForm.selectedArtifacts.includes(marker.artifactId);
                           const stopIndex = tourForm.selectedArtifacts.indexOf(marker.artifactId);
                           const targetNode = marker.nodeId ? (indoorMapDraft.nodes || []).find(n => n.id === marker.nodeId) : null;
+                          const markerArtifact = marker.artifactId ? museumArtifacts.find(a => a.id === marker.artifactId) : null;
+                          const isMarkerMaintenance = !!marker.artifactId && (!markerArtifact || markerArtifact.isActive === false || marker.underMaintenance === true);
 
                           return (
                             <g
                               key={marker.id}
-                              style={{ cursor: marker.artifactId ? 'pointer' : 'default' }}
+                              style={{
+                                cursor: marker.artifactId
+                                  ? (isMarkerMaintenance && !isSelected ? 'not-allowed' : 'pointer')
+                                  : 'default',
+                                opacity: isMarkerMaintenance && !isSelected ? 0.65 : 1
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (marker.artifactId) toggleArtifactInTour(marker.artifactId);
+                                if (!marker.artifactId) return;
+                                if (isMarkerMaintenance && !isSelected) {
+                                  alertAppDialog(
+                                    `Hiện vật "${markerArtifact?.name || marker.label}" hiện đang tạm bảo trì nên không thể chọn làm trạm dừng mới.`,
+                                    { title: 'Hiện vật đang tạm bảo trì' }
+                                  );
+                                  return;
+                                }
+                                toggleArtifactInTour(marker.artifactId);
                               }}
                             >
                               {/* Đường dóng nối tới node hành lang */}
@@ -2226,7 +2259,9 @@ export default function TourManager() {
                                 cx={mx}
                                 cy={my}
                                 r={isSelected ? 13 / mapZoom : 8 / mapZoom}
-                                fill={isSelected ? '#F59E0B' : marker.type === 'artifact' ? '#873C32' : '#2563EB'}
+                                fill={isSelected
+                                  ? (isMarkerMaintenance ? '#DC2626' : '#F59E0B')
+                                  : (isMarkerMaintenance ? '#9CA3AF' : (marker.type === 'artifact' ? '#873C32' : '#2563EB'))}
                                 stroke="#FFF"
                                 strokeWidth={isSelected ? 3 / mapZoom : 2 / mapZoom}
                               />
@@ -2254,12 +2289,16 @@ export default function TourManager() {
                                 textAnchor="middle"
                                 fontSize={10.5 / mapZoom}
                                 fontWeight={isSelected ? 'bold' : '600'}
-                                fill={isSelected ? '#B45309' : marker.type === 'artifact' ? '#800020' : '#1E40AF'}
+                                fill={isSelected
+                                  ? (isMarkerMaintenance ? '#B91C1C' : '#B45309')
+                                  : (isMarkerMaintenance ? '#6B7280' : (marker.type === 'artifact' ? '#800020' : '#1E40AF'))}
                                 stroke="#FFF"
                                 strokeWidth={2.5 / mapZoom}
                                 paintOrder="stroke"
                               >
-                                {isSelected ? `[Trạm ${stopIndex + 1}] ${marker.label}` : marker.label}
+                                {isSelected
+                                  ? `[Trạm ${stopIndex + 1}] ${marker.label}`
+                                  : (isMarkerMaintenance ? `${marker.label} (Bảo trì)` : marker.label)}
                               </text>
                             </g>
                           );

@@ -167,7 +167,7 @@ class _ArtifactQrScannerState extends State<ArtifactQrScanner>
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
       if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _error = BackendApi.formatErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

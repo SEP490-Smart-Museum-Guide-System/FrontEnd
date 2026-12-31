@@ -173,11 +173,19 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     var curatedFailed = false;
     final combined = <Map<String, dynamic>>[];
     final hiddenIds = await PersonalizedTourApi.getHiddenIds();
+    final selectedMid = int.tryParse(_museumId);
 
     try {
-      final savedRoutes = await VisitorExperienceApi.getSavedRoutes();
+      final savedRoutes = await VisitorExperienceApi.getSavedRoutes(
+        museumId: selectedMid,
+      );
       final seenTourKeys = <String>{};
       for (final r in savedRoutes) {
+        if (selectedMid != null &&
+            r['museumId'] != null &&
+            r['museumId'].toString() != _museumId) {
+          continue;
+        }
         final tourKey = '${r['tourId'] ?? r['title'] ?? ''}';
         if (hiddenIds.contains('curated:$tourKey') || hiddenIds.contains('curated_id:${r['id']}')) {
           continue;
@@ -194,6 +202,11 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     try {
       final aiSaved = await PersonalizedTourApi.saved();
       for (final p in aiSaved) {
+        if (selectedMid != null &&
+            p['museumId'] != null &&
+            p['museumId'].toString() != _museumId) {
+          continue;
+        }
         combined.add({...p, '_itemKind': 'ai_saved'});
       }
     } catch (e) {
@@ -325,6 +338,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         _validationError = null;
         _error = null;
         _passRefreshToken++;
+        _saved = _loadSaved();
       });
       _loadTopics();
     }
@@ -999,8 +1013,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
     BuildContext context,
     AppLocalizations l10n,
     int visitId,
-    VoidCallback onDone,
-  ) async {
+    VoidCallback onDone, {
+    int? visitMuseumId,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -1012,10 +1027,11 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
         await showExplorationRewardsAndAwait(context, rewards);
       }
       if (context.mounted) {
+        final targetMuseumId = (visitMuseumId ?? _museumId).toString();
         await VisitCompleteFeedbackDialog.show(
           context,
           visitId: visitId,
-          museumName: AppServices.catalog.museumName(_museumId),
+          museumName: AppServices.catalog.museumName(targetMuseumId),
           startAtFeedback: true,
         );
       }
@@ -1029,7 +1045,7 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
       onDone();
     } catch (e) {
       if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _error = BackendApi.formatErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1080,7 +1096,20 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                       try {
                         final list = (await BackendApi.list('visits/me?status=InProgress')).cast<Map<String, dynamic>>();
                         if (list.isEmpty) return <Map<String, dynamic>>[];
-                        final v = Map<String, dynamic>.from(list.first);
+                        final matchedCurrent = _museumId.isEmpty
+                            ? Map<String, dynamic>.from(list.first)
+                            : list
+                                .where((item) => item['museumId']?.toString() == _museumId)
+                                .map((item) => Map<String, dynamic>.from(item))
+                                .firstOrNull;
+                        if (matchedCurrent == null) {
+                          return [
+                            {
+                              'otherMuseumVisit': Map<String, dynamic>.from(list.first),
+                            }
+                          ];
+                        }
+                        final v = matchedCurrent;
                         final visitId = v['id'] as int;
 
                         Map<String, dynamic>? progress;
@@ -1121,13 +1150,21 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                     },
                     builder: (data, reload) {
                       final activeList = (data as List).cast<Map<String, dynamic>>();
-                      if (activeList.isNotEmpty) {
+                      if (activeList.isNotEmpty && activeList.first['visit'] is Map<String, dynamic>) {
                         final item = activeList.first;
                         final visit = item['visit'] as Map<String, dynamic>;
                         final progress = item['progress'] as Map<String, dynamic>?;
                         return _buildTripFocusHub(context, l10n, visit, progress, reload);
                       }
-                      return _buildTourDiscoveryBuilder(context, l10n, id);
+                      final otherVisit = activeList.isNotEmpty
+                          ? activeList.first['otherMuseumVisit'] as Map<String, dynamic>?
+                          : null;
+                      return _buildTourDiscoveryBuilder(
+                        context,
+                        l10n,
+                        id,
+                        otherMuseumVisit: otherVisit,
+                      );
                     },
                   ),
                 ),
@@ -1802,7 +1839,13 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
                                     ),
                                   ),
                                   onPressed: isAllCompleted
-                                      ? () => _completeActiveVisit(context, l10n, visitId, reload)
+                                      ? () => _completeActiveVisit(
+                                            context,
+                                            l10n,
+                                            visitId,
+                                            reload,
+                                            visitMuseumId: museumId,
+                                          )
                                       : () async {
                                           await Navigator.of(context).push(
                                             MaterialPageRoute<void>(
@@ -2213,8 +2256,9 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
   Widget _buildTourDiscoveryBuilder(
     BuildContext context,
     AppLocalizations l10n,
-    int? id,
-  ) {
+    int? id, {
+    Map<String, dynamic>? otherMuseumVisit,
+  }) {
     final chips = <String>{
       ..._topics,
       if (_topics.isEmpty) ...[
@@ -2251,6 +2295,72 @@ class _PersonalizedTourBuilderState extends State<PersonalizedTourBuilder> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (otherMuseumVisit != null && otherMuseumVisit['id'] is int) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                    child: Material(
+                      color: const Color(0xFFFAF4EC),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () async {
+                          final otherVisitId = otherMuseumVisit['id'] as int;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => VisitProgressScreen(visitId: otherVisitId),
+                            ),
+                          );
+                          if (mounted) {
+                            setState(() => _activeVisitRefreshKey++);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE5D4BE)),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Color(0xFF16A34A),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  l10n.isEn
+                                      ? 'Ongoing visit at ${AppServices.catalog.museumName(otherMuseumVisit['museumId'].toString())}'
+                                      : 'Đang có chuyến đi tại ${AppServices.catalog.museumName(otherMuseumVisit['museumId'].toString())}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption.copyWith(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.darkBrown,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                l10n.isEn ? 'Resume ›' : 'Tiếp tục ›',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.deepBurgundy,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 if (id == null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 22, 20, 4),
